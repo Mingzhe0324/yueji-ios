@@ -67,9 +67,40 @@ struct MoonFriend: View {
         breathing ? .easeInOut(duration: seconds).repeatForever(autoreverses: true) : .smooth(duration: 0.4)
     }
 
-    /// The app has had no mascot since 3.0.0: its icon stands where the moon used to.
     var body: some View {
-        AppIconPicture(size: size * 0.68).frame(width: size, height: Self.height(size)).accessibilityHidden(true)
+        let k: CGFloat = size / 832
+        ZStack(alignment: .topLeading) {
+            moon
+                .frame(width: 732 * k, height: 730 * k)
+                .keyframeAnimator(initialValue: MoonHop(), trigger: reduceMotion ? 0 : hops) { view, hop in
+                    view
+                        .scaleEffect(x: 1 + 0.5 * hop.squash, y: 1 - 0.5 * hop.squash, anchor: Self.feet)
+                        .offset(y: CGFloat(hop.lift) * k)
+                } keyframes: { _ in
+                    KeyframeTrack(\.squash) {
+                        CubicKeyframe(0.17 * high, duration: 0.11)
+                        CubicKeyframe(-0.1 * high, duration: 0.1)
+                        CubicKeyframe(0, duration: 0.12)
+                        CubicKeyframe(0.11 * high, duration: 0.1)
+                        SpringKeyframe(0, duration: 0.5, spring: Spring(duration: 0.34, bounce: 0.5))
+                    }
+                    KeyframeTrack(\.lift) {
+                        LinearKeyframe(0, duration: 0.11)
+                        CubicKeyframe(-58 * high, duration: 0.15)
+                        CubicKeyframe(0, duration: 0.15)
+                        LinearKeyframe(0, duration: 0.4)
+                    }
+                }
+                .offset(x: 50 * k, y: 70 * k)
+            companion(k)
+        }
+        .frame(width: size, height: Self.height(size), alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .onChange(of: hops) { _, _ in stir() }
+        .task(id: Life(moving: moving, mood: mood)) { await live() }
     }
 
     /// The body with its face: leaning with its mood, breathing, and swaying a little.
@@ -164,9 +195,9 @@ struct MoonFriend: View {
 }
 
 extension View {
-    /// Nothing hops any more, so nothing answers a tap.
+    /// What a tap on the moon does. The moon takes no touches itself, so that it never covers what it stands on.
     func moonTap(_ action: @escaping () -> Void) -> some View {
-        self
+        overlay { Color.clear.contentShape(Rectangle()).onTapGesture(perform: action) }
     }
 }
 
@@ -175,7 +206,21 @@ struct MoonGlow: View {
     /// From edge to edge. A list row cuts off whatever leaves it, so the space around the moon has to hold all of it.
     let size: CGFloat
     @Environment(\.colorScheme) private var scheme
-    var body: some View { Color.clear.frame(width: size, height: size).allowsHitTesting(false).accessibilityHidden(true) }
+    var body: some View {
+        let dark: Bool = scheme == .dark
+        let gold: Color = dark ? Color(red: 1, green: 216 / 255, blue: 122 / 255) : Color(red: 1, green: 226 / 255, blue: 138 / 255)
+        let strong: Double = dark ? 0.34 : 0.62
+        Circle()
+            .fill(RadialGradient(stops: [
+                Gradient.Stop(color: gold.opacity(strong), location: 0),
+                Gradient.Stop(color: gold.opacity(strong * 0.92), location: 0.4),
+                Gradient.Stop(color: gold.opacity(strong * 0.34), location: 0.72),
+                Gradient.Stop(color: gold.opacity(0), location: 1),
+            ], center: .center, startRadius: 0, endRadius: size / 2))
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 // MARK: - Sparks

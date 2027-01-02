@@ -41,8 +41,6 @@ struct AIClassificationRow: View {
     @Binding var category: String
     var manuallySelected: Bool = false
     var classifyInitial = false
-    /// Room above its words, once it has some.
-    var gap: CGFloat = 0
     @AppStorage("aiAutomaticCategories") private var enabled = false
     @AppStorage(YueJiAI.Feature.category.key) private var aiProvider = YueJiAI.provider(for: .category)
     @State private var baseline: String?
@@ -60,9 +58,8 @@ struct AIClassificationRow: View {
                     if loading { ProgressView().controlSize(.small) }
                     else { Image(systemName: "sparkles").foregroundStyle(.tint) }
                     Text(manuallySelected ? tr("已保留手动分类", "Keeping your category", "Kategori pilihan dikekalkan") : status)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
-                .padding(.top, gap)
             }
         }
         .accessibilityElement(children: .combine)
@@ -136,7 +133,7 @@ struct AIProviderPicker: View {
             .onChange(of: phase) { _, value in if value == .active { check() } }
             .onChange(of: provider) { _, _ in check() }
         Label(place, systemImage: apple ? "iphone" : "cloud").labelStyle(.tight)
-            .font(.footnote).foregroundStyle(apple && !problem.isEmpty ? IslandPalette.pumpkin : Color.secondary)
+            .font(.footnote).foregroundStyle(apple && !problem.isEmpty ? IslandPalette.pumpkin : IslandTheme.quiet)
             .accessibilityIdentifier("ai.processing.location")
     }
 }
@@ -145,7 +142,7 @@ struct AICategorySettings: View {
     /// What it does, in a card's footer where it has a page of its own; otherwise among the rows.
     struct Explanation: View {
         var body: some View {
-            Text(AICategorySettings.uses + "\n\n" + AICategorySettings.order)
+            Text(AICategorySettings.uses + "\n\n" + AICategorySettings.order).foregroundStyle(IslandTheme.quiet)
         }
     }
     var explains = true
@@ -156,8 +153,8 @@ struct AICategorySettings: View {
         }
         if enabled { AIProviderPicker() }
         if explains {
-            Text(Self.uses).font(.footnote).foregroundStyle(.secondary)
-            Text(Self.order).font(.footnote).foregroundStyle(.secondary)
+            Text(Self.uses).font(.footnote).foregroundStyle(IslandTheme.quiet)
+            Text(Self.order).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
     }
     private static var uses: String {

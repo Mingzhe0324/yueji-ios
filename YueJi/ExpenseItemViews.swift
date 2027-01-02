@@ -43,8 +43,7 @@ struct SavedTransactionItemsSection: View {
                 onEdit(nil)
             } label: {
                 IslandRowLabel(title: (entry.items ?? []).isEmpty ? tr("添加物品", "Add items", "Tambah item") : tr("编辑物品", "Edit items", "Edit item"),
-                               symbol: "list.bullet", color: IslandPalette.sky)
-                    .contentShape(Rectangle())
+                               symbol: "list.bullet.rectangle.fill", color: IslandPalette.sky).rowInk()
             }.buttonStyle(.borderless).disabled(!presentationAllowed)
                 .accessibilityIdentifier("transaction.items.edit")
         }
@@ -113,7 +112,7 @@ struct ExpenseItemsEditor: View {
                 if model.ledger.hasActiveSettlement(expenseID: original.id) {
                     Section {
                         Text(tr("修改物品前，请先撤销关联结算。原消费和历史记录会保留。", "Undo linked settlements before changing items. The original expense and history are preserved.", "Batalkan penyelesaian dipautkan sebelum mengubah item. Belanja asal dan sejarah dikekalkan."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }.yuejiListSurface()
@@ -292,22 +291,13 @@ struct ExpenseItemsFields: View {
                 }.padding(.vertical, 6).id(draft.id)
                 // Native navigation controls must each own a Form row.
                 // Two links inside one VStack can both activate on one tap.
-                NavigationLink {
-                    CategoryListPage(selection: draft.category) { name in
-                        manualCategories.insert(draft.id); item.wrappedValue.category = name
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        LabeledContent(tr("分类", "Category", "Kategori")) {
-                            HStack(spacing: 6) {
-                                Image(systemName: model.ledger.categorySymbol(draft.category)).imageScale(.small).foregroundStyle(model.ledger.categoryTint(draft.category))
-                                Text(categoryLabel(draft.category))
-                            }
-                        }
-                        AIClassificationRow(text: draft.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: aiDisabled || manualCategories.contains(draft.id), gap: 6)
-                    }
-                }
-                .accessibilityIdentifier("transaction.item.category")
+                AIClassificationRow(text: draft.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: aiDisabled || manualCategories.contains(draft.id))
+                Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { item.wrappedValue.category }, set: {
+                    manualCategories.insert(draft.id); item.wrappedValue.category = $0
+                })) {
+                    ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+                }.pickerStyle(.navigationLink)
+                    .accessibilityIdentifier("transaction.item.category")
                 NavigationLink {
                     ItemOwnershipPicker(ownership: item.ownership, friendNames: friendNames + items.flatMap { $0.ownership?.friends ?? [] }, payer: payer, lineCents: try? draft.savedItem().cents)
                 } label: {
@@ -320,14 +310,13 @@ struct ExpenseItemsFields: View {
                     updateRows(animate: animate) { items.removeAll { $0.id == id } }
                     FeedbackHaptics.selection()
                 } label: {
-                    Text(tr("删除物品", "Remove item", "Buang item"))
-                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    Label(tr("删除物品", "Remove item", "Buang item"), systemImage: "minus.circle")
                 }.buttonStyle(.borderless)
                     .accessibilityIdentifier("transaction.item.remove")
                     .accessibilityValue("\(ordinal)")
                     .accessibilityLabel(tr("删除物品：", "Remove item: ", "Buang item: ") + item.wrappedValue.name)
             } header: {
-                Text(tr("物品", "Item", "Item") + " \((items.firstIndex(where: { $0.id == draft.id }) ?? 0) + 1)")
+                Text(tr("物品", "Item", "Item") + " \((items.firstIndex(where: { $0.id == draft.id }) ?? 0) + 1)").foregroundStyle(IslandTheme.quiet)
             }
         }
         Section {
@@ -335,14 +324,14 @@ struct ExpenseItemsFields: View {
                 let draft = ExpenseItemDraft(category: defaultCategory)
                 updateRows(animate: focus.wrappedValue == nil) { items.append(draft) }
                 FeedbackHaptics.selection()
-            } label: { IslandRowLabel(title: tr("添加物品", "Add item", "Tambah item"), symbol: "plus", color: IslandPalette.mint).faintWhenDisabled() }
+            } label: { Label(tr("添加物品", "Add item", "Tambah item"), systemImage: "plus.circle") }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("transaction.item.add")
                 .accessibilityValue(tr("共 \(items.count) 件物品", LocalizedPhrase("\(items.count) items"), "\(items.count) item"))
                 .disabled(items.count >= 100)
             if !items.isEmpty {
                 LabeledContent(charges == nil ? tr("物品合计 / 交易总额", "Item total / transaction total", "Jumlah item / jumlah transaksi") : tr("物品合计 / 税前小计", "Item total / subtotal", "Jumlah item / subtotal"), value: money(itemTotal) + " / " + money(totalCents))
-                    .foregroundStyle(itemTotal == totalCents ? Color.secondary : IslandPalette.pumpkin)
+                    .foregroundStyle(itemTotal == totalCents ? IslandTheme.quiet : IslandPalette.pumpkin)
                 if itemTotal != totalCents {
                     LabeledContent(itemTotal < totalCents
                         ? tr("尚需分配", "Left to allocate", "Baki untuk diagihkan")
@@ -362,10 +351,10 @@ struct ExpenseItemsFields: View {
                 }
             } else if savedTransaction {
                 Text(tr("交易已保存，可稍后补充物品。取消编辑不会删除交易。", "This transaction is saved. Add items later; cancelling edits keeps the transaction.", "Transaksi ini telah disimpan. Tambah item kemudian; membatalkan edit mengekalkan transaksi."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         } header: {
-            Text(items.isEmpty ? tr("物品 · 选填", "Items · optional", "Item · pilihan") : tr("物品汇总", "Item summary", "Ringkasan item"))
+            Text(items.isEmpty ? tr("物品 · 选填", "Items · optional", "Item · pilihan") : tr("物品汇总", "Item summary", "Ringkasan item")).foregroundStyle(IslandTheme.quiet)
         }
     }
     private func updateRows(animate: Bool, _ update: () -> Void) {
@@ -382,6 +371,7 @@ struct ExpenseItemsFields: View {
 struct ItemOwnershipPicker: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Namespace private var selectionMotion
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @Binding var ownership: ItemOwnership?
@@ -390,16 +380,7 @@ struct ItemOwnershipPicker: View {
     var lineCents: Int? = nil
     @State private var addingFriend = false
     @State private var newName = ""
-    /// What each owner pays of the line: mine, then the friends' in their order. Nil until somebody is chosen.
-    private var parts: (mine: Int, friends: [Int])? {
-        guard let ownership, let lineCents, (try? ownership.validate()) != nil else { return nil }
-        let friends: [Int] = ownership.friendAmounts(cents: lineCents)
-        return (mine: lineCents - friends.reduce(0, +), friends: friends)
-    }
-    private func part(of name: String) -> Int? {
-        guard let parts, let index = ownership?.friends.firstIndex(where: { friendKey($0) == friendKey(name) }), index < parts.friends.count else { return nil }
-        return parts.friends[index]
-    }
+    private var selectionCount: Int { ownership.map { ($0.includesMe ? 1 : 0) + $0.friends.count } ?? 1 }
     private var choices: [String] {
         let names = payer.map { [$0] } ?? (friendNames + model.friends.map(\.name) + (ownership?.friends ?? []))
         var seen = Set<String>()
@@ -410,12 +391,12 @@ struct ItemOwnershipPicker: View {
         let _ = uiLocale.identifier
         List {
             Section {
-                choice(tr("我", "Me", "Saya"), selected: ownership?.includesMe == true, cents: ownership?.includesMe == true ? parts?.mine : nil) {
+                choice(tr("我", "Me", "Saya"), selected: ownership?.includesMe == true) {
                     var next = ownership ?? ItemOwnership(includesMe: false, friends: [])
                     next.includesMe.toggle(); ownership = next
                 }
                 ForEach(choices, id: \.self) { name in
-                    choice(name, selected: ownership?.friends.contains(where: { friendKey($0) == friendKey(name) }) == true, cents: part(of: name)) {
+                    choice(name, selected: ownership?.friends.contains(where: { friendKey($0) == friendKey(name) }) == true) {
                         var next = ownership ?? ItemOwnership(includesMe: false, friends: [])
                         if next.friends.contains(where: { friendKey($0) == friendKey(name) }) {
                             next.friends.removeAll { friendKey($0) == friendKey(name) }
@@ -425,24 +406,35 @@ struct ItemOwnershipPicker: View {
                 }
                 if payer == nil {
                     Button { newName = ""; addingFriend = true } label: {
-                        IslandRowLabel(title: tr("添加朋友", "Add friend", "Tambah rakan"), symbol: "person.badge.plus", color: IslandPalette.sky)
+                        Label(tr("添加一个人", "Add person", "Tambah orang"), systemImage: "person.badge.plus")
                     }
                 }
             } footer: {
                 Text(payer == nil
                      ? tr("可选一人或多人；多人按这件物品的小计均分。", "Choose one or more people. Multiple owners split this line total equally.", "Pilih seorang atau lebih. Jumlah baris dibahagi sama rata antara pemilik.")
-                     : tr("朋友付款的账目可分给自己和付款人。", "Split this friend-paid purchase between you and the payer.", "Bahagikan belanja ini antara anda dan pembayar."))
+                     : tr("别人付款的账目可分给自己和付款人。", "Split this purchase between you and the person who paid.", "Bahagikan belanja ini antara anda dan pembayar.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
-                choice(tr("沿用整笔分账", "Use transaction split", "Ikut pembahagian transaksi"), selected: ownership == nil, symbol: "arrow.triangle.branch") { ownership = nil }
+                choice(tr("沿用整笔分账", "Use transaction split", "Ikut pembahagian transaksi"), selected: ownership == nil) { ownership = nil }
             } footer: {
-                FootNote(tr("旧账目保留原分账。要按物品分账，请为每件物品选择归属。", "Existing entries keep their original split. Assign every item to switch to item-based splitting.", "Rekod lama mengekalkan pembahagian asal. Tetapkan pemilik setiap item untuk membahagi mengikut item."))
+                Text(tr("旧账目保留原分账。要按物品分账，请为每件物品选择归属。", "Existing entries keep their original split. Assign every item to switch to item-based splitting.", "Rekod lama mengekalkan pembahagian asal. Tetapkan pemilik setiap item untuk membahagi mengikut item.")).foregroundStyle(IslandTheme.quiet)
+            }
+            if let ownership, let lineCents, (try? ownership.validate()) != nil {
+                let amounts = ownership.friendAmounts(cents: lineCents)
+                Section(tr("物品小计分配 · 不含税费", "Item subtotal split · before charges", "Bahagian subtotal item · sebelum caj")) {
+                    if ownership.includesMe {
+                        LabeledContent(tr("我", "Me", "Saya")) { AnimatedMoney(cents: lineCents - amounts.reduce(0, +)) }
+                    }
+                    ForEach(ownership.friends.indices, id: \.self) { index in
+                        LabeledContent(ownership.friends[index]) { AnimatedMoney(cents: amounts[index]) }
+                    }
+                }
             }
         }.yuejiListSurface()
             .navigationTitle(tr("属于谁", "Belongs to", "Milik siapa")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
-            .alert(tr("添加朋友", "Add friend", "Tambah rakan"), isPresented: $addingFriend) {
-                TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: $newName)
+            .alert(tr("添加一个人", "Add person", "Tambah orang"), isPresented: $addingFriend) {
+                TextField(tr("对方姓名", "Their name", "Nama mereka"), text: $newName)
                 Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
                 Button(tr("添加", "Add", "Tambah")) {
                     var next = ownership ?? ItemOwnership(includesMe: false, friends: [])
@@ -450,20 +442,26 @@ struct ItemOwnershipPicker: View {
                 }.disabled(friendKey(newName).isEmpty || newName.count > 200 || choices.contains { friendKey($0) == friendKey(newName) })
             }
     }
-    /// Somebody, or the split of the whole entry (`symbol`), with a tick while chosen and what falls to them.
-    private func choice(_ name: String, selected: Bool, cents: Int? = nil, symbol: String? = nil, action: @escaping () -> Void) -> some View {
+    private func choice(_ name: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(reduceMotion ? nil : YueJiMotion.rows, action)
             FeedbackHaptics.selection()
         } label: {
-            HStack(spacing: 12) {
-                if let symbol { IslandIconTile(symbol: symbol, color: IslandPalette.leaf, size: 34) } else { IslandAvatar(name: name, size: 34) }
-                Text(name).foregroundStyle(Color.primary).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                Spacer(minLength: 8)
-                if let cents { AnimatedMoney(cents: cents).foregroundStyle(Color.secondary) }
-                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(IslandTheme.accent)
-                    .scaleEffect(selected || reduceMotion ? 1 : 0.4).opacity(selected ? 1 : 0)
-            }.contentShape(Rectangle())
+            HStack {
+                Text(name).foregroundStyle(Color.primary)
+                Spacer()
+                Image(systemName: "checkmark").foregroundStyle(IslandTheme.accent).opacity(selected ? 1 : 0)
+            }.padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
+                .background {
+                    if selected {
+                        if selectionCount == 1 && !reduceMotion {
+                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
+                                .matchedGeometryEffect(id: "selected-owner", in: selectionMotion)
+                        } else {
+                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
+                        }
+                    }
+                }
         }.buttonStyle(.borderless).accessibilityLabel(name)
             .accessibilityValue(selected ? tr("已选择", "Selected", "Dipilih") : tr("未选择", "Not selected", "Tidak dipilih"))
     }
@@ -487,7 +485,7 @@ struct ItemSplitSummary: View {
                     LabeledContent(names[key] ?? key) { AnimatedMoney(cents: totals[key] ?? 0) }
                 }
                 Text(charges == nil ? tr("均分精确到分，尾差会自动分配。", "Equal splits keep every cent, with rounding handled automatically.", "Pembahagian mengekalkan setiap sen dengan pembundaran automatik.") : tr("份额包含按物品金额分摊的税费，尾差自动分配。", "Shares include proportional charges, with rounding handled automatically.", "Bahagian termasuk caj berkadar dengan pembundaran automatik."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(IslandTheme.quiet)
             }.font(.subheadline).monospacedDigit().padding(.vertical, 4)
         } else {
             Text(tr("请填写有效单价，并为每件物品选择至少一位归属人。", "Enter a valid unit price and choose at least one owner per item.", "Isi harga seunit yang sah dan pilih sekurang-kurangnya seorang pemilik setiap item."))
@@ -552,13 +550,13 @@ struct ExpenseItemsBreakdown: View {
                     Text("\(item.count) × \(money(item.unitCents))").monospacedDigit()
                     Spacer(minLength: 8)
                     Text(categoryLabel(item.category))
-                }.font(.caption).foregroundStyle(Color.secondary)
+                }.font(.caption).foregroundStyle(IslandTheme.quiet)
                 if entry.charges != nil, let charged = chargedAmounts[item.id] {
                     LabeledContent(tr("税费分摊", "Allocated charges", "Caj diagihkan"), value: money(charged - item.cents))
-                        .font(.caption).foregroundStyle(Color.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
                 Label(item.ownership?.label ?? (entry.shares.isEmpty ? tr("我", "Me", "Saya") : tr("沿用整笔分账", "Uses transaction split", "Ikut pembahagian transaksi")), systemImage: "person")
-                    .labelStyle(.tight).font(.caption).foregroundStyle(Color.secondary)
+                    .labelStyle(.tight).font(.caption).foregroundStyle(IslandTheme.quiet)
                 if !entry.shares.isEmpty || entry.refunded > 0 {
                     LabeledContent(entry.reimbursement != nil ? tr("报销前我的净份额", "My net share before reimbursement", "Bahagian bersih sebelum tuntutan") : (entry.usesItemOwnership ? tr("我的净份额", "My net share", "Bahagian bersih saya") : tr("我的净份额（按比例）", "My net share (proportional)", "Bahagian bersih saya (berkadar)"))) {
                         TransactionAmount(cents: personalAmounts[item.id] ?? 0, direction: .outgoing)
@@ -615,6 +613,9 @@ struct PendingBookkeepingCard: View {
 
 struct BookkeepingReviewRow: View {
     let item: BookkeepingReviewItem
+    /// Keeps room for the pill that puts the reminder away.
+    var ignores = false
+    static var ignore: String { tr("忽略", "Ignore", "Abaikan") }
     /// With its sign, as in the Ledger, so money in and money out are told apart before opening one.
     @ViewBuilder private var amount: some View {
         if let cents = item.cents {
@@ -622,14 +623,22 @@ struct BookkeepingReviewRow: View {
             case .notice(let notice): TransactionAmount(cents: cents, direction: notice.accountDirection)
             case .expense(let entry): TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
             }
-        } else { Text("—").foregroundStyle(.secondary) }
+        } else if case .notice(let notice) = item.record, let written = notice.writtenAmount {
+            // Paid in another currency: the bank's own figure, never one that looks like ringgit.
+            Text((notice.accountDirection == .outgoing ? "−" : notice.accountDirection == .incoming ? "+" : "") + written)
+                .foregroundStyle(notice.accountDirection.amountColor).monospacedDigit()
+        } else { Text("—").foregroundStyle(IslandTheme.quiet) }
     }
     var body: some View {
         RecordRow(symbol: item.reason.symbol, color: IslandPalette.pumpkin, title: item.title) {
             amount
         } details: {
             // The tile already shows the reason's symbol.
-            Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if ignores { RowPill(title: Self.ignore).rowActionSpot() }
+            }
         }
         .accessibilityElement(children: .combine)
     }

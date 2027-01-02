@@ -71,7 +71,7 @@ func guessCategory(_ name: String, description: String = "") -> String {
         ("账单", ["electricity", "water bill", "utility bill", "broadband", "internet bill", "phone bill", "postpaid", "tenaga nasional", "tnb", "air selangor", "indah water", "iwk", "unifi", "maxis", "celcom", "digi", "celcomdigi", "u mobile", "yes telco", "rental", "rent", "房租", "电费", "水费", "网费", "电话费", "账单"]),
         ("餐饮", ["pan mee", "restaurant", "restoran", "kedai makan", "kopitiam", "mamak", "cafe", "coffee", "food", "grabfood", "foodpanda", "kfc", "mcdonald", "mcdonalds", "mcd", "zus", "tealive", "starbucks", "pizza", "bakery", "nasi", "ramen", "sushi", "餐", "饭", "咖啡", "面馆"]),
         ("交通", ["rfid", "toll", "parking", "petrol", "petronas", "petron", "shell", "caltex", "bhp", "grab", "rapidkl", "ktm", "lrt", "mrt", "油", "停车", "过路费"]),
-        ("购物", ["shopee", "lazada", "supermarket", "groceries", "grocery", "lotus", "aeon", "mydin", "econsave", "jaya grocer", "99 speedmart", "watsons", "guardian", "uniqlo", "购物", "超市"]),
+        ("购物", ["shopee", "lazada", "supermarket", "groceries", "grocery", "lotus", "aeon", "mydin", "econsave", "jaya grocer", "99 speedmart", "watsons", "guardian", "uniqlo", "mr diy", "mr d i y", "mrdiy", "daiso", "eco shop", "ecoshop", "ikea", "decathlon", "购物", "超市"]),
         ("娱乐", ["netflix", "spotify", "cinema", "gsc", "tgv", "steam", "disney", "youtube premium", "电影", "游戏"])
     ]
     for (category, words) in rules {
@@ -450,11 +450,13 @@ struct Ledger: Codable {
     var quietDays: Set<String>? = nil
     /// Only in backup files: settings kept on the iPhone, put back by a restore. Never kept in the live ledger.
     var deviceSettings: DeviceSettings? = nil
+    /// The month from which the budget was taken away, so that it doesn't come back by itself. See `carryBudget`.
+    var budgetStopped: String? = nil
     init(version: Int = 6, expenses: [Expense] = [], budgets: [String: Int] = [:], seenEvents: Set<String> = [], rates: [String: RateQuote] = [:], recurring: [RecurringExpense] = [], postedRecurring: Set<String> = []) {
         self.version = version; self.expenses = expenses; self.budgets = budgets; self.seenEvents = seenEvents
         self.rates = rates; self.recurring = recurring; self.postedRecurring = postedRecurring
     }
-    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers, taxReliefClaims, taxReliefLimits, warranties, netWorthItems, priceChecks, shoppingList, quietDays, deviceSettings }
+    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers, taxReliefClaims, taxReliefLimits, warranties, netWorthItems, priceChecks, shoppingList, quietDays, deviceSettings, budgetStopped }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         bankAccounts = try c.decodeIfPresent([BankAccount].self, forKey: .bankAccounts) ?? []
@@ -492,6 +494,7 @@ struct Ledger: Codable {
         shoppingList = try c.decodeIfPresent([ShoppingItem].self, forKey: .shoppingList) ?? []
         quietDays = try c.decodeIfPresent(Set<String>.self, forKey: .quietDays)
         deviceSettings = try c.decodeIfPresent(DeviceSettings.self, forKey: .deviceSettings)
+        budgetStopped = try c.decodeIfPresent(String.self, forKey: .budgetStopped)
         // A restored or merged backup can never make the same income count twice.
         self = reconcilingBudgetAllocations()
     }
@@ -563,7 +566,7 @@ struct Ledger: Codable {
             if let payer = e.paidByFriend {
                 guard !friendKey(payer).isEmpty, payer.count <= 200, e.shares.count == 1,
                       friendKey(e.shares[0].name) == friendKey(payer), e.shares[0].repayments.isEmpty,
-                      (e.shares[0].returns ?? []).isEmpty else { throw settlementError("朋友付款请在你和付款人之间分摊，已有还款须先撤销。", "Split friend-paid purchases between you and the payer. Undo existing repayments before changing payer.", "Bahagikan belanja dibayar rakan antara anda dan pembayar. Batalkan bayaran sedia ada sebelum menukar pembayar.") }
+                      (e.shares[0].returns ?? []).isEmpty else { throw settlementError("别人付款请在你和付款人之间分摊，已有还款须先撤销。", "Split purchases someone else paid between you and the payer. Undo existing repayments before changing payer.", "Bahagikan belanja dibayar orang lain antara anda dan pembayar. Batalkan bayaran sedia ada sebelum menukar pembayar.") }
             }
             if let fx = e.foreign { guard try fx.myrCents() == e.cents else { throw LedgerError.invalid("外币金额与换算金额不符。") } }
             guard !e.id.isEmpty, (e.place?.valid ?? true), (e.entryDescription?.count ?? 0) <= 2000,
@@ -576,11 +579,11 @@ struct Ledger: Codable {
             for s in e.shares {
                 guard !s.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       s.cents >= 0, s.cents <= e.cents, s.refunded >= 0, s.refunded <= s.cents, s.repayments.count <= 10_000,
-                      s.repayments.allSatisfy({ $0.cents > 0 && $0.cents <= s.cents && $0.date.timeIntervalSince1970.isFinite }) else { throw LedgerError.invalid("还款不能超过朋友应付金额。") }
-                guard (s.returns ?? []).count <= 10_000, (s.returns ?? []).allSatisfy({ $0.cents > 0 && $0.cents <= e.cents && $0.date.timeIntervalSince1970.isFinite }), s.returned <= max(0, s.repaid + s.refunded - s.cents), s.repaid <= s.cents else { throw LedgerError.invalid("还款超出朋友份额。") }
+                      s.repayments.allSatisfy({ $0.cents > 0 && $0.cents <= s.cents && $0.date.timeIntervalSince1970.isFinite }) else { throw LedgerError.invalid("还款不能超过对方应付金额。") }
+                guard (s.returns ?? []).count <= 10_000, (s.returns ?? []).allSatisfy({ $0.cents > 0 && $0.cents <= e.cents && $0.date.timeIntervalSince1970.isFinite }), s.returned <= max(0, s.repaid + s.refunded - s.cents), s.repaid <= s.cents else { throw LedgerError.invalid("还款超出对方份额。") }
             }
             try validateRefunds(e)
-            guard e.personal >= 0 else { throw LedgerError.invalid("朋友份额超过实际付款。") }
+            guard e.personal >= 0 else { throw LedgerError.invalid("别人的份额超过实际付款。") }
         }
         try validateSettlements()
         try validateIncomeBudget()
@@ -635,7 +638,7 @@ struct Ledger: Codable {
         if expenses.contains(where: { old in
             (old.source != "Apple Pay" || (explicit.isEmpty && old.transactionReference == nil)) && old.source != "手动" && old.source != "固定消费" &&
             old.cents == value && abs(old.date.timeIntervalSince(date)) <= 120 &&
-            merchantIdentity(old.merchant) == merchantIdentity(name)
+            sameShop(old.merchant, name)
         }) {
             makeRoomForNotices()
             guard tngNotices.count < 5000 else { throw LedgerError.invalid("通知记录已达上限。") }
@@ -647,6 +650,7 @@ struct Ledger: Codable {
             notice.reviewReason = "与已有账目的金额、商户和时间相近，请核对是否同一笔。"
             tngNotices.append(notice)
             seenEvents.insert(key)
+            _ = joinSameEntry(noticeID: notice.id)
             return false
         }
         expenses.append(Expense(bankAccountID: bankAccountID, merchant: name, entryDescription: description.isEmpty ? nil : description, cents: value, date: date, category: purchaseCategory(merchant: name, description: description), source: "Apple Pay", foreign: fx, receiptSummary: description.isEmpty ? nil : description, transactionReference: explicit.isEmpty ? nil : explicit))
@@ -735,25 +739,27 @@ enum LedgerTimelineItem: Identifiable {
 struct LedgerDayGroup: Identifiable {
     let date: Date
     let entries: [LedgerTimelineItem]
+    /// The category the Ledger is narrowed to, or empty: then only that part of a mixed receipt counts.
+    var category: String = ""
     var id: Date { date }
     /// The day's personal spending: its expenses counted as the month's total counts them,
     /// so the days of a month add up to it. Transfers, settlements and income don't count.
     var spending: Int {
         entries.reduce(0) { sum, item in
-            if case .expense(let entry) = item { return sum + entry.personalSpending }
+            if case .expense(let entry) = item { return sum + entry.personalSpending(in: category) }
             return sum
         }
     }
 }
 
 extension LedgerTimelineItem {
-    static func grouped(expenses: [Expense], transfers: [TNGNotice], settlements: [FriendSettlement] = [], incomes: [IncomeEntry] = [], accountTransfers: [BankTransfer] = []) -> [LedgerDayGroup] {
+    static func grouped(expenses: [Expense], transfers: [TNGNotice], settlements: [FriendSettlement] = [], incomes: [IncomeEntry] = [], accountTransfers: [BankTransfer] = [], category: String = "") -> [LedgerDayGroup] {
         // A linked bank receipt already represents the payment. Never show a second cash record.
         let manual = settlements.filter { $0.active && $0.paymentNoticeID == nil }
         let linked = Set(accountTransfers.flatMap { $0.noticeIDs ?? [] })
         let items = expenses.map(Self.expense) + transfers.filter { !linked.contains($0.id) }.map(Self.transfer) + manual.map(Self.settlement) + incomes.map(Self.income) + accountTransfers.map(Self.accountTransfer)
         return Dictionary(grouping: items, by: { Calendar.app.startOfDay(for: $0.date) })
-            .map { LedgerDayGroup(date: $0.key, entries: $0.value.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }) }
+            .map { LedgerDayGroup(date: $0.key, entries: $0.value.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }, category: category) }
             .sorted { $0.date > $1.date }
     }
 }
@@ -789,6 +795,28 @@ extension Ledger {
         try requireUnlinkedReimbursement(expected)
         guard expenses.contains(expected) else { throw LedgerError.invalid("Record changed; reopen and try again.") }
         return try deleteLedgerRecord(noticeIDs: Set(tngNotices.filter { $0.expenseID == expected.id }.map(\.id)), expenseID: expected.id)
+    }
+    /// Those of the payments that can be deleted: one that is settled, lent and partly paid back, or claimed back holds on to others.
+    func deletable(_ entries: [Expense]) -> [Expense] {
+        var copy = self
+        return entries.filter { entry in
+            guard let current = copy.expenses.first(where: { $0.id == entry.id }) else { return false }
+            return (try? copy.deleteLedgerExpense(current)) != nil
+        }
+    }
+    /// All of them or none.
+    mutating func deleteLedgerExpenses(_ expected: [Expense]) throws -> [DeletedLedgerRecord] {
+        let known: Set<Expense.ID> = Set(expenses.filter { entry in expected.contains(entry) }.map(\.id))
+        guard !expected.isEmpty, known.count == expected.count else { throw LedgerError.invalid("Record changed; reopen and try again.") }
+        var copy = self
+        var deleted: [DeletedLedgerRecord] = []
+        for entry in expected {
+            // Deleting one may have changed another: a payment back for both goes with the first.
+            guard let current = copy.expenses.first(where: { $0.id == entry.id }) else { continue }
+            deleted.append(try copy.deleteLedgerExpense(current))
+        }
+        self = copy
+        return deleted
     }
     private mutating func deleteLedgerRecord(noticeIDs: Set<String>, expenseID: String?) throws -> DeletedLedgerRecord {
         if let expenseID, let entry = expenses.first(where: { $0.id == expenseID }) {

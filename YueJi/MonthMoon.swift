@@ -103,14 +103,13 @@ struct MonthMoonColumn: View {
                 .frame(width: Self.width, height: Self.width)
                 .background { MoonGlow(size: Self.width) }
                 .modifier(StageMark(spot: .moon))
-                .modifier(SkyMoonMark())
                 .modifier(MoonNearer())
                 .modifier(StoryGrowth(growth: growth))
                 // The opening's moon is still on its way here.
                 .opacity(stage.moonFlying ? 0 : 1)
             ZStack {
                 if pace.ongoing {
-                    Text(Self.daysLeft(pace)).foregroundStyle(.secondary)
+                    Text(Self.daysLeft(pace)).foregroundStyle(IslandTheme.quiet)
                         .contentTransition(.opacity)
                         .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
@@ -132,7 +131,6 @@ struct MonthMoonColumn: View {
         .onChange(of: active) { _, now in if !now { heart.hush() } }
         .onDisappear { heart.hush() }
         .task(id: Waking(active: active, ready: !facts.isEmpty)) { await greet() }
-        .task(id: active) { await showSky() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pace.ongoing ? Self.dayOfMonth(pace) + ". " + Self.daysLeft(pace) : back)
         .accessibilityAddTraits(.isButton)
@@ -168,23 +166,10 @@ struct MonthMoonColumn: View {
         heart.hop(0.8)
         heart.say(tr("我醒啦！点我一下。", "I'm awake! Tap me.", "Saya sudah bangun! Ketik saya."), for: 4.8)
     }
-    /// The first time each day, what the sky has today comes out from behind the moon once, when nothing else is going on.
-    private func showSky() async {
-        guard active, SkyStage.shared.owesGreeting else { return }
-        do { try await Task.sleep(for: .seconds(1.9)) } catch { return }
-        while !(mayGreet() && !stage.moonFlying && !stage.holding && DailyStars.shared.card == nil && (stage.moonFrame?.minY ?? 0) > 60) {
-            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-        }
-        guard SkyStage.shared.owesGreeting else { return }
-        SkyStage.shared.greet()
-        if !reduceMotion { heart.hop(0.5) }
-    }
     private func tell() {
         UserDefaults.standard.set(true, forKey: Self.greetedKey)
         guard heart.offer == nil else { heart.accept(); return }
         Feedback.play(.moon)
-        // The sky answers too: it sways, and more of it comes out from behind the moon.
-        SkyStage.shared.play()
         let fact: MoonFact = facts.isEmpty ? MoonFact(words: Self.dayOfMonth(pace) + ".", mood: .happy) : facts[told % facts.count]
         told += 1
         heart.feel(fact.mood == .happy ? .proud : fact.mood, for: 2.8)
@@ -283,7 +268,7 @@ struct HeroAmount: View {
     /// The figure's own colour: a bank's card gives it the card's ink.
     var tint: Color = .primary
     /// The currency's ink, quieter than the figure; on a bank's card it keeps the card's own.
-    var unit: Color = .secondary
+    var unit: Color = IslandTheme.quiet
     /// Off while a finger moves from figure to figure: digits still rolling can't be read.
     var rolls = true
     @Environment(\.locale) private var uiLocale
@@ -306,7 +291,7 @@ struct HeroAmount: View {
         guard let point = figure.lastIndex(of: ".") else { return (unit, String(figure), "") }
         return (unit, String(figure[..<point]), String(figure[point...]))
     }
-    static func styled(_ text: String, size: CGFloat, ink: Color = .secondary) -> AttributedString {
+    static func styled(_ text: String, size: CGFloat, ink: Color = IslandTheme.quiet) -> AttributedString {
         let split = parts(text)
         var unit = AttributedString(split.unit)
         unit.font = .system(size: size * 0.52, weight: .semibold)
@@ -325,39 +310,6 @@ struct HeroAmount: View {
     }
 }
 
-/// A page's figure that isn't money: "58 L" of 300 L, "5" of 8 days. The figure is large, what it is measured by quieter.
-struct HeroCount: View {
-    let figure: String
-    let rest: String
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(figure).font(.system(size: size, weight: .bold)).monospacedDigit()
-            Text(rest).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
-        }
-        .lineLimit(1).minimumScaleFactor(0.6)
-    }
-}
-
-/// What a record's own page opens with, centred like a contact: its tile, its name, the amount, and quiet lines about it.
-struct RecordHero: View {
-    let symbol: String
-    let color: Color
-    let title: String
-    let cents: Int
-    var lines: [String] = []
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 44
-    var body: some View {
-        VStack(spacing: 6) {
-            IslandIconTile(symbol: symbol, color: color, size: 72).accessibilityHidden(true).padding(.bottom, 6)
-            Text(title).font(.title3.weight(.semibold))
-            HeroAmount(cents: cents, size: size).minimumScaleFactor(0.5).lineLimit(1)
-            ForEach(lines, id: \.self) { line in Text(line).font(.subheadline).foregroundStyle(.secondary) }
-        }
-        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 20)
-    }
-}
-
 /// A page's one figure that matters, on the page itself: what it is, the amount in large type, and a line about it.
 struct PageHeadline<Note: View>: View {
     let title: String
@@ -371,13 +323,13 @@ struct PageHeadline<Note: View>: View {
         // Below zero the sign and the unit turn red with the figure; in grey the minus would be missed.
         let below: Bool = (cents ?? 0) < 0
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             if let amount {
                 Text(HeroAmount.styled(amount, size: size)).minimumScaleFactor(0.5).lineLimit(1).accessibilityLabel(amount)
             } else {
                 HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : .primary,
-                           unit: below ? IslandPalette.coral : .secondary)
+                           unit: below ? IslandPalette.coral : IslandTheme.quiet)
                     .minimumScaleFactor(0.5).lineLimit(1)
                     .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
             }
@@ -527,7 +479,7 @@ struct CategoryRibbonRow: View {
             HStack(spacing: 6) {
                 Circle().fill(part.id.isEmpty ? IslandPalette.pebble : color(part.id)).frame(width: 8, height: 8)
                 Text(name(part)).foregroundStyle(.primary)
-                Text(String(content.percent(part)) + "%").foregroundStyle(.secondary).monospacedDigit()
+                Text(String(content.percent(part)) + "%").foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     .contentTransition(.numericText())
             }
             .font(.footnote.weight(.medium))

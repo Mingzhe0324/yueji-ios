@@ -116,7 +116,7 @@ struct OpeningAnimationView: View {
             // Sound still waits for foreground activation; screen readiness does not.
             if phase == .active, stage >= .moonrise || !animates { greet() }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(tr("MoneyTrack", "MoneyTrack", "MoneyTrack"))
+        .accessibilityElement(children: .ignore).accessibilityLabel(tr("月记 YueJi", "YueJi", "YueJi"))
         .accessibilityAction { finish() }
         // Once the app is being revealed, leave the accessibility tree immediately. Otherwise
         // the full-screen element lingers during the reveal and makes the newly mounted
@@ -192,7 +192,7 @@ struct OpeningAnimationView: View {
 
     private func welcomeWord(_ text: String, index: Int) -> some View {
         Text(verbatim: text)
-            .foregroundStyle(index % 3 == 0 ? IslandTheme.accent : Color.secondary)
+            .foregroundStyle(index % 3 == 0 ? IslandTheme.accent : IslandTheme.quiet)
             .opacity(shown >= .dusk ? 0.85 : 0)
             .offset(y: shown >= .dusk ? 0 : 10)
             .blur(radius: shown >= .dusk ? 0 : 3)
@@ -307,7 +307,7 @@ struct OpeningAnimationView: View {
 
     /// The name, its letters settling in one after another out of a soft blur.
     private var wordmark: some View {
-        let letters = Array(tr("MoneyTrack", "MoneyTrack", "MoneyTrack")).map(String.init)
+        let letters = Array(tr("月记", "YueJi", "YueJi")).map(String.init)
         let named: Bool = shown >= .awake
         return HStack(spacing: AppLanguage.code == "zh" ? 4 : 0) {
             ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
@@ -327,7 +327,7 @@ struct OpeningAnimationView: View {
         Text(tr("让每一笔，都清楚。", "Clarity in every entry.", "Jelas dalam setiap rekod."))
             .font(.subheadline)
             .tracking(0.4)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(IslandTheme.quiet)
             .opacity(shown >= .awake ? 1 : 0)
             .offset(y: shown >= .awake ? 0 : 6)
             .animation(.smooth(duration: 0.4).delay(0.2), value: shown >= .awake)
@@ -428,7 +428,16 @@ struct WaxingMoonIndicator: View {
     var size: CGFloat = 28
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var waxed = false
-    var body: some View { RingSpinner(size: size) }
+    var body: some View {
+        let animates = !reduceMotion && ElegantMotion.enabled
+        MoonPhotograph(phase: animates ? (waxed ? 1 : 0.16) : 0.6)
+        .frame(width: size, height: size)
+        .onAppear {
+            guard animates else { return }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { waxed = true }
+        }
+        .accessibilityHidden(true)
+    }
 }
 
 // MARK: - The reveal
@@ -497,50 +506,5 @@ private struct OpeningIrisMask: Shape {
             path.addEllipse(in: CGRect(x: rect.midX - radius, y: rect.midY - radius, width: radius * 2, height: radius * 2))
         }
         return path
-    }
-}
-
-// MARK: - Since 3.0.0
-
-/// The app opens: its icon and its name, then the app. Silent, and over in half a second once the ledger is read.
-struct BrandOpeningView: View {
-    /// Whether the ledger has loaded. It never opens onto a blank page.
-    var ready = true
-    var onFinished: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("playfulAnimations") private var playful = true
-    @State private var shown = false
-    @State private var finished = false
-    /// Mirrors `ready`, so that the running task sees it change.
-    @State private var loaded = false
-    private var moves: Bool { playful && !reduceMotion }
-    var body: some View {
-        ZStack {
-            Color("LaunchBackground")
-            VStack(spacing: 16) {
-                AppIconPicture(size: 92)
-                Text("MoneyTrack").font(.title2.weight(.bold))
-            }
-            .scaleEffect(shown || !moves ? 1 : 0.92)
-            .opacity(shown || !moves ? 1 : 0)
-        }
-        .ignoresSafeArea()
-        .onChange(of: ready, initial: true) { _, now in loaded = now }
-        .task {
-            withAnimation(moves ? .smooth(duration: 0.3) : nil) { shown = true }
-            do {
-                try await Task.sleep(for: .milliseconds(moves ? 520 : 130))
-                while !loaded { try await Task.sleep(for: .milliseconds(50)) }
-                finish()
-            } catch { return }
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("MoneyTrack")
-        .accessibilityAction { finish() }
-        .accessibilityHidden(finished)
-    }
-    private func finish() {
-        guard !finished else { return }
-        finished = true
-        onFinished()
     }
 }

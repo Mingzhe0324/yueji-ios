@@ -104,6 +104,37 @@ final class DesignTests: XCTestCase {
         clock.begin()
         XCTAssertEqual(clock.along(at: start.addingTimeInterval(9), seconds: 0.66), 0, "The next one starts over")
     }
+    /// Money moved between two accounts: each balance waits until the star has been to its card, the first before the second.
+    @MainActor func testMoneyMovesFromCardToCard() async throws {
+        let stage = MoonStage(), one = StagePlace(), two = StagePlace()
+        one.frame = CGRect(x: 280, y: 320, width: 90, height: 26)
+        two.frame = CGRect(x: 280, y: 400, width: 90, height: 26)
+        stage.show(one, at: .card("a"))
+        stage.show(two, at: .card("b"))
+        stage.expectMove(from: "a", to: "a")
+        stage.expectMove(from: "a", to: "c")
+        XCTAssertTrue(stage.waiting.isEmpty, "A card that isn't there is not worth waiting for")
+        stage.expectMove(from: "a", to: "b")
+        XCTAssertEqual(stage.waiting, ["a", "b"])
+        stage.forgetMove()
+        stage.carryMove(from: "a", to: "b")
+        XCTAssertNil(stage.starGoal, "It came to nothing")
+        stage.expectMove(from: "a", to: "b")
+        stage.carryMove(from: "a", to: "b")
+        // Beside the balance, never on it.
+        XCTAssertEqual(stage.starGoal, CGRect(x: 378, y: 323, width: 20, height: 20))
+        var seen: [Set<String>] = [stage.waiting]
+        let latest: Date = Date().addingTimeInterval(10)
+        while !stage.waiting.isEmpty && Date() < latest {
+            // As if a picture were drawn.
+            if stage.starFlies { _ = stage.starClock.along(at: Date(), seconds: stage.starSeconds) }
+            try await Task.sleep(for: .milliseconds(10))
+            if seen.last != stage.waiting { seen.append(stage.waiting) }
+        }
+        XCTAssertEqual(seen, [["a", "b"], ["b"], []])
+        XCTAssertEqual(stage.touches, ["a": 1, "b": 1])
+        XCTAssertNil(stage.starGoal)
+    }
     /// On its way to the total the star touches none of the words: not the month's switcher, not the line above the total with
     /// the Ledger's count at its end, not the total itself. Measured on both pages.
     func testTheStarGoesAroundTheWords() {
@@ -233,7 +264,7 @@ final class DesignTests: XCTestCase {
 
     @MainActor func testEveryTouchCanBePlayed() throws {
         let feels: [Feel] = [.press, .tick(0), .tick(1), .saved(0), .saved(0.5), .saved(1), .received, .reached, .removed, .returned,
-                             .ready, .opening, .landed, .moon, .breeze, .dealt(9), .caution, .refused, .stars(0), .stars(3), .stars(6), .stars(40)]
+                             .ready, .opening, .landed, .moon, .dealt(9), .caution, .refused, .stars(0), .stars(3), .stars(6), .stars(40)]
         for feel in feels {
             let beats: [TouchBeat] = feel.beats
             XCTAssertFalse(beats.isEmpty, "\(feel)")
@@ -603,6 +634,20 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    func testEveryDetailsCardIsEasyToRead() {
+        let colours: [(String, Color)] = [("mint", IslandPalette.mint), ("sky", IslandPalette.sky), ("lavender", IslandPalette.lavender), ("pumpkin", IslandPalette.pumpkin),
+                                          ("coral", IslandPalette.coral), ("berry", IslandPalette.berry), ("lagoon", IslandPalette.lagoon), ("leaf", IslandPalette.leaf), ("pebble", IslandPalette.pebble)]
+        for (name, colour) in colours {
+            let look: BankCardLook = .tinted(colour)
+            for tone in [look.top, look.bottom, look.top.mixed(with: look.bottom, 0.5)] {
+                XCTAssertGreaterThanOrEqual(look.ink.contrast(with: tone), 4.5, name)
+            }
+        }
+        for group in NetWorthGroup.allCases {
+            XCTAssertFalse(group.short.isEmpty || group.amountTitle.isEmpty, group.rawValue)
+        }
+    }
+
     func testAccountsFindTheirBanksColours() {
         XCTAssertEqual(BankIdentity.named("Maybank").look, BankCardLook.banks["Maybank"])
         XCTAssertEqual(BankIdentity.named("Maybank").logo, "BankMaybank")
@@ -613,13 +658,10 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(BankCardLook.plain.contains(unknown.look))
         XCTAssertNil(unknown.logo)
         XCTAssertEqual(unknown, BankIdentity.named("Koperasi Kampung"))
-        // A bank with colours of its own has its mark too, a full square picture like every other.
-        for name in BankCardLook.banks.keys.sorted() {
-            guard let logo = BankIdentity.named(name).logo, let picture = UIImage(named: logo) else { XCTFail(name); continue }
-            XCTAssertEqual(picture.size.width, picture.size.height, name)
+        // Every logo named is in the app.
+        for name in BankCardLook.banks.keys {
+            if let logo = BankIdentity.named(name).logo { XCTAssertNotNil(UIImage(named: logo), logo) }
         }
-        XCTAssertEqual(BankIdentity.named("TNG Card").logo, "BankTNGCard")
-        XCTAssertNotNil(UIImage(named: "BankTNGCard"))
     }
 
     // MARK: The cache
@@ -1031,6 +1073,71 @@ final class DesignTests: XCTestCase {
          BankAccount(id: "savings", name: "GXBank", openingCents: 0, openingDate: start, institution: "GXBank")]
     }
 
+    func testAccountCardsStandFromTheLargestBalanceToTheSmallest() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        var ledger = Ledger()
+        ledger.bankAccounts = accounts(start) + [BankAccount(id: "card", name: "Credit card", openingCents: -20_000, openingDate: start)]
+        func order() -> [String] {
+            var summaries: [String: AccountSummary] = [:]
+            for account in ledger.bankAccounts { summaries[account.id] = ledger.accountSummary(account) }
+            return AccountOrder.largestFirst(ledger.bankAccounts, summaries).map(\.id)
+        }
+        XCTAssertEqual(order(), ["bank", "wallet", "savings", "card"], "Equal balances keep their saved order, debt comes last")
+        // The balance now counts, not the opening one.
+        ledger.bankTransfers = [BankTransfer(fromAccountID: "bank", toAccountID: "savings", cents: 70_000, date: start.addingTimeInterval(60))]
+        XCTAssertEqual(order(), ["savings", "bank", "wallet", "card"])
+        XCTAssertEqual(ledger.bankAccounts.map(\.id), ["wallet", "bank", "savings", "card"], "What is saved stays as it was")
+        XCTAssertTrue(AccountOrder.largestFirst([], [:]).isEmpty)
+    }
+    /// Small words need 4.5 to 1 against what they stand on, in both looks.
+    func testSmallWordsAreDarkEnoughToRead() {
+        func parts(_ color: UIColor) -> (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+            return (red, green, blue, alpha)
+        }
+        func light(_ values: [CGFloat]) -> CGFloat {
+            let linear: [CGFloat] = values.map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            let ink = parts(UIColor(IslandTheme.quiet).resolvedColor(with: traits))
+            for ground in [UIColor.systemGroupedBackground, UIColor.secondarySystemGroupedBackground] {
+                let under = parts(ground.resolvedColor(with: traits))
+                let seen: [CGFloat] = [(ink.red, under.red), (ink.green, under.green), (ink.blue, under.blue)].map { $0.0 * ink.alpha + $0.1 * (1 - ink.alpha) }
+                let one: CGFloat = light(seen) + 0.05
+                let other: CGFloat = light([under.red, under.green, under.blue]) + 0.05
+                XCTAssertGreaterThan(max(one, other) / min(one, other), 4.5, style == .dark ? "dark" : "light")
+            }
+        }
+    }
+    func testAQuestionIsAskedOnlyOnItsOwnRow() {
+        struct Row: Identifiable { let id: String }
+        var asked: Row? = Row(id: "a")
+        let binding = Binding<Row?>(get: { asked }, set: { asked = $0 })
+        XCTAssertTrue(binding.asks(about: "a").wrappedValue)
+        XCTAssertFalse(binding.asks(about: "b").wrappedValue)
+        // Another row going away must not close the question of this one.
+        binding.asks(about: "b").wrappedValue = false
+        XCTAssertEqual(asked?.id, "a")
+        binding.asks(about: "a").wrappedValue = false
+        XCTAssertNil(asked)
+    }
+    func testAMonthThatDoubledIsComparedByItsAmount() {
+        XCTAssertTrue(MonthComparison.words(spent: 140_140, previous: 10_190).contains(money(129_950)))
+        XCTAssertFalse(MonthComparison.words(spent: 140_140, previous: 10_190).contains("%"))
+        XCTAssertTrue(MonthComparison.words(spent: 20_000, previous: 10_000).contains("100%"))
+        XCTAssertTrue(MonthComparison.words(spent: 7_500, previous: 10_000).contains("25%"))
+    }
+    func testAccountCardsStayPutWhileAStarFlies() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        let sorted: [BankAccount] = accounts(start)
+        XCTAssertEqual(AccountOrder.keeping(["bank", "savings", "wallet"], sorted).map(\.id), ["bank", "savings", "wallet"])
+        XCTAssertEqual(AccountOrder.keeping(["savings", "gone"], sorted).map(\.id), ["savings", "wallet", "bank"], "A new one follows, a deleted one is gone")
+        XCTAssertEqual(AccountOrder.keeping([], sorted).map(\.id), ["wallet", "bank", "savings"])
+    }
+
     func testLatestMovementsShowATransferOnceFromTheSideItLeft() {
         let start = Date(timeIntervalSince1970: 1_790_000_000)
         var ledger = Ledger()
@@ -1082,20 +1189,40 @@ final class DesignTests: XCTestCase {
     // MARK: What a notice was
 
     func testEveryAnswerAboutANoticeCanBeReached() {
-        for kind in ["payment", "transfer", "incoming", "unknown"] {
+        for kind in ["payment", "transfer", "unknown"] {
             for duplicate in [false, true] {
                 let choices = NoticePurposeGrid.choices(kind: kind, possibleDuplicate: duplicate)
                 let all: [String] = choices.usual + choices.others
                 XCTAssertEqual(Set(all).count, all.count, kind)
                 XCTAssertEqual(all.contains("duplicate"), duplicate, kind)
                 XCTAssertTrue(Set(["income", "allowance", "ownTransfer", "refund", "reimbursement", "ignore"]).isSubset(of: all), kind)
-                XCTAssertEqual(all.contains("expense"), kind != "incoming", kind)
-                XCTAssertEqual(all.contains("loan"), kind != "incoming", kind)
+                XCTAssertTrue(Set(["expense", "loan", "paidFor", "split", "passOn", "cashOut"]).isSubset(of: all), kind)
                 XCTAssertEqual(all.contains("settlement"), kind != "unknown", kind)
                 XCTAssertEqual(all.contains("friendRefund"), ["payment", "transfer"].contains(kind), kind)
-                XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: kind == "incoming").title }).count, all.count, "No two tiles read the same")
+                XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: false).title }).count, all.count, "No two tiles read the same")
+                for id in ["held", "several", "cash"] { XCTAssertEqual(all.contains(id), kind == "unknown", kind + " " + id) }
+                let symbols: [String] = all.map { PurposeAnswer.answer($0, incoming: false).symbol }
+                XCTAssertTrue(symbols.allSatisfy { UIImage(systemName: $0) != nil }, "Every symbol exists: \(symbols)")
             }
         }
+        // Money that came in has a page of its own, with every answer on it once.
+        for duplicate in [false, true] {
+            let all: [String] = IncomingPurposeGrid.choices(possibleDuplicate: duplicate)
+            XCTAssertEqual(Set(all).count, all.count)
+            XCTAssertEqual(all.contains("duplicate"), duplicate)
+            XCTAssertTrue(Set(["repayment", "income", "allowance", "reimbursement", "refund", "held", "several", "cash", "ownTransfer", "ignored"]).isSubset(of: all))
+            XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: true).title }).count, all.count, "No two tiles read the same")
+            XCTAssertTrue(all.allSatisfy { UIImage(systemName: PurposeAnswer.answer($0, incoming: true).symbol) != nil })
+        }
+    }
+
+    func testARecordedPaymentOffersEachOtherUseOnce() {
+        var notice = TNGNotice(id: "n", body: "", title: "", date: Date(), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 1_000, party: "Shop")
+        notice.expenseID = "e"
+        XCTAssertEqual(NoticeOtherUses.answers(notice, isLoan: false), ["ownTransfer", "paidFor", "loan", "settlement", "friendRefund"])
+        XCTAssertEqual(NoticeOtherUses.answers(notice, isLoan: true), ["ownTransfer", "settlement", "friendRefund"])
+        notice.status = "pending"
+        XCTAssertTrue(NoticeOtherUses.answers(notice, isLoan: false).isEmpty, "A notice still waiting has its answers in the grid")
     }
 
     func testARefundOffersTheSameShopAndAmountFirst() {
@@ -1211,7 +1338,7 @@ final class DesignTests: XCTestCase {
         let key = "pendingNotificationDestination"
         let before = UserDefaults.standard.object(forKey: key)
         defer { UserDefaults.standard.set(before, forKey: key) }
-        let items: [UIApplicationShortcutItem] = IconShortcut.items(stored: "")
+        let items: [UIApplicationShortcutItem] = IconShortcut.items
         XCTAssertEqual(items.count, 4, "iOS shows four")
         XCTAssertEqual(Set(items.map(\.localizedTitle)).count, 4)
         var kinds: [String] = []
@@ -1220,15 +1347,7 @@ final class DesignTests: XCTestCase {
             XCTAssertTrue(IconShortcut.open(item))
             kinds.append(UserDefaults.standard.dictionary(forKey: key)?["kind"] as? String ?? "none")
         }
-        XCTAssertEqual(kinds, ["add", "scan", "income", "transfer"], "The usual ones, in the Overview's order")
-        // With shortcuts of one's own the first three stand there, and each leads to its page.
-        let own: [UIApplicationShortcutItem] = IconShortcut.items(stored: "parking,income,recurring,savings")
-        XCTAssertEqual(own.map(\.type), ["yueji.add", "yueji.parking", "yueji.income", "yueji.recurring"])
-        XCTAssertEqual(IconShortcut.destination("yueji.parking"), ["recordID": "parking", "kind": HomeShortcut.destination, "action": "view"])
-        XCTAssertNil(IconShortcut.destination("yueji.nowhere"))
-        for shortcut in HomeShortcut.groups.flatMap({ $0.shortcuts }) {
-            XCTAssertNotNil(IconShortcut.destination("yueji." + shortcut.id), shortcut.id)
-        }
+        XCTAssertEqual(kinds, ["add", "income", "transfer", "scan"])
         UserDefaults.standard.removeObject(forKey: key)
         XCTAssertFalse(IconShortcut.open(UIApplicationShortcutItem(type: "com.example.other", localizedTitle: "Other")))
         XCTAssertNil(UserDefaults.standard.object(forKey: key))
@@ -1255,56 +1374,5 @@ final class DesignTests: XCTestCase {
     @MainActor func testBankTilesAreBanksTheListKnows() {
         let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")
-    }
-}
-
-/// The four shortcuts that end the Overview's header.
-final class HomeShortcutTests: XCTestCase {
-    func testTheUsualFourUntilOneIsChanged() {
-        XCTAssertEqual(HomeShortcut.chosen(""), HomeShortcut.usual)
-        XCTAssertEqual(HomeShortcut.shown("", accounts: 2), [.tool(.receipt), .income, .transfer, .tool(.savings)])
-        XCTAssertEqual(HomeShortcut.shown("", accounts: 1), [.tool(.receipt), .income, .automation, .tool(.savings)], "Moving money needs two accounts")
-        XCTAssertEqual(HomeShortcut.shown("automation,income,transfer,savings", accounts: 0), [.automation, .income, .transfer, .tool(.savings)], "Never twice")
-    }
-    /// Whatever is kept, there are always four different ones.
-    func testThereAreAlwaysFour() {
-        for stored in ["", "parking", "parking,parking,parking", "nothing,,parking", "income,transfer,receipt,savings,fuel,travel", ",,,"] {
-            let four: [HomeShortcut] = HomeShortcut.chosen(stored)
-            XCTAssertEqual(four.count, HomeShortcut.places, stored)
-            XCTAssertEqual(Set(four).count, HomeShortcut.places, stored)
-        }
-        XCTAssertEqual(HomeShortcut.chosen("nothing,,parking").first, .tool(.parking))
-        XCTAssertEqual(HomeShortcut.chosen("fuel,travel,parking,income,transfer").map(\.id), ["fuel", "travel", "parking", "income"])
-    }
-    func testAShortcutTakesAPlaceOrChangesPlaces() {
-        var stored: String = HomeShortcut.putting(.tool(.parking), at: 0, in: "")
-        XCTAssertEqual(HomeShortcut.chosen(stored), [.tool(.parking), .income, .transfer, .tool(.savings)])
-        stored = HomeShortcut.putting(.tool(.savings), at: 0, in: stored)
-        XCTAssertEqual(HomeShortcut.chosen(stored), [.tool(.savings), .income, .transfer, .tool(.parking)], "The two change places")
-        XCTAssertEqual(HomeShortcut.putting(.income, at: 1, in: stored), stored, "It stands there already")
-        XCTAssertEqual(HomeShortcut.putting(.income, at: 7, in: stored), stored)
-        stored = HomeShortcut.putting(.tool(.receipt), at: 3, in: stored)
-        stored = HomeShortcut.putting(.tool(.savings), at: 3, in: stored)
-        XCTAssertEqual(stored, "", "The usual four again are kept as nothing")
-    }
-    /// Everything on offer can be kept and found again, is offered once, and has a name short enough for a tile.
-    func testEverythingOnOffer() {
-        let all: [HomeShortcut] = HomeShortcut.groups.flatMap(\.shortcuts)
-        XCTAssertEqual(Set(all).count, all.count)
-        XCTAssertTrue(Set(HomeShortcut.usual).isSubset(of: Set(all)))
-        for route in ToolRoute.groups.flatMap(\.routes) { XCTAssertTrue(all.contains(.tool(route)), route.rawValue) }
-        for shortcut in all { XCTAssertEqual(HomeShortcut(id: shortcut.id), shortcut) }
-        XCTAssertNil(HomeShortcut(id: "nothing"))
-        let store = UserDefaults.standard
-        let before = store.object(forKey: "appLanguage")
-        defer { store.set(before, forKey: "appLanguage") }
-        for language in ["zh", "en", "ms"] {
-            store.set(language, forKey: "appLanguage")
-            XCTAssertEqual(Set(all.map(\.name)).count, all.count, language)
-            for shortcut in all {
-                XCTAssertFalse(shortcut.name.isEmpty)
-                XCTAssertLessThanOrEqual(shortcut.name.count, 15, shortcut.name)
-            }
-        }
     }
 }

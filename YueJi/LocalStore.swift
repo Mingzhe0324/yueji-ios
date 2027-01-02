@@ -67,7 +67,7 @@ extension Ledger {
     mutating func applyDelivery(_ delivery: AutomationDelivery, analysis: BankNotificationAnalysis? = nil, automaticBalances: Bool = false) throws -> AutomationResult {
         try delivery.validate()
         if seenEvents.contains(delivery.marker) {
-            return AutomationResult(title: tr("MoneyTrack · 恢复检查完成", "MoneyTrack · Recovery check complete", "MoneyTrack · Semakan pemulihan selesai"), message: tr("此前已处理这次调用，没有重复入账。请查看账本或待确认记录。", "This request was already processed. No duplicate was added. Check the ledger or pending records.", "Permintaan ini telah diproses. Tiada pendua ditambah. Semak lejar atau rekod untuk semakan."),
+            return AutomationResult(title: tr("月记 · 恢复检查完成", "YueJi · Recovery check complete", "YueJi · Semakan pemulihan selesai"), message: tr("此前已处理这次调用，没有重复入账。请查看账本或待确认记录。", "This request was already processed. No duplicate was added. Check the ledger or pending records.", "Permintaan ini telah diproses. Tiada pendua ditambah. Semak lejar atau rekod untuk semakan."),
                                     shouldNotify: delivery.kind == "applePay" || shouldReviewFinancialNotification(delivery.body, title: delivery.title))
         }
         var copy = self
@@ -80,7 +80,7 @@ extension Ledger {
                let id = processed.noticeID, let i = copy.tngNotices.firstIndex(where: { $0.id == id }) {
                 copy.tngNotices[i].usesReceivedDate = true
             }
-            result = AutomationResult(title: processed.expenseID == nil ? tr("MoneyTrack · 交易处理结果", "MoneyTrack · Transaction result", "MoneyTrack · Hasil transaksi") : tr("MoneyTrack · 已自动记账", "MoneyTrack · Automatically recorded", "MoneyTrack · Direkod secara automatik"),
+            result = AutomationResult(title: processed.expenseID == nil ? tr("月记 · 交易处理结果", "YueJi · Transaction result", "YueJi · Hasil transaksi") : tr("月记 · 已自动记账", "YueJi · Automatically recorded", "YueJi · Direkod secara automatik"),
                                       message: processed.message, expenseID: processed.expenseID, noticeID: processed.noticeID,
                                       shouldNotify: processed.accepted || shouldReviewFinancialNotification(delivery.body, title: delivery.title),
                                       sound: copy.notificationSound(expenseID: processed.expenseID, noticeID: processed.noticeID))
@@ -96,9 +96,10 @@ extension Ledger {
             }
             let entry = saved ? copy.expenses.last : nil
             let pending = copy.tngNotices.count > before ? copy.tngNotices.last : nil
-            let detail = entry.map { automaticExpenseDetail($0) } ?? (pending == nil ? tr("这笔付款已记录，没有重复入账。", "This payment is already recorded. No duplicate was added.", "Bayaran ini telah direkod. Tiada pendua ditambah.") : tr("疑似重复，已保留待确认，尚未再次计入消费。", "Possible duplicate kept for review; not added to spending again.", "Kemungkinan pendua disimpan untuk semakan; tidak ditambah semula pada belanja."))
-            copy.logAutomation(source: "Apple Pay", outcome: saved ? "saved" : (pending == nil ? "duplicate" : "pending"), detail: detail)
-            result = AutomationResult(title: saved ? tr("MoneyTrack · 已自动记账", "MoneyTrack · Automatically recorded", "MoneyTrack · Direkod secara automatik") : (pending == nil ? tr("MoneyTrack · 未重复记账", "MoneyTrack · Duplicate skipped", "MoneyTrack · Pendua dilangkau") : tr("MoneyTrack · Apple Pay 待确认", "MoneyTrack · Apple Pay needs review", "MoneyTrack · Apple Pay perlu semakan")),
+            let joined: Bool = pending?.resolution == "duplicate"
+            let detail = joined ? Self.joinedWords : entry.map { automaticExpenseDetail($0) } ?? (pending == nil ? tr("这笔付款已记录，没有重复入账。", "This payment is already recorded. No duplicate was added.", "Bayaran ini telah direkod. Tiada pendua ditambah.") : tr("疑似重复，已保留待确认，尚未再次计入消费。", "Possible duplicate kept for review; not added to spending again.", "Kemungkinan pendua disimpan untuk semakan; tidak ditambah semula pada belanja."))
+            copy.logAutomation(source: "Apple Pay", outcome: saved ? "saved" : (pending == nil || joined ? "duplicate" : "pending"), detail: detail)
+            result = AutomationResult(title: saved ? tr("月记 · 已自动记账", "YueJi · Automatically recorded", "YueJi · Direkod secara automatik") : (pending == nil || joined ? tr("月记 · 未重复记账", "YueJi · Duplicate skipped", "YueJi · Pendua dilangkau") : tr("月记 · Apple Pay 待确认", "YueJi · Apple Pay needs review", "YueJi · Apple Pay perlu semakan")),
                                       message: detail, expenseID: entry?.id, noticeID: pending?.id, sound: saved ? .outgoing : .neutral)
         }
         if let id = result.expenseID {
@@ -210,6 +211,11 @@ actor AutomationRecovery {
         if alreadyProcessed { analysis = nil }
         else { analysis = await BankNotificationAI.analyse(delivery, store: store) }
         let automaticBalances = store.isActive && BankNotificationAI.enabled(for: store)
+        // Paid in another currency: today's rate says what it comes to. Only the currency's name is asked about.
+        if !alreadyProcessed, delivery.kind == "notification", shouldReviewFinancialNotification(delivery.body, title: delivery.title),
+           let paid = PaymentWords.foreign(PaymentWords.withoutClosing(delivery.body)) {
+            _ = try? await AutomaticRates.shared.refresh(paid.code)
+        }
         var result: AutomationResult
         do { result = try store.change { try $0.applyDelivery(delivery, analysis: analysis, automaticBalances: automaticBalances) } }
         catch {

@@ -102,7 +102,7 @@ enum CarCosts {
                 guard let day = calendar.date(byAdding: .day, value: -lead, to: calendar.startOfDay(for: date)),
                       let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = tr("MoneyTrack · 汽车提醒", "MoneyTrack · Car reminder", "MoneyTrack · Peringatan kereta")
+                content.title = tr("月记 · 汽车提醒", "YueJi · Car reminder", "YueJi · Peringatan kereta")
                 let name = item.name
                 content.body = tr("\(name)将在 \(shown) 到期。", LocalizedPhrase("\(name) is due on \(shown)."), "\(name) tamat pada \(shown).")
                 content.sound = .default
@@ -303,8 +303,8 @@ enum SpendingChallenges {
         }
         return ChallengeWeek(start: start, deliveries: deliveries, coffees: coffees, capped: capped)
     }
-    /// Of the `weeks` before this one, eight at most and none before the first entry: those with no delivery, within the coffee
-    /// limit and within the cap.
+    /// Of the `weeks` before this one, eight at most and none before the first entry: those with no delivery, within the
+    /// coffee limit and within the cap.
     static func record(_ ledger: Ledger, settings: ChallengeSettings, now: Date = Date(), calendar: Calendar = .app) -> (delivery: Int, coffee: Int, cap: Int, weeks: Int) {
         var delivery = 0
         var coffee = 0
@@ -457,11 +457,14 @@ struct DeviceSettings: Codable, Equatable {
     /// Payment details and DuitNow QR shown to friends.
     var payTo: String? = nil
     var payQR: Data? = nil
+    /// Body checks: kept beside the ledger and out of cloud sync.
+    var bodyHealth: HealthData? = nil
     var isValid: Bool {
         let estimates: [String: TaxEstimateInputs] = taxEstimates ?? [:]
         guard estimates.count <= 200, estimates.keys.allSatisfy({ Int($0).map { (2000...2100).contains($0) } ?? false }) else { return false }
         if let fuelQuota, !(fuelQuota.isFinite && fuelQuota > 0 && fuelQuota <= 10_000) { return false }
         if let debtExtraCents, !(0...100_000_000_000).contains(debtExtraCents) { return false }
+        guard bodyHealth?.isValid ?? true else { return false }
         return (debtStrategy?.count ?? 0) <= 40 && (payTo?.count ?? 0) <= 300 && (payQR?.count ?? 0) <= 3_000_000
     }
 }
@@ -489,6 +492,7 @@ enum DeviceSettingsStore {
         if defaults.object(forKey: TaxFilingReminders.enabledKey) != nil { settings.filingReminders = defaults.bool(forKey: TaxFilingReminders.enabledKey) }
         if let payTo = defaults.string(forKey: PaymentDetails.payToKey), !payTo.isEmpty { settings.payTo = String(payTo.prefix(300)) }
         if let qr = PaymentDetails.qrData(), qr.count <= 3_000_000 { settings.payQR = qr }
+        if let health = try? BodyHealthStore.read(folder), health.isValid { settings.bodyHealth = health }
         // A backup must never fail over a setting, so anything out of range is left out.
         guard settings.isValid, settings != DeviceSettings() else { return nil }
         return settings
@@ -509,6 +513,16 @@ enum DeviceSettingsStore {
         if let on = settings.filingReminders { defaults.set(on, forKey: TaxFilingReminders.enabledKey) }
         if let payTo = settings.payTo { defaults.set(payTo, forKey: PaymentDetails.payToKey) }
         if let qr = settings.payQR, PaymentDetails.qrData() == nil { PaymentDetails.saveQR(qr) }
+        if let health = settings.bodyHealth {
+            // A file that can't be read is left alone.
+            do {
+                var kept: HealthData = try BodyHealthStore.read(folder) ?? HealthData()
+                kept.merge(health)
+                try BodyHealthStore.write(kept, folder)
+            } catch {}
+            Task { @MainActor in BodyHealthStore.shared.load() }
+            Task { await HealthReminders.sync() }
+        }
     }
 }
 
@@ -520,7 +534,7 @@ enum PaymentDetails {
     static let payToKey = "friends.payTo.v1"
     static var qrURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Friends", isDirectory: true).appendingPathComponent("pay-qr.jpg")
+            .appendingPathComponent("People", isDirectory: true).appendingPathComponent("pay-qr.jpg")
     }
     static var payTo: String { UserDefaults.standard.string(forKey: payToKey) ?? "" }
     static func qrData() -> Data? { try? Data(contentsOf: qrURL) }
@@ -777,6 +791,58 @@ private struct UsualTally {
     var visits: [Expense] = []
     var timely: [Expense] = []
     var near: [Expense] = []
+}
+
+/// The account a new record starts with: nearly always the one used for the same thing before. It shows as chosen and
+/// one tap changes it, so nobody has to pick it again for every coffee.
+enum UsualAccount {
+    /// Payments looked at: enough to see a habit, few enough that a new one shows soon.
+    static let sample = 12
+    /// What payments of this category, or payments at all, were mostly paid from. Only those typed in by hand count: the
+    /// others bring their own account along. With a single account there is nothing to choose.
+    static func paying(_ ledger: Ledger, category: String? = nil) -> String? {
+        let ids: Set<String> = Set(ledger.bankAccounts.map(\.id))
+        guard !ids.isEmpty else { return nil }
+        var typed: [Expense] = []
+        for entry in ledger.expenses where entry.source == "手动" && entry.paidByFriend == nil && !entry.isLoan {
+            guard let account = entry.bankAccountID, ids.contains(account) else { continue }
+            typed.append(entry)
+        }
+        typed.sort { (a: Expense, b: Expense) -> Bool in a.date > b.date }
+        if let category {
+            let alike: [Expense] = typed.filter { $0.category == category }
+            if let account = most(alike, least: 2) { return account }
+        }
+        return most(typed, least: 1) ?? (ids.count == 1 ? ids.first : nil)
+    }
+    /// The account used most among the newest, and of two used as often the one used last.
+    private static func most(_ newest: [Expense], least: Int) -> String? {
+        let recent: [String] = newest.prefix(sample).compactMap(\.bankAccountID)
+        var counts: [String: Int] = [:]
+        for account in recent { counts[account, default: 0] += 1 }
+        var best: String? = nil
+        var times: Int = least - 1
+        for account in recent {
+            let count: Int = counts[account] ?? 0
+            if count > times { best = account; times = count }
+        }
+        return best
+    }
+    /// Where money last came in. Bank interest says nothing: every account earns its own.
+    static func receiving(_ ledger: Ledger) -> String? {
+        let ids: Set<String> = Set(ledger.bankAccounts.map(\.id))
+        guard !ids.isEmpty else { return nil }
+        var last: (date: Date, account: String)? = nil
+        for entry in ledger.incomes where entry.kind != .interest {
+            guard let account = entry.bankAccountID, ids.contains(account), entry.date > (last?.date ?? .distantPast) else { continue }
+            last = (entry.date, account)
+        }
+        for notice in ledger.tngNotices where notice.kind == "incoming" && notice.status != "ignored" && notice.status != "ownTransfer" {
+            guard let account = notice.bankAccountID, ids.contains(account), notice.date > (last?.date ?? .distantPast) else { continue }
+            last = (notice.date, account)
+        }
+        return last?.account ?? (ids.count == 1 ? ids.first : nil)
+    }
 }
 
 enum UsualPayments {

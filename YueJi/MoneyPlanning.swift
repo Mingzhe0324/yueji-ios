@@ -694,7 +694,7 @@ extension Ledger {
     }
     /// Plain-text summary to copy into notes or share before e-Filing. Amounts are what can be claimed after limits.
     func taxReliefReport(year: Int) -> String {
-        var lines = [tr("MoneyTrack · \(year) 年度扣税项目整理", LocalizedPhrase("MoneyTrack · Tax relief summary for YA \(year)"), "MoneyTrack · Ringkasan pelepasan cukai TT \(year)"), ""]
+        var lines = [tr("月记 · \(year) 年度扣税项目整理", LocalizedPhrase("YueJi · Tax relief summary for YA \(year)"), "YueJi · Ringkasan pelepasan cukai TT \(year)"), ""]
         for line in taxReliefSummary(year: year) where line.recorded > 0 {
             lines.append(line.category.name + ": " + money(line.claimable) + (line.limit.map { " / " + money($0) } ?? ""))
             for child in line.children where child.recorded > 0 {
@@ -795,7 +795,7 @@ enum WarrantyReminders {
                 : tr("\(item) 的保修将在 \(date) 到期，如有问题请尽早联系商家。", LocalizedPhrase("The warranty for \(item) ends on \(date). Contact the seller soon if anything is wrong."), "Waranti untuk \(item) tamat pada \(date). Hubungi penjual segera jika ada masalah.")
             return Planned(identifier: prefix + record.id, fire: fire,
                            components: calendar.triggerComponents(for: fire),
-                           title: tr("MoneyTrack · 保修提醒", "MoneyTrack · Warranty reminder", "MoneyTrack · Peringatan waranti"), body: body)
+                           title: tr("月记 · 保修提醒", "YueJi · Warranty reminder", "YueJi · Peringatan waranti"), body: body)
         }
         return Array(items.sorted { $0.fire < $1.fire }.prefix(limit))
     }
@@ -824,13 +824,25 @@ enum WarrantyReminders {
 // MARK: - Net worth
 
 enum NetWorthGroup: String, Codable, CaseIterable, Identifiable {
-    case cash, investment, retirement, property, vehicle, otherAsset
-    case loan, creditCard, studyLoan, otherDebt
+    case cash, fixedDeposit, investment, retirement, insurance, property, vehicle, gold, business, depositPaid, otherAsset
+    case loan, creditCard, personalLoan, payLater, studyLoan, tax, otherDebt
     var id: String { rawValue }
-    var isLiability: Bool { [.loan, .creditCard, .studyLoan, .otherDebt].contains(self) }
+    var isLiability: Bool { [.loan, .creditCard, .personalLoan, .payLater, .studyLoan, .tax, .otherDebt].contains(self) }
+    /// Ends or falls due on a day of its own, so it has a date and a reminder.
+    var hasDueDate: Bool { self == .fixedDeposit || self == .insurance }
+    /// Money that can be had within days.
+    var isReadyMoney: Bool { self == .cash || self == .fixedDeposit }
     var label: String {
         switch self {
         case .cash: return tr("现金与其他存款", "Cash & other deposits", "Tunai & deposit lain")
+        case .fixedDeposit: return tr("定期存款", "Fixed deposit", "Deposit tetap")
+        case .insurance: return tr("保险", "Insurance", "Insurans / takaful")
+        case .gold: return tr("黄金与首饰", "Gold & jewellery", "Emas & barang kemas")
+        case .business: return tr("自己的生意", "Your own business", "Perniagaan sendiri")
+        case .depositPaid: return tr("付出的押金（租房、水电）", "Deposits paid (rent, utilities)", "Deposit dibayar (sewa, utiliti)")
+        case .personalLoan: return tr("个人贷款", "Personal loan", "Pinjaman peribadi")
+        case .payLater: return tr("先买后付与分期", "Pay later & instalments", "Bayar kemudian & ansuran")
+        case .tax: return tr("待缴税款", "Tax to pay", "Cukai perlu dibayar")
         case .investment: return tr("投资（股票、基金、ASB）", "Investments (shares, funds, ASB)", "Pelaburan (saham, dana, ASB)")
         case .retirement: return tr("退休金（EPF、PRS）", "Retirement (EPF, PRS)", "Persaraan (KWSP, PRS)")
         case .property: return tr("房产", "Property", "Hartanah")
@@ -842,24 +854,17 @@ enum NetWorthGroup: String, Codable, CaseIterable, Identifiable {
         case .otherDebt: return tr("其他负债", "Other debt", "Hutang lain")
         }
     }
-    /// The same in a word or two, for its tile.
-    var short: String {
-        switch self {
-        case .cash: return tr("现金存款", "Cash", "Tunai")
-        case .investment: return tr("投资", "Investments", "Pelaburan")
-        case .retirement: return tr("退休金", "Retirement", "Persaraan")
-        case .property: return tr("房产", "Property", "Hartanah")
-        case .vehicle: return tr("车辆", "Vehicle", "Kenderaan")
-        case .otherAsset: return tr("其他", "Other", "Lain-lain")
-        case .loan: return tr("房车贷", "Loan", "Pinjaman")
-        case .creditCard: return tr("信用卡", "Credit card", "Kad kredit")
-        case .studyLoan: return tr("学贷", "Study loan", "PTPTN")
-        case .otherDebt: return tr("其他", "Other", "Lain-lain")
-        }
-    }
     var symbol: String {
         switch self {
         case .cash: return "banknote.fill"
+        case .fixedDeposit: return "calendar.badge.clock"
+        case .insurance: return "umbrella.fill"
+        case .gold: return "sparkles"
+        case .business: return "briefcase.fill"
+        case .depositPaid: return "key.fill"
+        case .personalLoan: return "person.fill"
+        case .payLater: return "calendar"
+        case .tax: return "doc.text.fill"
         case .investment: return "chart.line.uptrend.xyaxis"
         case .retirement: return "lock.shield.fill"
         case .property: return "house.fill"
@@ -882,22 +887,160 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
     var cents: Int
     var updatedAt = Date()
     var note: String = ""
-    /// Yearly interest in percent on a debt, for the payoff planner. Missing in older backups.
+    /// Yearly interest in percent: what a fixed deposit earns, or what a debt costs (the payoff planner uses it). Missing in older backups.
     var ratePercent: Double? = nil
-    /// The monthly payment made on a debt, for the payoff planner.
+    /// The monthly payment made on a debt, for the payoff planner; or what goes into EPF or PRS every month.
     var monthlyCents: Int? = nil
+    /// The day a fixed deposit was placed.
+    var startDate: Date? = nil
+    /// The day a fixed deposit matures, or an insurance premium is next due.
+    var dueDate: Date? = nil
+    /// What an insurance policy pays out. It isn't an asset, so it is shown and never counted.
+    var coverCents: Int? = nil
+    var premiumCents: Int? = nil
+    /// Whether the premium is for a year; otherwise it is for a month.
+    var premiumYearly: Bool? = nil
+    /// A deposit the bank places again for the same term every time it matures, until the person ends it.
+    var autoRenews: Bool? = nil
+    /// Whether its interest joins the deposit at each renewal; otherwise it is paid to an account.
+    var interestJoins: Bool? = nil
+    /// The day it last renewed by itself, until the person has looked at it: the bank may have set another rate.
+    var renewedOn: Date? = nil
+    /// When the next monthly contribution joins a retirement fund, and how much has joined since the person last gave its balance.
+    var nextAddition: Date? = nil
+    var addedCents: Int? = nil
     var signedCents: Int { group.isLiability ? -cents : cents }
     func validate() throws {
         let rateOK: Bool = ratePercent.map { $0.isFinite && $0 >= 0 && $0 <= 100 } ?? true
         let paymentOK: Bool = monthlyCents.map { $0 >= 0 && $0 <= 100_000_000_000 } ?? true
+        let sums: [Int] = [coverCents, premiumCents, addedCents].compactMap { $0 }
+        let days: [Date] = [startDate, dueDate, renewedOn, nextAddition].compactMap { $0 }
+        guard sums.allSatisfy({ $0 >= 0 && $0 <= 100_000_000_000 }), days.allSatisfy({ $0.timeIntervalSince1970 >= 0 && $0.timeIntervalSince1970 < 7_258_118_400 }) else {
+            throw reviewError("请检查金额与日期。", "Check the amounts and dates.", "Semak amaun dan tarikh.")
+        }
+        if let startDate, let dueDate, group == .fixedDeposit, dueDate <= startDate {
+            throw reviewError("到期日要在存入日之后。", "The deposit has to mature after the day it was placed.", "Tarikh matang mesti selepas tarikh deposit dibuat.")
+        }
         guard !id.isEmpty, id.count <= 100, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100,
               cents >= 0, cents <= 100_000_000_000, note.count <= 1000, rateOK, paymentOK,
               updatedAt.timeIntervalSince1970.isFinite, updatedAt.timeIntervalSince1970 >= 0 else {
             throw reviewError("请填写名称和不小于零的金额。", "Enter a name and an amount of zero or more.", "Masukkan nama dan amaun sifar atau lebih.")
         }
     }
-    /// Values not touched for three months are probably out of date.
-    func isStale(now: Date = Date()) -> Bool { now.timeIntervalSince(updatedAt) > 90 * 86_400 }
+    /// Values not touched for three months are probably out of date. A deposit keeps its value until it matures, and a
+    /// policy's changes once a year.
+    func isStale(now: Date = Date()) -> Bool {
+        if group == .fixedDeposit, dueDate != nil { return false }
+        // A retirement fund with its contributions only lacks the dividend, which comes once a year.
+        let yearly: Bool = group == .insurance || (group == .retirement && nextAddition != nil)
+        return now.timeIntervalSince(updatedAt) > (yearly ? 370 : 90) * 86_400
+    }
+    /// What a fixed deposit earns until it matures, as banks reckon it: simple interest for the days it lies there.
+    var interestAtMaturity: Int? {
+        guard group == .fixedDeposit, let ratePercent, ratePercent > 0, let startDate, let dueDate, dueDate > startDate else { return nil }
+        let days: Int = Calendar.app.dateComponents([.day], from: Calendar.app.startOfDay(for: startDate), to: Calendar.app.startOfDay(for: dueDate)).day ?? 0
+        return Int((Double(cents) * ratePercent / 100 * Double(days) / 365).rounded())
+    }
+    /// A deposit's term in whole months, when its days fit one: three months from 2 January is 2 April.
+    var termMonths: Int? {
+        guard group == .fixedDeposit, let startDate, let dueDate else { return nil }
+        return (1...120).first { Self.matures(startDate, months: $0).map { Calendar.app.isDate($0, inSameDayAs: dueDate) } ?? false }
+    }
+    static func matures(_ placed: Date, months: Int) -> Date? {
+        Calendar.app.date(byAdding: .month, value: months, to: Calendar.app.startOfDay(for: placed))
+    }
+    static func termWords(_ months: Int) -> String {
+        tr("\(months) 个月", months == 1 ? "1 month" : LocalizedPhrase("\(months) months"), "\(months) bulan")
+    }
+    /// The same deposit placed again for the same term from the day it matured, as often as it takes to reach today. Its
+    /// interest joins it, or was paid out.
+    func renewed(addingInterest: Bool, now: Date = Date()) -> NetWorthItem? {
+        guard let months = termMonths, let days = daysLeft(now: now), days <= 0 else { return nil }
+        var next: NetWorthItem = self
+        for _ in 0..<600 {
+            guard let matured = next.dueDate, matured <= now, let due = Self.matures(matured, months: months) else { break }
+            if addingInterest { next.cents += next.interestAtMaturity ?? 0 }
+            next.startDate = matured
+            next.dueDate = due
+        }
+        next.updatedAt = now
+        return next
+    }
+    /// Contributions join on the 15th: by then an employer has to have paid them in.
+    static func nextContribution(after day: Date) -> Date? {
+        Calendar.app.nextDate(after: day, matching: DateComponents(day: 15, hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime)
+    }
+    /// A retirement fund with the contributions up to today. The dividend isn't among them: its rate is known only once it is declared.
+    func contributed(now: Date = Date()) -> NetWorthItem? {
+        guard group == .retirement, let monthlyCents, monthlyCents > 0, let first = nextAddition, first <= now else { return nil }
+        var next: NetWorthItem = self
+        for _ in 0..<600 {
+            guard let day = next.nextAddition, day <= now, let after = Self.nextContribution(after: day) else { break }
+            next.cents += monthlyCents
+            next.addedCents = (next.addedCents ?? 0) + monthlyCents
+            next.nextAddition = after
+        }
+        return next
+    }
+    /// What a year's dividend comes to at the last rate. Shown, never counted.
+    var yearlyDividend: Int? {
+        guard group == .retirement, let ratePercent, ratePercent > 0, cents > 0 else { return nil }
+        return Int((Double(cents) * ratePercent / 100).rounded())
+    }
+    /// It carries on without a tap. A term that is no whole number of months can't be placed again the same way.
+    var renewsItself: Bool { autoRenews == true && termMonths != nil }
+    /// A deposit that renews by itself, moved on to the term that runs now. Nil when nothing was due.
+    func renewedByItself(now: Date = Date()) -> NetWorthItem? {
+        guard renewsItself, var next = renewed(addingInterest: interestJoins == true, now: now), next.startDate != startDate else { return nil }
+        next.renewedOn = next.startDate
+        return next
+    }
+    /// Whole days until it matures or falls due; negative once that day has passed.
+    func daysLeft(now: Date = Date()) -> Int? {
+        guard group.hasDueDate, let dueDate else { return nil }
+        return Calendar.app.dateComponents([.day], from: Calendar.app.startOfDay(for: now), to: Calendar.app.startOfDay(for: dueDate)).day
+    }
+    /// What else is known about it, in one line under its name.
+    func facts(hidden: Bool) -> String {
+        var parts: [String] = [group.label]
+        if let termMonths { parts.append(Self.termWords(termMonths)) }
+        if let ratePercent, ratePercent > 0 {
+            let rate: String = String(format: "%g", ratePercent) + "%"
+            parts.append(tr("年利率 \(rate)", LocalizedPhrase("\(rate) a year"), "\(rate) setahun"))
+        }
+        if !hidden, group == .retirement, let monthlyCents, monthlyCents > 0 {
+            parts.append(tr("每月加 \(money(monthlyCents))", LocalizedPhrase("+\(money(monthlyCents)) a month"), "+\(money(monthlyCents)) sebulan"))
+        }
+        if !hidden, group.isLiability, let monthlyCents, monthlyCents > 0 {
+            parts.append(tr("每月 \(money(monthlyCents))", LocalizedPhrase("\(money(monthlyCents)) a month"), "\(money(monthlyCents)) sebulan"))
+        }
+        if !hidden, group == .insurance {
+            if let coverCents, coverCents > 0 { parts.append(tr("保额 \(money(coverCents))", LocalizedPhrase("covers \(money(coverCents))"), "perlindungan \(money(coverCents))")) }
+            if let premiumCents, premiumCents > 0 {
+                parts.append(premiumYearly == true
+                    ? tr("保费每年 \(money(premiumCents))", LocalizedPhrase("premium \(money(premiumCents)) a year"), "premium \(money(premiumCents)) setahun")
+                    : tr("保费每月 \(money(premiumCents))", LocalizedPhrase("premium \(money(premiumCents)) a month"), "premium \(money(premiumCents)) sebulan"))
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+    /// When it matures or falls due, and how soon.
+    func dueLine(now: Date = Date()) -> String? {
+        guard let dueDate, let days = daysLeft(now: now) else { return nil }
+        let day: String = dueDate.appFormatted(date: .abbreviated, time: .omitted)
+        if group == .fixedDeposit, renewsItself {
+            if days <= 0 { return tr("今天自动续存", "Renews today", "Diperbaharui hari ini") }
+            return tr("\(day) 自动续存 · 还有 \(days) 天", LocalizedPhrase("Renews \(day) · \(days) days left"), "Diperbaharui \(day) · \(days) hari lagi")
+        }
+        if group == .fixedDeposit {
+            if days < 0 { return tr("已于 \(day) 到期，请续存或更新", LocalizedPhrase("Matured on \(day). Renew or update"), "Matang pada \(day). Perbaharui atau kemas kini") }
+            if days == 0 { return tr("今天到期", "Matures today", "Matang hari ini") }
+            return tr("\(day) 到期 · 还有 \(days) 天", LocalizedPhrase("Matures \(day) · \(days) days left"), "Matang \(day) · \(days) hari lagi")
+        }
+        if days < 0 { return tr("保费应于 \(day) 缴付，请更新", LocalizedPhrase("Premium was due on \(day). Update it"), "Premium perlu dibayar pada \(day). Kemas kini") }
+        if days == 0 { return tr("保费今天到期", "Premium due today", "Premium perlu dibayar hari ini") }
+        return tr("下次保费 \(day) · 还有 \(days) 天", LocalizedPhrase("Next premium \(day) · \(days) days left"), "Premium seterusnya \(day) · \(days) hari lagi")
+    }
 }
 
 struct NetWorthSnapshot: Equatable {
@@ -905,22 +1048,31 @@ struct NetWorthSnapshot: Equatable {
     var accounts: [Account] = []
     var owedToMe = 0
     var iOwe = 0
+    /// Other people's money inside my accounts: it is in the balances, but not mine.
+    var held = 0
     var items: [NetWorthItem] = []
     /// Money set aside in savings goals. Already inside accounts, so it is shown but never added again.
     var setAside = 0
     var accountTotal: Int { accounts.reduce(0) { $0 + $1.cents } }
     var assets: Int { accounts.filter { $0.cents > 0 }.reduce(0) { $0 + $1.cents } + owedToMe + items.filter { !$0.group.isLiability }.reduce(0) { $0 + $1.cents } }
-    var liabilities: Int { -accounts.filter { $0.cents < 0 }.reduce(0) { $0 + $1.cents } + iOwe + items.filter(\.group.isLiability).reduce(0) { $0 + $1.cents } }
+    var liabilities: Int { -accounts.filter { $0.cents < 0 }.reduce(0) { $0 + $1.cents } + iOwe + held + items.filter(\.group.isLiability).reduce(0) { $0 + $1.cents } }
     var total: Int { assets - liabilities }
 }
 
 extension Ledger {
     func netWorth() -> NetWorthSnapshot {
         var snapshot = NetWorthSnapshot()
-        snapshot.accounts = bankAccounts.map { .init(id: $0.id, name: $0.name, cents: bankBalance($0)) }
+        let accounts: [NetWorthSnapshot.Account] = bankAccounts.map { account in
+            // Cash spent without noting where it came from isn't a debt.
+            let balance: Int = bankBalance(account)
+            return .init(id: account.id, name: account.name, cents: Self.isCash(account) ? max(0, balance) : balance)
+        }
+        // The largest first, as on the Accounts page.
+        snapshot.accounts = accounts.sorted { $0.cents > $1.cents }
         let balances = friendBalances
         snapshot.owedToMe = balances.reduce(0) { $0 + $1.owed }
         snapshot.iOwe = balances.reduce(0) { $0 + $1.payable }
+        snapshot.held = heldMoney.reduce(0) { $0 + $1.cents }
         snapshot.items = netWorthItems.sorted { $0.cents > $1.cents }
         snapshot.setAside = savingsGoals.reduce(0) { $0 + $1.balance }
         return snapshot
@@ -937,6 +1089,13 @@ extension Ledger {
         }
         try next.validateMoneyPlanning()
         self = next
+    }
+    /// Deposits that renew by themselves go on to the term that runs now, and contributions join a retirement fund. Opening
+    /// the app twice changes nothing more.
+    mutating func growSavings(now: Date = Date()) {
+        for i in netWorthItems.indices {
+            if let next = netWorthItems[i].renewedByItself(now: now) ?? netWorthItems[i].contributed(now: now), (try? next.validate()) != nil { netWorthItems[i] = next }
+        }
     }
     mutating func deleteNetWorthItem(_ item: NetWorthItem) throws {
         guard let index = netWorthItems.firstIndex(where: { $0.id == item.id }), netWorthItems[index] == item else {
@@ -1260,7 +1419,7 @@ enum TaxFilingReminders {
         guard enabled else { return }
         for item in plan(now: now) {
             let content = UNMutableNotificationContent()
-            content.title = tr("MoneyTrack · 报税提醒", "MoneyTrack · Tax filing", "MoneyTrack · Pemfailan cukai")
+            content.title = tr("月记 · 报税提醒", "YueJi · Tax filing", "YueJi · Pemfailan cukai")
             content.body = item.body
             content.sound = .default
             try? await center.add(UNNotificationRequest(identifier: item.identifier, content: content,

@@ -120,9 +120,9 @@ struct BudgetWidgetView: View {
     private var headlineAmount: Int { today ?? spentToday }
     private var stale: String {
         guard entry.linked else {
-            return label("请用 AltStore 重新安装 MoneyTrack 以连接小组件", "Reinstall MoneyTrack with AltStore to link the widget", "Pasang semula MoneyTrack dengan AltStore untuk menyambung widget", language)
+            return label("请用 AltStore 重新安装月记以连接小组件", "Reinstall YueJi with AltStore to link the widget", "Pasang semula YueJi dengan AltStore untuk menyambung widget", language)
         }
-        return label("打开 MoneyTrack 更新", "Open MoneyTrack to update", "Buka MoneyTrack untuk kemas kini", language)
+        return label("打开月记更新", "Open YueJi to update", "Buka YueJi untuk kemas kini", language)
     }
     /// What the month still has, and for how many days.
     private var monthParts: [String] {
@@ -311,6 +311,6 @@ struct QuickAddControl: ControlWidget {
                 Label(label("记一笔", "Add expense", "Tambah belanja", SharedStore.read()?.language ?? deviceLanguage), systemImage: "plus.circle.fill")
             }
         }
-        .displayName(LocalizedStringResource(stringLiteral: label("MoneyTrack · 记一笔", "MoneyTrack · Add expense", "MoneyTrack · Tambah belanja", deviceLanguage)))
+        .displayName(LocalizedStringResource(stringLiteral: label("月记 · 记一笔", "YueJi · Add expense", "YueJi · Tambah belanja", deviceLanguage)))
     }
 }

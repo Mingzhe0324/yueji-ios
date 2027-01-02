@@ -28,11 +28,6 @@ struct StatementImportView: View {
     private var account: BankAccount? { model.ledger.bankAccounts.first { $0.id == accountID } }
     private var isTNG: Bool { financialProvider(account?.institution ?? account?.automaticSource ?? "") == "TNG" }
     private var key: String { "statement-" + accountID }
-    private func takeBack(_ batch: String) {
-        model.perform(key: key, postRecurring: false, action: { try $0.undoStatementImport(batch: batch) }, completion: { _ in
-            message = tr("已撤销导入。", "Import undone.", "Import dibatalkan."); error = nil; importResult = nil
-        }, failure: { error = $0.localizedDescription })
-    }
     private var working: Bool { busy || model.isWorking(key) }
     private var batches: [StatementBatch] {
         let notices = model.ledger.tngNotices.filter { $0.bankAccountID == accountID && StatementImportStamp.read($0) != nil }
@@ -43,20 +38,6 @@ struct StatementImportView: View {
     private func day(_ date: Date) -> String {
         let f = DateFormatter(); f.calendar = RHBStatement.calendar; f.timeZone = RHBStatement.calendar.timeZone
         f.dateFormat = "yyyy-MM-dd"; return f.string(from: date)
-    }
-    private func lines(_ count: Int) -> String {
-        count == 1 ? tr("1 笔", "1 line", "1 baris") : tr("\(count) 笔", LocalizedPhrase("\(count) lines"), "\(count) baris")
-    }
-    /// Laid out like every other entry; what is unclear about it stands under its day.
-    private func waitingRow(_ notice: TNGNotice) -> some View {
-        let duplicate: Bool = notice.possibleDuplicate == true
-        return RecordRow(symbol: duplicate ? "doc.on.doc.fill" : "questionmark", color: IslandPalette.pumpkin, title: notice.party ?? sourceLabel(notice.provider)) {
-            TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
-        } details: {
-            Text((duplicate ? tr("疑似重复", "Possible duplicate", "Kemungkinan pendua") + " · " : "") + recordDay(notice.date))
-                .font(.footnote).foregroundStyle(.secondary)
-            if let reason = notice.reviewReason { Text(reason).font(.footnote).foregroundStyle(.secondary) }
-        }
     }
     var body: some View {
         Form {
@@ -70,9 +51,9 @@ struct StatementImportView: View {
                     }.buttonStyle(LedgerPrimaryActionStyle()).disabled(working)
                 } footer: {
                     if isTNG {
-                        Text(tr("选择完整的 TNG 交易历史 PDF，支持本机文字识别。", "Choose the complete TNG transaction-history PDF. Text recognition runs on device.", "Pilih PDF sejarah transaksi TNG lengkap. Pengecaman teks dijalankan setempat."))
+                        Text(tr("选择完整的 TNG 交易历史 PDF，支持本机文字识别。", "Choose the complete TNG transaction-history PDF. Text recognition runs on device.", "Pilih PDF sejarah transaksi TNG lengkap. Pengecaman teks dijalankan setempat.")).foregroundStyle(IslandTheme.quiet)
                     } else {
-                        Text(tr("支持已适配的 RHB、AmBank、HLB、Maybank、Ryt 主账户和 Wise MYR 文字版 PDF。", "Supports adapted RHB, AmBank, HLB, Maybank, Ryt main account and Wise MYR text PDFs.", "Menyokong PDF teks RHB, AmBank, HLB, Maybank, akaun utama Ryt dan Wise MYR yang disesuaikan."))
+                        Text(tr("支持已适配的 RHB、AmBank、HLB、Maybank、Ryt 主账户和 Wise MYR 文字版 PDF。", "Supports adapted RHB, AmBank, HLB, Maybank, Ryt main account and Wise MYR text PDFs.", "Menyokong PDF teks RHB, AmBank, HLB, Maybank, akaun utama Ryt dan Wise MYR yang disesuaikan.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 if let statement {
@@ -88,9 +69,9 @@ struct StatementImportView: View {
                         }.buttonStyle(LedgerPrimaryActionStyle()).disabled(!confirmed || working)
                     } footer: {
                         if statement.reviewOnly {
-                            Text(tr("先保存待确认记录，不自动改变余额。重复导入会跳过已有记录。", "Saves entries for review without changing balances. Reimports skip existing entries.", "Simpan rekod untuk semakan tanpa mengubah baki. Import semula melangkau rekod sedia ada."))
+                            Text(tr("先保存待确认记录，不自动改变余额。重复导入会跳过已有记录。", "Saves entries for review without changing balances. Reimports skip existing entries.", "Simpan rekod untuk semakan tanpa mengubah baki. Import semula melangkau rekod sedia ada.")).foregroundStyle(IslandTheme.quiet)
                         } else {
-                            Text(tr("AI 仅建议分类。疑似重复、转账和不明收款留待确认，期初前记录跳过。", "AI only suggests categories. Possible duplicates, transfers and unclear receipts await review; entries before opening are skipped.", "AI hanya mencadangkan kategori. Pendua, pindahan dan penerimaan tidak jelas menunggu semakan; rekod sebelum baki awal dilangkau."))
+                            Text(tr("AI 仅建议分类。疑似重复、转账和不明收款留待确认，期初前记录跳过。", "AI only suggests categories. Possible duplicates, transfers and unclear receipts await review; entries before opening are skipped.", "AI hanya mencadangkan kategori. Pendua, pindahan dan penerimaan tidak jelas menunggu semakan; rekod sebelum baki awal dilangkau.")).foregroundStyle(IslandTheme.quiet)
                         }
                     }.disabled(working)
                     Section {
@@ -102,7 +83,7 @@ struct StatementImportView: View {
                                         Text(day(row.date))
                                         TransactionAmount(cents: row.cents, direction: row.debit > 0 ? .outgoing : .incoming)
                                     }.font(.caption).monospacedDigit()
-                                    if !row.detail.isEmpty { Text(row.detail).font(.caption).foregroundStyle(.secondary) }
+                                    if !row.detail.isEmpty { Text(row.detail).font(.caption).foregroundStyle(IslandTheme.quiet) }
                                 }
                             }
                         }
@@ -111,7 +92,7 @@ struct StatementImportView: View {
                 if working {
                     Section {
                         if classificationTotal > 0 {
-                            ThinMeter(value: Double(classified) / Double(max(classificationTotal, 1)), tint: IslandPalette.leaf).padding(.top, 6).listRowSeparator(.hidden)
+                            ProgressView(value: Double(classified), total: Double(classificationTotal))
                             Text(tr("分类建议 \(classified)/\(classificationTotal)，随后保存核对结果", LocalizedPhrase("Categories \(classified)/\(classificationTotal), then saving reconciliation"), "Kategori \(classified)/\(classificationTotal), kemudian simpan semakan")).font(.caption)
                         } else { ReadingRow(label: tr("正在核对并处理…", "Checking and processing…", "Menyemak dan memproses…"), size: 56) }
                     }
@@ -136,47 +117,50 @@ struct StatementImportView: View {
                         if result.skipped > result.matched + result.existingPending {
                             LabeledContent(tr("期初前跳过", "Before opening · skipped", "Sebelum baki awal · dilangkau"), value: "\(result.skipped - result.matched - result.existingPending)")
                         }
-                    } footer: {
-                        FootNote(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda."))
+                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     }.accessibilityIdentifier("statement.result")
                 }
-                if !message.isEmpty { Section { Text(message).foregroundStyle(.secondary) } }
+                if !message.isEmpty { Section { Text(message).foregroundStyle(IslandTheme.quiet) } }
                 if let error {
                     Section {
                         Label(tr("暂时无法完成核对", "Could not complete the check", "Semakan belum dapat diselesaikan"), systemImage: "exclamationmark.circle").labelStyle(.tight)
                             .font(.subheadline.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin)
                         DisclosureGroup(tr("查看原因", "View reason", "Lihat sebab")) {
-                            Text(error).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                            Text(error).font(.footnote).foregroundStyle(IslandTheme.quiet).textSelection(.enabled)
                         }
                     }
                 }
                 ForEach(batches) { batch in
                     Section {
                         let pendingCount = batch.notices.filter { $0.status == "pending" }.count
-                        LabeledContent(tr("已处理", "Processed", "Diproses"), value: String(batch.notices.count - pendingCount))
-                        if pendingCount > 0 {
-                            LabeledContent(tr("待确认", "Needs review", "Perlu semakan")) { Text(String(pendingCount)).monospacedDigit().foregroundStyle(IslandPalette.pumpkin) }
-                        }
+                        HStack {
+                            Label(tr("已处理", "Processed", "Diproses"), systemImage: "checkmark.circle")
+                            Spacer()
+                            Text(String(batch.notices.count - pendingCount)).monospacedDigit()
+                            Text("·").foregroundStyle(IslandTheme.quiet)
+                            Text(tr("待确认", "Needs review", "Perlu semakan"))
+                            Text(String(pendingCount)).monospacedDigit().foregroundStyle(pendingCount > 0 ? IslandPalette.pumpkin : IncomeStyle.tint)
+                        }.font(.subheadline).accessibilityElement(children: .combine)
                         ForEach(batch.notices.filter { $0.status == "pending" }) { notice in
-                            NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
-                                waitingRow(notice)
+                            NavigationLink { NoticePage(id: notice.id) } label: {
+                                VStack(alignment: .leading) {
+                                    Text(notice.party ?? sourceLabel(notice.provider))
+                                    if notice.possibleDuplicate == true {
+                                        Label(tr("疑似重复", "Possible duplicate", "Kemungkinan pendua"), systemImage: "doc.on.doc").labelStyle(.tight)
+                                            .font(.caption).foregroundStyle(IslandPalette.pumpkin)
+                                    }
+                                    if let reason = notice.reviewReason { Text(reason).font(.caption).foregroundStyle(IslandTheme.quiet) }
+                                    Text(day(notice.date) + " · " + money(notice.cents ?? 0)).font(.caption).foregroundStyle(IslandTheme.quiet)
+                                }
                             }
                         }
                         Button(tr("撤销这次导入", "Undo this import", "Batal import ini"), role: .destructive) { undoBatch = batch.id }.disabled(working)
-                            .confirmationDialog(tr("撤销这次导入？", "Undo this import?", "Batalkan import ini?"),
-                                                isPresented: Binding(get: { undoBatch == batch.id }, set: { if !$0, undoBatch == batch.id { undoBatch = nil } }), titleVisibility: .visible) {
-                                Button(tr("撤销导入", "Undo import", "Batal import"), role: .destructive) { takeBack(batch.id) }
-                            } message: {
-                                Text(tr("由它新增的记录会移除。", "The records it added are removed.", "Rekod yang ditambah akan dibuang."))
-                            }
                     } header: {
-                        Text(tr("导入于 ", "Imported ", "Diimport ") + dateLabel(batch.date) + " · " + lines(batch.notices.count))
+                        DashboardSectionHeader(title: tr("导入于 ", "Imported ", "Diimport ") + day(batch.date) + " · \(batch.notices.count)")
                     } footer: {
-                        FootNote(tr("待确认记录尚未影响余额。已编辑、确认或用于预算／转账的批次不能整体撤销。", "Pending entries do not affect the balance. A batch cannot be undone after its entries are edited, confirmed or used in budgets/transfers.", "Rekod menunggu semakan tidak menjejaskan baki. Kelompok yang diubah, disahkan atau digunakan dalam bajet/pindahan tidak boleh dibatalkan."))
+                        Text(tr("待确认记录尚未影响余额。已编辑、确认或用于预算／转账的批次不能整体撤销。", "Pending entries do not affect the balance. A batch cannot be undone after its entries are edited, confirmed or used in budgets/transfers.", "Rekod menunggu semakan tidak menjejaskan baki. Kelompok yang diubah, disahkan atau digunakan dalam bajet/pindahan tidak boleh dibatalkan.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
-            } else {
-                IslandEmptyState(title: tr("账户已删除", "Account was deleted", "Akaun telah dipadam"), mood: .sad).listRowBackground(Color.clear)
             }
         }
         .yuejiListSurface()
@@ -188,13 +172,23 @@ struct StatementImportView: View {
             case .failure(let issue): error = issue.localizedDescription
             }
         }
+        .confirmationDialog(tr("撤销本批次新增记录？", "Undo entries added by this import?", "Batalkan rekod import ini?"), isPresented: Binding(get: { undoBatch != nil }, set: { if !$0 { undoBatch = nil } })) {
+            if let batch = undoBatch {
+                Button(tr("撤销导入", "Undo import", "Batal import"), role: .destructive) {
+                    model.perform(key: key, postRecurring: false, action: { try $0.undoStatementImport(batch: batch) }, completion: { _ in
+                        message = tr("已撤销导入。", "Import undone.", "Import dibatalkan."); error = nil; importResult = nil
+                    }, failure: { error = $0.localizedDescription })
+                    undoBatch = nil
+                }
+            }
+        }
         .onDisappear { task?.cancel() }
     }
     @ViewBuilder private func summary(_ statement: RHBStatement, account: BankAccount) -> some View {
         Section {
             LabeledContent(tr("银行", "Bank", "Bank"), value: statement.provider)
             if !statement.verificationNote.isEmpty {
-                Text(statement.verificationNote).font(.footnote).foregroundStyle(.secondary)
+                Text(statement.verificationNote).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             LabeledContent(tr("期间", "Period", "Tempoh"), value: day(statement.start) + " – " + day(statement.end))
             LabeledContent(statement.reviewOnly ? tr("推算期初", "Derived opening", "Baki awal dikira") : tr("月结单期初", "Statement opening", "Baki awal penyata"), value: money(statement.opening))
@@ -211,7 +205,7 @@ struct StatementImportView: View {
                 LabeledContent(tr("仍需核对差额", "Difference to reconcile", "Perbezaan untuk disemak"), value: money(statement.closing - balance))
             }
             if account.openingDate > statement.start {
-                Text(tr("账户期初晚于月结单开始，较早记录已包含于期初余额，不会补录。请核对期初金额与时间。", "The account opens after this statement starts. Earlier entries are covered by the opening balance and will be skipped. Check that amount and time.", "Akaun bermula selepas penyata. Rekod terdahulu diliputi baki awal dan dilangkau. Semak amaun dan waktu awal.")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("账户期初晚于月结单开始，较早记录已包含于期初余额，不会补录。请核对期初金额与时间。", "The account opens after this statement starts. Earlier entries are covered by the opening balance and will be skipped. Check that amount and time.", "Akaun bermula selepas penyata. Rekod terdahulu diliputi baki awal dan dilangkau. Semak amaun dan waktu awal.")).font(.caption).foregroundStyle(IslandTheme.quiet)
             }
             let review = model.ledger.statementReconciliation(statement, account: account)
             DisclosureGroup(tr("查看差额线索", "Review balance differences", "Semak perbezaan baki")) {
@@ -219,12 +213,12 @@ struct StatementImportView: View {
                     LabeledContent(tr("期初已存在差额", "Opening balance difference", "Perbezaan baki awal"), value: money(difference))
                 }
                 ForEach(review.pending) { notice in
-                    NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
+                    NavigationLink { NoticePage(id: notice.id) } label: {
                         LabeledContent(notice.possibleDuplicate ? tr("疑似重复", "Possible duplicate", "Kemungkinan pendua") : tr("待确认", "Needs review", "Perlu semakan"), value: (notice.party ?? notice.provider) + " · " + money(notice.cents ?? 0))
                     }
                 }
                 ForEach(review.unassigned) { notice in
-                    NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
+                    NavigationLink { NoticePage(id: notice.id) } label: {
                         LabeledContent(tr("未分配账户", "Unassigned account", "Akaun belum ditetapkan"), value: (notice.party ?? notice.provider) + " · " + money(notice.cents ?? 0))
                     }
                 }
@@ -235,10 +229,10 @@ struct StatementImportView: View {
                     LabeledContent(tr("可能已记账，需核对", "May already be recorded", "Mungkin sudah direkod"), value: String(review.possibleMatches.count))
                 }
                 Text(tr("这些是核对线索，不会自动抵消差额；也请检查期初余额和记账日期。", "These are review clues, not automatic adjustments. Also check the opening balance and entry dates.", "Ini petunjuk semakan, bukan pelarasan automatik. Semak juga baki awal dan tarikh rekod."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(IslandTheme.quiet)
             }
         } footer: {
-            FootNote(tr("差额不会直接覆盖账户余额。处理待确认记录后再核对。", "The difference never overwrites your balance. Review pending entries, then compare again.", "Perbezaan tidak menimpa baki. Semak rekod tertunda, kemudian banding semula."))
+            Text(tr("差额不会直接覆盖账户余额。处理待确认记录后再核对。", "The difference never overwrites your balance. Review pending entries, then compare again.", "Perbezaan tidak menimpa baki. Semak rekod tertunda, kemudian banding semula.")).foregroundStyle(IslandTheme.quiet)
         }
     }
     private func load(_ url: URL) {

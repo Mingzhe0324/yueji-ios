@@ -98,14 +98,6 @@ struct QuickActionBar<Content: View>: View {
     }
 }
 
-extension Binding {
-    /// True while the question is about this one. A question belongs on the row or the button that raises it: iOS 26 lets it
-    /// grow out of the view it hangs on, and one that hangs on the page shows up in the middle, pointing at something else.
-    func asks<Item: Identifiable>(about id: Item.ID) -> Binding<Bool> where Value == Item? {
-        Binding<Bool>(get: { wrappedValue?.id == id }, set: { if !$0, wrappedValue?.id == id { wrappedValue = nil } })
-    }
-}
-
 /// An action as a tile with its name underneath, exactly as large and as tinted as a category in the entry form.
 struct QuickActionButton: View {
     let title: String
@@ -139,13 +131,13 @@ struct QuickActionLabel: View {
     var body: some View {
         if typeSize.isAccessibilitySize {
             HStack(spacing: 14) {
-                IslandIconTile(symbol: symbol, color: ink, size: 46).modifier(TileZoomSource())
-                Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
+                IslandIconTile(symbol: symbol, color: ink, size: 46)
+                Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : IslandTheme.quiet)
                     .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         } else {
-            ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false)
+            ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false, named: enabled)
         }
     }
 }
@@ -184,44 +176,6 @@ private struct TilePressBody: View {
     }
 }
 
-extension View {
-    /// A finger needs more room than small words or a symbol take: the reach goes past them on every side, while the
-    /// layout stays as if it did not.
-    func fingerRoom(_ across: CGFloat = 12, _ along: CGFloat = 13) -> some View {
-        fingerRoom(EdgeInsets(top: along, leading: across, bottom: along, trailing: across))
-    }
-    /// The same with its own reach on each side, for something that stands close to another button.
-    func fingerRoom(_ room: EdgeInsets) -> some View {
-        padding(room)
-            .contentShape([.interaction, .accessibility], Rectangle())
-            .padding(EdgeInsets(top: -room.top, leading: -room.leading, bottom: -room.bottom, trailing: -room.trailing))
-    }
-}
-
-/// Words that do something, in a heading or on a line of their own, such as "Select all": in the colour of the app's
-/// commands, red where something is taken away, and easier to hit than they look.
-struct RowWordStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { RowWordBody(configuration: configuration) }
-}
-
-private struct RowWordBody: View {
-    let configuration: ButtonStyleConfiguration
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    private var ink: AnyShapeStyle {
-        if !enabled { return AnyShapeStyle(Color.secondary) }
-        return configuration.role == .destructive ? AnyShapeStyle(IslandPalette.coral) : AnyShapeStyle(.tint)
-    }
-    var body: some View {
-        configuration.label
-            .foregroundStyle(ink)
-            .fingerRoom()
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.6 : 1)
-            .animation(reduceMotion ? nil : YueJiMotion.pop, value: configuration.isPressed)
-    }
-}
-
 /// A single clear action for review workflows. Its footprint stays fixed while
 /// loading, with no looping decoration or layout animation on an entire Form.
 struct LedgerPrimaryActionStyle: ButtonStyle {
@@ -229,16 +183,15 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .labelStyle(TightLabelStyle(spacing: 8))
             .font(.body.weight(.semibold)).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.horizontal, 16).padding(.vertical, 12)
             // The same soft wash as the app's other buttons, as wide as its row.
-            .foregroundStyle(enabled ? IslandTheme.accent : Color.secondary)
+            .foregroundStyle(enabled ? IslandTheme.accent : IslandTheme.quiet)
             .background {
                 Capsule().fill(IslandTheme.card)
-                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : Color.secondary).opacity(enabled ? 0.13 : 0.06)))
-                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : Color.secondary).opacity(0.3), lineWidth: 1))
+                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : IslandTheme.quiet).opacity(enabled ? 0.13 : 0.06)))
+                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : IslandTheme.quiet).opacity(0.3), lineWidth: 1))
             }
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.9 : 1)
@@ -257,7 +210,7 @@ struct LedgerWorkflowHeading: View {
             IslandIconTile(symbol: symbol, color: tint, size: 46).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.headline).foregroundStyle(.primary)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }.padding(.vertical, 8).accessibilityElement(children: .combine)
@@ -281,14 +234,31 @@ extension LabelStyle where Self == TightLabelStyle {
     static var tight: TightLabelStyle { TightLabelStyle() }
 }
 
+extension Binding {
+    /// True while the question is about this one. A question belongs on the row or the button that raises it: iOS 26 lets it
+    /// grow out of the view it hangs on, and one that hangs on the page shows up in the middle, pointing at something else.
+    func asks<Item: Identifiable>(about id: Item.ID) -> Binding<Bool> where Value == Item? {
+        Binding<Bool>(get: { wrappedValue?.id == id }, set: { if !$0, wrappedValue?.id == id { wrappedValue = nil } })
+    }
+}
+
 extension View {
+    /// A finger needs more room than small words or a symbol take: the reach goes past them on every side, while the
+    /// layout stays as if it did not.
+    func fingerRoom(_ across: CGFloat = 12, _ along: CGFloat = 13) -> some View {
+        fingerRoom(EdgeInsets(top: along, leading: across, bottom: along, trailing: across))
+    }
+    /// The same with its own reach on each side, for something that stands close to another button.
+    func fingerRoom(_ room: EdgeInsets) -> some View {
+        padding(room)
+            .contentShape([.interaction, .accessibility], Rectangle())
+            .padding(EdgeInsets(top: -room.top, leading: -room.leading, bottom: -room.bottom, trailing: -room.trailing))
+    }
     /// List buttons tint their label blue, and `.primary` and `.secondary` inside it follow that tint. A row that is
     /// content rather than a command keeps the text inks with this.
     func rowInk() -> some View {
-        foregroundStyle(Color.primary, Color.secondary, Color(uiColor: .tertiaryLabel))
+        foregroundStyle(Color.primary, IslandTheme.quiet, Color(uiColor: .tertiaryLabel))
     }
-    /// A row with ink of its own does not pale by itself when it can't be used yet.
-    func faintWhenDisabled() -> some View { modifier(FaintWhenDisabled()) }
     /// A switcher or a headline that sits on the page itself, in line with the title, above the cards. The list rounds
     /// the corners of every section, unseen ones too, and cuts whatever touches them: words that start a section need
     /// 12 points above them, and words that end one need 12 below.
@@ -298,20 +268,6 @@ extension View {
     }
     /// A list under a small title starts close to it, instead of after the gap the system leaves for a heading.
     func underInlineTitle() -> some View { contentMargins(.top, 10, for: .scrollContent) }
-}
-
-/// The round tick in front of a row that can be chosen, the same wherever several are picked.
-struct ChoiceTick: View {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    let on: Bool
-    /// Green where the tick says "done" and not "chosen".
-    var tint: Color = IslandTheme.accent
-    var body: some View {
-        Image(systemName: on ? "checkmark.circle.fill" : "circle")
-            .font(.title2).foregroundStyle(on ? tint : Color(uiColor: .tertiaryLabel))
-            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-            .accessibilityHidden(true)
-    }
 }
 
 /// Where a row keeps room for a small button of its own.
@@ -412,24 +368,6 @@ struct IslandIconTile: View {
     }
 }
 
-/// A row that does something at once: its tile, what it does, and the whole row to tap.
-struct ActionRow: View {
-    let title: String
-    let symbol: String
-    var color: Color = IslandPalette.sky
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            IslandRowLabel(title: title, symbol: symbol, color: color).contentShape(Rectangle()).faintWhenDisabled()
-        }
-    }
-}
-
-private struct FaintWhenDisabled: ViewModifier {
-    @Environment(\.isEnabled) private var enabled
-    func body(content: Content) -> some View { content.opacity(enabled ? 1 : 0.4) }
-}
-
 /// A row that leads somewhere: a small tinted tile like a category's, its name and, at the end, what is set or waiting
 /// there now, so nothing has to be opened to know it. A `note` is only for a row that can't be understood without one.
 struct IslandRowLabel: View {
@@ -441,14 +379,12 @@ struct IslandRowLabel: View {
     var alert = false
     var note: String? = nil
     private var name: some View { Text(title).foregroundStyle(Color.primary) }
-    private var ink: Color { alert ? IslandPalette.pumpkin : Color.secondary }
+    private var ink: Color { alert ? IslandPalette.pumpkin : IslandTheme.quiet }
     var body: some View {
         HStack(spacing: 12) {
             // With a second line it is as tall as a record, and so is its tile.
             IslandIconTile(symbol: symbol, color: color, size: note == nil ? 34 : 44).accessibilityHidden(true)
             words
-                // Inside a button a second line would stand in the middle.
-                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
@@ -459,7 +395,7 @@ struct IslandRowLabel: View {
         if let note {
             VStack(alignment: .leading, spacing: 2) {
                 name
-                Text(note).font(.footnote).foregroundStyle(Color.secondary)
+                Text(note).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         } else if let value, !value.isEmpty {
             // Beside each other, or under each other where one of them is long.
@@ -487,7 +423,7 @@ struct IslandAvatar: View {
     var settled = false
     var size: CGFloat = 44
     /// Fixed per friend: "Amy" and "amy " share a colour everywhere.
-    private var color: Color {
+    static func color(_ name: String) -> Color {
         let colors = [IslandPalette.mint, IslandPalette.sky, IslandPalette.lavender, IslandPalette.berry,
                       IslandPalette.coral, IslandPalette.pumpkin, IslandPalette.lagoon]
         let hash = friendKey(name).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
@@ -498,7 +434,7 @@ struct IslandAvatar: View {
             .font(.system(size: size * 0.40, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(color.gradient))
+            .background(Circle().fill(Self.color(name).gradient))
             .overlay(alignment: .bottomTrailing) {
                 if settled {
                     Image(systemName: "checkmark.circle.fill")
@@ -524,7 +460,7 @@ struct DashboardSectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
                 .font(.headline)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(IslandTheme.quiet)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let actionTitle {
@@ -542,62 +478,49 @@ struct DashboardSectionHeader: View {
 
 // MARK: - Empty and loading states
 
-/// The picture of a page with nothing in it: one symbol in a soft tile, like the one at the top of an entry's details.
-struct EmptyPicture: View {
-    let mood: IslandMood
-    /// What the page is about; nil for the sign of the mood.
-    var symbol: String?
-    private var look: (symbol: String, color: Color) {
-        if let symbol { return (symbol, IslandPalette.sky) }
-        switch mood {
-        case .excited: return ("checkmark", IslandPalette.mint)
-        case .worried: return ("magnifyingglass", IslandPalette.sky)
-        case .sad: return ("exclamationmark", IslandPalette.pumpkin)
-        case .sleepy, .happy: return ("tray", IslandPalette.sky)
-        }
-    }
-    var body: some View {
-        Image(systemName: look.symbol)
-            .font(.system(size: 30, weight: .semibold)).foregroundStyle(look.color)
-            .frame(width: 76, height: 76)
-            .background(look.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .padding(.bottom, 8)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The small print under a card. A short note is shown whole; of a long one the first sentence, and a tap opens the rest,
-/// so a page is no longer than what one does on it.
-struct FootNote: View {
-    let words: String
-    @State private var open = false
+/// The app's moon on a page with nothing in it. It feels what the page says: curious about what will come here, thinking
+/// when something has to be found, sad when a record is gone. Everything done makes it jump, and a tick lands beside it.
+struct EmptyMoon: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    init(_ words: String) { self.words = words }
-    /// The first sentence of a long note, or nil when the note is shown whole.
-    nonisolated static func lead(_ words: String) -> String? {
-        let wide: Bool = words.unicodeScalars.contains { (0x4E00...0x9FFF).contains(Int($0.value)) }
-        guard words.count > (wide ? 34 : 84) else { return nil }
-        let end: Range<String.Index>? = wide ? words.range(of: "。") : words.range(of: ". ")
-        guard let end, words[end.upperBound...].contains(where: { !$0.isWhitespace }) else { return nil }
-        return String(words[..<end.upperBound]).trimmingCharacters(in: .whitespaces)
+    var size: CGFloat = 124
+    var mood: MoonMood = .curious
+    /// Everything is done.
+    var full = false
+    @State private var risen = false
+    @State private var calm = false
+    @State private var hops = 0
+    private var shown: MoonMood {
+        guard full else { return mood }
+        return risen ? (calm ? .proud : .cheer) : .happy
     }
     var body: some View {
-        if !open, let lead = Self.lead(words) {
-            Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { open = true } } label: {
-                (Text(lead) + Text(verbatim: "  ") + Text(Image(systemName: "info.circle")).foregroundColor(IslandTheme.accent))
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+        MoonFriend(mood: shown, size: size, hops: hops, high: 0.8, star: !(full && risen))
+            .background { MoonGlow(size: size * 1.2) }
+            // A tick takes the place of its star, where it never covers the face.
+            .overlay(alignment: .topLeading) { if full { tick.position(x: size * 565 / 832, y: size * 284 / 832) } }
+            .padding(.bottom, 6)
+            .moonTap { hops += 1; Feedback.play(.moon) }
+            .accessibilityHidden(true)
+            .task {
+                guard full, !risen else { return }
+                guard !reduceMotion, ElegantMotion.enabled else { risen = true; calm = true; return }
+                do { try await Task.sleep(for: .milliseconds(420)) } catch { risen = true; calm = true; return }
+                risen = true
+                hops += 1
+                try? await Task.sleep(for: .seconds(2.2))
+                calm = true
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(words)
-        } else {
-            Text(words)
-        }
+    }
+    private var tick: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .symbolRenderingMode(.palette).foregroundStyle(Color.white, IslandPalette.mint)
+            .font(.system(size: size * 0.25, weight: .semibold))
+            .scaleEffect(risen ? 1 : 0.2).opacity(risen ? 1 : 0)
+            .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.4).delay(0.24), value: risen)
     }
 }
 
-/// An empty state with the measures of Apple's `ContentUnavailableView`: a symbol, a title, a
+/// An empty state with the measures of Apple's `ContentUnavailableView` and the app's moon in place of a symbol: a title, a
 /// message and optional actions. `.excited` is for "all done". The system's own view, in a list, now and then left the
 /// picture out or cut the title off at large text sizes; this one always shows all of it.
 struct IslandEmptyState<Actions: View>: View {
@@ -605,14 +528,22 @@ struct IslandEmptyState<Actions: View>: View {
     let title: String
     let message: String?
     let mood: IslandMood
-    let symbol: String?
+    /// The savings goals' page: the moon sits on a jar that waits for its first star.
+    let jar: Bool
     let actions: Actions
-    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, symbol: String? = nil, @ViewBuilder actions: () -> Actions) {
-        self.title = title; self.message = message; self.mood = mood; self.symbol = symbol; self.actions = actions()
+    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, jar: Bool = false, @ViewBuilder actions: () -> Actions) {
+        self.title = title; self.message = message; self.mood = mood; self.jar = jar; self.actions = actions()
+    }
+    private var face: MoonMood {
+        switch mood {
+        case .sleepy, .happy, .excited: return .curious
+        case .worried: return .think
+        case .sad: return .sad
+        }
     }
     var body: some View {
         VStack(spacing: 8) {
-            EmptyPicture(mood: mood, symbol: symbol)
+            if jar { StarJar(share: 0).padding(.bottom, 6) } else { EmptyMoon(mood: face, full: mood == .excited) }
             words
             actions.padding(.top, 12)
         }
@@ -621,9 +552,9 @@ struct IslandEmptyState<Actions: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     private var words: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 2) {
             Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+            if let message { Text(message).font(.subheadline).foregroundStyle(IslandTheme.quiet) }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -631,8 +562,8 @@ struct IslandEmptyState<Actions: View>: View {
     }
 }
 extension IslandEmptyState where Actions == EmptyView {
-    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, symbol: String? = nil) {
-        self.init(title: title, message: message, mood: mood, symbol: symbol) { EmptyView() }
+    init(title: String, message: String? = nil, mood: IslandMood = .sleepy) {
+        self.init(title: title, message: message, mood: mood) { EmptyView() }
     }
 }
 
@@ -640,9 +571,9 @@ extension IslandEmptyState where Actions == EmptyView {
 struct YueJiLoadingView: View {
     var body: some View {
         VStack(spacing: 16) {
-            AppIconPicture(size: 84)
+            MoonFriend(mood: .think, size: 116).background { MoonGlow(size: 140) }
             Text(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
@@ -655,7 +586,7 @@ struct PatientMoon: View {
     @State private var waited = false
     var body: some View {
         ZStack {
-            if waited { RingSpinner(size: 34).transition(.opacity) }
+            if waited { MoonFriend(mood: .think, size: 96).background { MoonGlow(size: 118) }.transition(.opacity) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在打开", "Opening", "Sedang dibuka"))
@@ -715,19 +646,19 @@ struct SpendingTrendChart: View {
                         if isSelected && !hidden && point.cents > 0 {
                             Text(money(point.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                                .foregroundStyle(IslandTheme.quiet).lineLimit(1).fixedSize()
                         }
                     }
             }
             if let average = average {
                 RuleMark(y: .value("Average", average))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         // Hidden amounts keep the line but not its value.
                         Text(hidden ? tr("平均", "Avg", "Purata") : tr("平均 ", "Avg ", "Purata ") + money(Int((average * 100).rounded())))
                             .font(.caption2.weight(.medium)).monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(IslandTheme.quiet)
                     }
             }
         }
@@ -860,7 +791,7 @@ struct SpendingDonutChart: View {
                     Text(String(format: "%.0f%%", Double(picked.cents) / Double(max(total, 1)) * 100))
                         .font(.subheadline.weight(.bold)).monospacedDigit()
                     Text(categoryLabel(picked.category))
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(IslandTheme.quiet)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(width: size * 0.5)
@@ -1043,11 +974,11 @@ private struct CelebrationModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
-                ZStack {
+                ZStack(alignment: .bottom) {
                     if showing {
-                        Color.black.opacity(0.24).ignoresSafeArea().onTapGesture { showing = false }.transition(.opacity)
+                        MoonDusk { showing = false }
                         CheerCard(message: message ?? "") { showing = false }
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
+                            .transition(MoonCard<EmptyView>.coming(still: reduceMotion))
                     }
                 }
                 .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.22), value: showing)
@@ -1168,7 +1099,7 @@ struct ReceiptScanningCard: View {
                 }
             HStack(spacing: 10) {
                 ReadingMoon()
-                Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)
@@ -1182,10 +1113,22 @@ struct ReceiptScanningCard: View {
     }
 }
 
-/// Something is being read.
+/// The moon reads: its eyes go along a line, jump back and take the next one.
 struct ReadingMoon: View {
     var size: CGFloat = 78
-    var body: some View { RingSpinner(size: size * 0.5).frame(width: size, height: size * 0.8) }
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var place = 0
+    private static let line: [CGFloat] = [-15, -8, -1, 5]
+    var body: some View {
+        MoonFriend(mood: .think, size: size, look: reduceMotion ? .zero : CGPoint(x: Self.line[place], y: 0))
+            .task {
+                guard !reduceMotion, ElegantMotion.enabled else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(place == Self.line.count - 1 ? 460 : 300))
+                    place = (place + 1) % Self.line.count
+                }
+            }
+    }
 }
 
 /// Something is being read: the moon at work, and what it is doing.
@@ -1199,7 +1142,7 @@ struct ReadingRow: View {
     var body: some View {
         HStack(spacing: 10) {
             ReadingMoon(size: size)
-            Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .opacity(patient && !waited ? 0 : 1)
@@ -1220,7 +1163,7 @@ struct ReadingStack: View {
     var body: some View {
         VStack(spacing: 8) {
             ReadingMoon(size: size)
-            Text(label).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
@@ -1294,7 +1237,7 @@ struct ChartReadout: View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 6))
         layout {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             if !large { Spacer(minLength: 8) }
             Text(value).fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
@@ -1328,21 +1271,9 @@ enum Festival: String, CaseIterable, Identifiable {
         if let chosen = Festival(rawValue: preview) { return chosen }
         return current(on: date)
     }
-    /// Whether Settings let the app dress for festivals.
-    static var themed: Bool { UserDefaults.standard.isOn(settingKey) }
-    /// The one a month is known for, if any: what it is dressed with when its story is told. New Year's Day has fireworks of
-    /// its own, so another festival in January comes first.
-    static func of(month: Int, year: Int) -> Festival? {
-        let here: [Festival] = allCases.filter { festival in
-            guard let day = festival.day(in: year) else { return false }
-            return gregorian.component(.month, from: day) == month
-        }
-        let order: [Festival] = [.chineseNewYear, .hariRaya, .deepavali, .christmas, .merdeka, .midAutumn]
-        return order.first { here.contains($0) } ?? here.last
-    }
     /// The one the app is dressed for at this moment, if any.
     static var now: Festival? {
-        guard themed else { return nil }
+        guard UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true else { return nil }
         return showing(on: Date(), preview: UserDefaults.standard.string(forKey: previewKey) ?? "")
     }
     var title: String {
@@ -1374,10 +1305,10 @@ enum Festival: String, CaseIterable, Identifiable {
         2028: (month: 10, day: 17), 2029: (month: 11, day: 5), 2030: (month: 10, day: 26)
     ]
     /// Thaipusam and Wesak follow lunar calendars iOS doesn't have: the announced dates, and the full moon otherwise.
-    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2025: (month: 2, day: 11), 2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
+    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
     private static let wesakDates: [Int: (month: Int, day: Int)] = [2025: (month: 5, day: 12), 2026: (month: 5, day: 31), 2027: (month: 5, day: 20)]
-    /// Both Raya days follow the moon as it is seen from Malaysia, mostly a day after the calendar of Mecca, which is the one
-    /// iOS has: the days of the federal holidays, from 2028 as they are expected.
+    /// Both Hari Raya as Malaysia keeps them, which can be a day after the calendar of Mecca that iOS has: announced dates,
+    /// and the expected ones for the years to come. Later years fall back to that calendar.
     private static let rayaDates: [Int: (month: Int, day: Int)] = [
         2023: (month: 4, day: 22), 2024: (month: 4, day: 10), 2025: (month: 3, day: 31), 2026: (month: 3, day: 21), 2027: (month: 3, day: 10),
         2028: (month: 2, day: 27), 2029: (month: 2, day: 15), 2030: (month: 2, day: 5)
@@ -1389,7 +1320,7 @@ enum Festival: String, CaseIterable, Identifiable {
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
-        case .newYear: return (before: 1, after: 2)
+        case .newYear: return (before: 1, after: 0)
         case .thaipusam: return (before: 2, after: 1)
         case .wesak: return (before: 2, after: 1)
         case .kaamatan: return (before: 1, after: 1)
@@ -1418,7 +1349,7 @@ enum Festival: String, CaseIterable, Identifiable {
         }
         return nil
     }
-    /// How near the day is, as the moon says it: "19 days to Christmas", "Today is Deepavali".
+    /// How near the day is, for the Overview's festival card: "19 days to Christmas", "Today is Deepavali".
     func countdown(from date: Date) -> String {
         guard let days = daysAway(from: date) else { return title }
         let name: String = title
@@ -1427,6 +1358,23 @@ enum Festival: String, CaseIterable, Identifiable {
         if days == 0 { return tr("今天是\(name)", LocalizedPhrase("Today is \(name)"), "Hari ini \(name)") }
         let dayNumber: Int = 1 - days
         return tr("\(name)第 \(dayNumber) 天", LocalizedPhrase("Day \(dayNumber) of \(name)"), "Hari ke-\(dayNumber) \(name)")
+    }
+    /// The little scene on the Overview's festival card: the main picture first, then two beside it.
+    var scene: [String] {
+        switch self {
+        case .christmas: return ["🎄", "🎁", "⛄"]
+        case .chineseNewYear: return ["🏮", "🧧", "🍊"]
+        case .hariRaya: return ["🌙", "🕌", "✨"]
+        case .hariRayaHaji: return ["🕌", "🌙", "✨"]
+        case .deepavali: return ["🪔", "🪷", "✨"]
+        case .midAutumn: return ["🥮", "🏮", "🌕"]
+        case .newYear: return ["🎆", "🥂", "🎇"]
+        case .thaipusam: return ["🦚", "🌼", "✨"]
+        case .wesak: return ["🪷", "🕯", "✨"]
+        case .kaamatan, .gawai: return ["🌾", "🍚", "🎶"]
+        case .merdeka: return ["🇲🇾", "🎆", "🎉"]
+        case .malaysiaDay: return ["🇲🇾", "🤝", "🎉"]
+        }
     }
     /// The festival's day in a Gregorian year, in Malaysian time.
     func day(in year: Int) -> Date? {
@@ -1475,18 +1423,6 @@ enum Festival: String, CaseIterable, Identifiable {
         }
         return nil
     }
-    /// The festivals' own days in a year by day number, worked out once.
-    private static var years: [Int: [Int: Festival]] = [:]
-    static func days(in year: Int) -> [Int: Festival] {
-        if let known = years[year] { return known }
-        var found: [Int: Festival] = [:]
-        for festival in allCases {
-            guard let day = festival.day(in: year) else { continue }
-            found[DayNumber.of(day, zone: zone)] = festival
-        }
-        years[year] = found
-        return found
-    }
     private static var cached: (day: Date, festival: Festival?)?
     /// The festival showing on a date, if any: the one whose day is nearest. Worked out once a day.
     static func current(on date: Date = Date()) -> Festival? {
@@ -1511,6 +1447,21 @@ enum Festival: String, CaseIterable, Identifiable {
         cached = (day: today, festival: best)
         return best
     }
+    var emoji: String {
+        switch self {
+        case .newYear: return "🎆"
+        case .thaipusam: return "🦚"
+        case .wesak: return "🪷"
+        case .kaamatan, .gawai: return "🌾"
+        case .hariRayaHaji: return "🕌"
+        case .chineseNewYear: return "🏮"
+        case .hariRaya: return "🌙"
+        case .deepavali: return "🪔"
+        case .christmas: return "🎄"
+        case .merdeka, .malaysiaDay: return "🇲🇾"
+        case .midAutumn: return "🥮"
+        }
+    }
     var greeting: String {
         switch self {
         case .newYear: return tr("元旦快乐", "Happy New Year", "Selamat Tahun Baru")
@@ -1528,24 +1479,11 @@ enum Festival: String, CaseIterable, Identifiable {
         case .midAutumn: return tr("中秋节快乐", "Happy Mid-Autumn", "Selamat Hari Kuih Bulan")
         }
     }
-    /// Its colours as the light behind a page's words. By day they are paler than in a picture and by night fainter, so that
-    /// grey lettering reads as easily as on any other day.
-    func light(dark: Bool) -> [Color] {
-        guard !dark else { return palette }
-        return palette.map { color in
-            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-            guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
-            func pale(_ part: CGFloat) -> Double { Double(part + (1 - part) * 0.45) }
-            return Color(red: pale(red), green: pale(green), blue: pale(blue))
-        }
-    }
-    /// How strong that light is.
-    static func strength(dark: Bool) -> Double { dark ? 0.38 : 0.3 }
     /// The three soft colours the background glows take on.
     var palette: [Color] {
         switch self {
         case .newYear:
-            return [Color(red: 0.42, green: 0.46, blue: 0.98), Color(red: 1.0, green: 0.80, blue: 0.40), Color(red: 0.85, green: 0.55, blue: 0.95)]
+            return [Color(red: 0.15, green: 0.20, blue: 0.55), Color(red: 0.95, green: 0.80, blue: 0.35), Color(red: 0.70, green: 0.72, blue: 0.80)]
         case .thaipusam:
             return [Color(red: 0.98, green: 0.78, blue: 0.10), Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.75, green: 0.15, blue: 0.20)]
         case .wesak:
@@ -1575,7 +1513,7 @@ enum Festival: String, CaseIterable, Identifiable {
 /// How a festival's page moves: what falls, rises or twinkles, in which colours, and how much of it.
 struct FestivalEffect {
     enum Motion { case fall, rise, twinkle }
-    enum Look { case motes([FestivalMote]), snow }
+    enum Look { case glyphs([String]), confetti, sparks, snow }
     let motion: Motion
     let look: Look
     /// Colours on a dark page.
@@ -1592,6 +1530,13 @@ struct FestivalEffect {
         let chosen: [Color] = dark ? colors : (lightColors ?? colors)
         return chosen.isEmpty ? [Color.white] : chosen
     }
+    /// The glyphs drawn, if the look is glyphs.
+    var glyphList: [String] {
+        switch look {
+        case .glyphs(let glyphs): return glyphs
+        case .confetti, .sparks, .snow: return []
+        }
+    }
 }
 
 extension Festival {
@@ -1606,40 +1551,64 @@ extension Festival {
                                   lightColors: [Color(red: 0.48, green: 0.65, blue: 0.88), Color(red: 0.62, green: 0.77, blue: 0.94)],
                                   count: 36, size: 4...15, speed: 16...44)
         case .chineseNewYear:
-            return FestivalEffect(motion: .fall, look: .motes([.blossom, .petal(0), .foil(0), .petal(0)]), colors: [gold], count: 18, size: 8...14, speed: 14...30)
+            return FestivalEffect(motion: .fall, look: .glyphs(["🧧", "🍊", "🌸"]), colors: [.white], count: 12, size: 12...19, speed: 16...32)
         case .midAutumn:
-            return FestivalEffect(motion: .rise, look: .motes([.lantern]), colors: [gold], count: 8, size: 12...20, speed: 8...16)
+            return FestivalEffect(motion: .rise, look: .glyphs(["🏮"]), colors: [.white], count: 8, size: 14...22, speed: 8...16)
         case .deepavali:
-            // Sparks that rise from the lamps.
-            return FestivalEffect(motion: .rise, look: .motes([.sparkle]),
-                                  colors: [gold, Color(red: 1.0, green: 0.62, blue: 0.22), Color(red: 0.98, green: 0.50, blue: 0.62)],
-                                  lightColors: [deepGold, Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.90, green: 0.36, blue: 0.52)],
-                                  count: 22, size: 6...12, speed: 12...28)
+            return FestivalEffect(motion: .rise, look: .sparks,
+                                  colors: [gold, Color(red: 1.0, green: 0.55, blue: 0.15), Color(red: 0.95, green: 0.35, blue: 0.55)],
+                                  lightColors: [deepGold, Color(red: 0.95, green: 0.45, blue: 0.08), Color(red: 0.88, green: 0.28, blue: 0.50)],
+                                  count: 28, size: 3...6, speed: 14...34)
         case .hariRaya, .hariRayaHaji, .newYear:
-            return FestivalEffect(motion: .twinkle, look: .motes([.sparkle]),
+            return FestivalEffect(motion: .twinkle, look: .glyphs(["✦"]),
                                   colors: [gold, Color(red: 0.95, green: 0.95, blue: 0.85)],
                                   lightColors: [deepGold, Color(red: 0.80, green: 0.55, blue: 0.20)],
                                   count: 16, size: 8...15, speed: 1...2)
         case .merdeka, .malaysiaDay:
-            // Foil in the flag's colours.
-            return FestivalEffect(motion: .fall, look: .motes([.foil(1), .foil(4), .foil(2), .foil(0)]), colors: [gold], count: 24, size: 6...11, speed: 22...44)
+            return FestivalEffect(motion: .fall, look: .confetti, colors: palette, count: 30, size: 5...9, speed: 26...52)
         case .thaipusam:
-            return FestivalEffect(motion: .fall, look: .motes([.petal(1), .petal(2)]), colors: [gold], count: 18, size: 7...12, speed: 14...30)
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.98, green: 0.60, blue: 0.10)],
+                                  lightColors: [deepGold, Color(red: 0.95, green: 0.52, blue: 0.08)], count: 24, size: 5...9, speed: 20...40)
         case .wesak:
-            return FestivalEffect(motion: .fall, look: .motes([.petal(0), .petal(3)]), colors: [gold], count: 16, size: 8...13, speed: 12...26)
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [Color(red: 0.97, green: 0.62, blue: 0.75), Color(red: 1.0, green: 0.85, blue: 0.90)],
+                                  lightColors: [Color(red: 0.93, green: 0.50, blue: 0.66), Color(red: 0.96, green: 0.68, blue: 0.78)], count: 20, size: 6...10, speed: 14...30)
         case .gawai, .kaamatan:
-            return FestivalEffect(motion: .fall, look: .motes([.grain, .grain, .leaf]), colors: [gold], count: 20, size: 5...9, speed: 14...30)
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.35, green: 0.62, blue: 0.30)],
+                                  lightColors: [deepGold, Color(red: 0.30, green: 0.55, blue: 0.26)], count: 22, size: 5...9, speed: 18...36)
         }
     }
 }
 
-/// A festival's gentle motion: snow falling at Christmas, lanterns rising at Mid-Autumn. Nearer particles are bigger, quicker
-/// and clearer, which gives depth. Each one's path follows from its number and the time, so nothing is stored.
-enum FestivalParticles {
-    /// One moment of it. Beside a page's words `clear` says how much of a particle so wide may be seen at a place, 0–1.
-    static func paint(_ effect: FestivalEffect, time: Double, dark: Bool = true, in base: GraphicsContext, size: CGSize, clear: ((Double, Double, Double) -> Double)? = nil) {
-        let colors: [Color] = effect.palette(dark: dark)
-        for index in 0..<effect.count { draw(index, time: time, dark: dark, size: size, effect: effect, colors: colors, clear: clear, in: base) }
+/// The festival's gentle motion over the page: snow falling at Christmas, lanterns rising at Mid-Autumn. Nearer
+/// particles are bigger, quicker and clearer, which gives depth. Each particle's path follows from its number and the
+/// time, so nothing is stored; it never takes touches.
+struct FestivalParticles: View {
+    let effect: FestivalEffect
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let colors: [Color] = effect.palette(dark: scheme == .dark)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            Canvas { context, size in
+                let time: Double = timeline.date.timeIntervalSinceReferenceDate
+                for index in 0..<effect.count {
+                    FestivalParticles.draw(index, time: time, size: size, effect: effect, colors: colors, in: &context)
+                }
+            } symbols: {
+                FestivalParticles.symbols(effect.glyphList, colors: colors)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    /// The glyphs to draw in each colour, each drawn at 20 points and scaled.
+    private static func symbols(_ glyphs: [String], colors: [Color]) -> some View {
+        let count: Int = glyphs.count * colors.count
+        return ForEach(0..<count, id: \.self) { tag in
+            Text(glyphs[tag % glyphs.count])
+                .font(.system(size: 20))
+                .foregroundStyle(colors[(tag / glyphs.count) % colors.count])
+                .tag(tag)
+        }
     }
     /// A steady pseudo-random number from 0 to 1 for a particle and a purpose.
     private static func unit(_ index: Int, _ salt: Int) -> Double {
@@ -1676,7 +1645,7 @@ enum FestivalParticles {
         let rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
         layer.fill(Path(ellipseIn: rect), with: .radialGradient(fade, center: .zero, startRadius: 0, endRadius: CGFloat(radius)))
     }
-    private static func draw(_ index: Int, time: Double, dark: Bool, size: CGSize, effect: FestivalEffect, colors: [Color], clear: ((Double, Double, Double) -> Double)?, in context: GraphicsContext) {
+    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], in context: inout GraphicsContext) {
         let width: Double = Double(size.width)
         let height: Double = Double(size.height)
         guard width > 0, height > 0, !colors.isEmpty else { return }
@@ -1698,23 +1667,24 @@ enum FestivalParticles {
             let pulse: Double = 0.5 + 0.5 * sin(time * mix(effect.speed, unit(index, 2)) * 2 + phase)
             alpha = 0.1 + 0.6 * pulse
         }
-        if let clear { alpha *= clear(x, y, side) }
-        guard alpha > 0.01 else { return }
         let colorIndex: Int = Int(unit(index, 9) * Double(colors.count)) % colors.count
         let color: Color = colors[colorIndex]
         var layer = context
-        layer.opacity *= alpha
+        layer.opacity = alpha
         layer.translateBy(x: x, y: y)
         switch effect.look {
-        case .motes(let motes):
-            guard !motes.isEmpty else { return }
-            let mote: FestivalMote = motes[Int(unit(index, 10) * Double(motes.count)) % motes.count]
-            // What falls tumbles; lanterns stay upright.
-            let turn: Double = effect.motion == .fall ? time * (0.35 + unit(index, 11) * 0.7) + phase : sin(time * 0.6 + phase) * 0.16
-            layer.opacity = min(1, layer.opacity * 1.3)
-            layer.rotate(by: .radians(turn))
-            layer.scaleBy(x: side / 10, y: side / 10)
-            mote.draw(layer, flip: sin(time * (1.1 + unit(index, 12)) + phase), color: color, dark: dark)
+        case .glyphs(let glyphs):
+            let glyph: Int = Int(unit(index, 10) * Double(glyphs.count)) % max(1, glyphs.count)
+            guard let symbol = layer.resolveSymbol(id: glyph + colorIndex * glyphs.count) else { return }
+            layer.rotate(by: .radians(sin(time * 0.6 + phase) * 0.5))
+            layer.scaleBy(x: side / 20, y: side / 20)
+            layer.draw(symbol, at: .zero)
+        case .confetti:
+            layer.rotate(by: .radians(time * (0.8 + unit(index, 11) * 1.6) + phase))
+            let rect = CGRect(x: -side / 2, y: -side / 4, width: side, height: side / 2)
+            layer.fill(Path(roundedRect: rect, cornerRadius: side / 6), with: .color(color))
+        case .sparks:
+            softDot(radius: side * 1.3, color: color, core: 0.32, in: &layer)
         case .snow:
             if side >= 10 {
                 // A nearer flake: a crystal turning slowly as it falls.
@@ -1724,6 +1694,80 @@ enum FestivalParticles {
             } else {
                 // A farther one: a soft round flake, out of focus.
                 softDot(radius: side * 0.95, color: color, core: 0.2, in: &layer)
+            }
+        }
+    }
+}
+
+/// The Overview's festival card: the greeting with the person's name, how near the day is, and a small scene that
+/// bobs gently. A flat panel like the other cards, washed with the festival's colours; no shadow.
+struct FestivalBanner: View {
+    let festival: Festival
+    let name: String
+    let date: Date
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @AppStorage("playfulAnimations") private var animations = true
+    var body: some View {
+        let colors: [Color] = festival.palette
+        let tone: (Int) -> Color = { colors.isEmpty ? Color.clear : colors[min($0, colors.count - 1)] }
+        // The list rounds its first row by the cards' radius, so the banner shares it.
+        let shape = RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(festival.greeting + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(festival.countdown(from: date))
+                    .font(.subheadline)
+                    .foregroundStyle(IslandTheme.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            FestivalScene(pictures: festival.scene, moving: animations && !reduceMotion)
+                .frame(width: 92, height: 58)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background {
+            shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .overlay(shape.fill(LinearGradient(colors: [tone(0).opacity(0.22), tone(1).opacity(0.10), tone(2).opacity(0.18)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .overlay(shape.strokeBorder(tone(0).opacity(0.22), lineWidth: 1))
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The festival card's pictures: the main one in the middle, the other two tucked either side, bobbing gently.
+private struct FestivalScene: View {
+    let pictures: [String]
+    let moving: Bool
+    var body: some View {
+        if moving {
+            PhaseAnimator([false, true]) { up in
+                layout(up: up)
+            } animation: { _ in .easeInOut(duration: 1.8) }
+        } else {
+            layout(up: false)
+        }
+    }
+    private func layout(up: Bool) -> some View {
+        ZStack {
+            if pictures.count > 1 {
+                Text(pictures[1]).font(.system(size: 22))
+                    .rotationEffect(.degrees(up ? -8 : 4))
+                    .offset(x: -30, y: up ? 12 : 16)
+            }
+            if pictures.count > 2 {
+                Text(pictures[2]).font(.system(size: 20))
+                    .rotationEffect(.degrees(up ? 6 : -6))
+                    .offset(x: 32, y: up ? -16 : -11)
+            }
+            if let main = pictures.first {
+                Text(main).font(.system(size: 40))
+                    .offset(y: up ? -3 : 3)
             }
         }
     }

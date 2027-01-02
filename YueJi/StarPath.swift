@@ -58,9 +58,8 @@ struct StarPathPlan: Equatable {
         return (true, place.x - away, max(40, place.x - away - 16))
     }
     /// Where the moon rests beside a day's star: across from it and a little higher when nothing stands there, otherwise
-    /// the nearest place that leaves the stars, the days' words and the weeks' titles uncovered. `named` are the days ahead
-    /// that have words too: the festivals.
-    func rest(beside today: Int, size: CGFloat, words: CGSize, named: Set<Int> = []) -> CGPoint {
+    /// the nearest place that leaves the stars, the days' words and the weeks' titles uncovered.
+    func rest(beside today: Int, size: CGFloat, words: CGSize) -> CGPoint {
         guard let day = days.first(where: { $0.number == today }) else { return .zero }
         let onLeft: Bool = day.place.x > width / 2
         let near: [Day] = days.filter { abs($0.number - today) <= 3 }
@@ -73,7 +72,7 @@ struct StarPathPlan: Equatable {
                 for height in -10...10 {
                     let up: CGFloat = CGFloat(height) * 10
                     let place = CGPoint(x: x, y: day.place.y + up)
-                    let room: CGFloat = clearance(around: place, reach: size * 0.45, near: near, today: today, words: words, named: named)
+                    let room: CGFloat = clearance(around: place, reach: size * 0.45, near: near, today: today, words: words)
                     var price: CGFloat = max(0, 8 - room) * 50 + abs(up + 70)
                     price += (across ? 0 : 60) + (inset - 14) / 2
                     if price < least { least = price; best = place }
@@ -83,16 +82,16 @@ struct StarPathPlan: Equatable {
         return best
     }
     /// How far a circle stays from the stars, words and titles around it; below zero it covers one of them.
-    func clearance(around place: CGPoint, reach: CGFloat, near: [Day], today: Int, words: CGSize, named: Set<Int> = []) -> CGFloat {
+    func clearance(around place: CGPoint, reach: CGFloat, near: [Day], today: Int, words: CGSize) -> CGFloat {
         func gap(_ box: CGRect) -> CGFloat {
             let x: CGFloat = max(box.minX - place.x, 0, place.x - box.maxX), y: CGFloat = max(box.minY - place.y, 0, place.y - box.maxY)
             return hypot(x, y) - reach
         }
         var room: CGFloat = place.y - reach
         for day in near {
-            let disc: CGFloat = day.number == today ? 46 : (day.number > today && !named.contains(day.number) ? 23 : 32)
+            let disc: CGFloat = day.number == today ? 46 : (day.number > today ? 23 : 32)
             room = min(room, hypot(place.x - day.place.x, place.y - day.place.y) - reach - disc)
-            guard day.number <= today || named.contains(day.number) else { continue }
+            guard day.number <= today else { continue }
             let space = Self.words(at: day.place, isToday: day.number == today, width: width)
             let long: CGFloat = min(words.width, space.room)
             room = min(room, gap(CGRect(x: space.leading ? space.edge - long : space.edge, y: day.place.y - words.height / 2, width: long, height: words.height)))
@@ -190,8 +189,6 @@ struct StarPathView: View {
     @State private var writing: DayToWrite?
     @State private var opened: Int?
     @State private var showingMoments = false
-    @State private var story: StoryOpening?
-    @Namespace private var growth
     /// The gold thread, 0–1, and the last day whose star is lit; both run ahead of the moon as the page opens.
     @State private var drawn: Double = 0
     @State private var lit: Int = 0
@@ -236,8 +233,7 @@ struct StarPathView: View {
                     VStack(spacing: 0) {
                         header.padding(.horizontal, 16).padding(.bottom, 14)
                         trail(plan, width: page.size.width)
-                        monthMoon.padding(.top, 34).padding(.bottom, spending.isEmpty ? 46 : 20)
-                        if !spending.isEmpty { playMonth.padding(.bottom, 46) }
+                        monthMoon.padding(.top, 34).padding(.bottom, 46)
                     }
                     .id("top")
                 }
@@ -267,7 +263,6 @@ struct StarPathView: View {
             // A moon on its shelf leads to that month's path.
             StarMomentsView(days: model.writtenDays, today: today) { month = DayNumber.noon($0.first) }
         }
-        .modifier(StoryDoor(opening: $story, growth: growth))
         .onAppear { if shown == nil { shown = model.writtenDays } }
         .onChange(of: model.writtenDays) { _, fresh in join(fresh) }
         .onChange(of: writing?.number) { _, open in if open == nil { join(model.writtenDays) } }
@@ -294,7 +289,7 @@ struct StarPathView: View {
     private var header: some View {
         VStack(spacing: 6) {
             MonthPicker(month: $month, latest: now, spending: false)
-            Text(summary).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            Text(summary).font(.subheadline).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                 .multilineTextAlignment(.center)
                 .contentTransition(reduceMotion ? .identity : .numericText())
                 .animation(reduceMotion ? nil : YueJiMotion.roll, value: summary)
@@ -322,22 +317,13 @@ struct StarPathView: View {
                     .font(.headline)
                 Text(full ? tr("整个月，一天都没漏。", "A whole month, written down.", "Sebulan penuh, semuanya dicatat.")
                      : tr("已记 \(written)/\(span.count) 天，全部记下就是满月。", LocalizedPhrase("\(written) of \(span.count) days written down. It is full when none is missing."), "\(written) daripada \(span.count) hari dicatat. Ia penuh apabila tiada yang tertinggal."))
-                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 40)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-    }
-    /// The moon tells the month of which these are the days.
-    private var playMonth: some View {
-        StoryPlayButton(title: StoryOpening.play(month), growth: growth) {
-            story = StoryOpening(story: MoonStory(ledger: model.ledger, review: model.ledger.monthlyReview(month)), from: StoryOpening.button)
-        }
-        .frame(maxWidth: 340)
-        .padding(.horizontal, 32)
-        .accessibilityIdentifier("stars.story")
     }
 
     // MARK: The path
@@ -355,12 +341,10 @@ struct StarPathView: View {
             ForEach(plan.weeks) { week in
                 banner(week).padding(.horizontal, 16).offset(y: week.top)
             }
-            let first: Int = days.first ?? today
-            let marks: [Int: Festival] = feasts
             ForEach(plan.days) { day in
                 let state: DayStar = star(day.number)
                 PathDay(day: day, state: state, isToday: day.number == today, lit: !isThisMonth || arrived || day.number <= lit,
-                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], before: day.number < first, festival: marks[day.number], width: width) {
+                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], width: width) {
                     tap(day.number, state)
                 }
             }
@@ -369,10 +353,6 @@ struct StarPathView: View {
             ruler(plan)
         }
         .frame(width: width, height: plan.height, alignment: .topLeading)
-    }
-    /// The festivals of the month's year, unless Settings turned their looks off.
-    private var feasts: [Int: Festival] {
-        Festival.themed ? Festival.days(in: DayNumber.parts(span.first).year) : [:]
     }
     private func ruler(_ plan: StarPathPlan) -> some View {
         let here: CGFloat = plan.days.first { $0.number == today }?.place.y ?? 0
@@ -402,7 +382,7 @@ struct StarPathView: View {
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(tr("第 \(week.index) 周", LocalizedPhrase("Week \(week.index)"), "Minggu \(week.index)")).font(.callout.weight(.bold))
-                Text(StarPathStyle.dates(week.first, week.last)).font(.footnote).foregroundStyle(.secondary)
+                Text(StarPathStyle.dates(week.first, week.last)).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             Spacer(minLength: 8)
             if begun && !hidden {
@@ -424,7 +404,7 @@ struct StarPathView: View {
         var places: [CGPoint] = past.map { CGPoint(x: $0.place.x, y: $0.place.y - ($0.number == today ? 76 : 68) - foot) }
         var look: CGPoint = .zero
         if let last = past.last {
-            let rest: CGPoint = plan.rest(beside: today, size: size, words: CGSize(width: min(wordsWidth, 150), height: min(wordsHeight, 62)), named: Set(feasts.keys))
+            let rest: CGPoint = plan.rest(beside: today, size: size, words: CGSize(width: min(wordsWidth, 150), height: min(wordsHeight, 62)))
             places.append(rest)
             // While today is open it keeps an eye on its star.
             if arrived && star(today) == .open {
@@ -586,10 +566,6 @@ private struct PathDay: View {
     let beat: Int
     /// Nil when nothing was spent or amounts are hidden.
     let spent: Int?
-    /// Before the first day written down, when nothing could be missing yet.
-    let before: Bool
-    /// The festival that falls on it.
-    let festival: Festival?
     let width: CGFloat
     let tap: () -> Void
     @Environment(\.locale) private var uiLocale
@@ -597,22 +573,12 @@ private struct PathDay: View {
     @Environment(\.ambientActive) private var active
     @State private var calling = false
 
-    private var disc: CGFloat { state == .ahead ? (festival == nil ? 46 : 64) : (isToday ? 80 : 64) }
+    private var disc: CGFloat { state == .ahead ? 46 : (isToday ? 80 : 64) }
     var body: some View {
         let _ = uiLocale.identifier
-        if state == .ahead, let festival {
-            // Something to look forward to: what the festival brings, and its name.
-            FestivalMark(festival: festival, height: 42)
-                .frame(width: disc, height: disc)
-                .background(Color.primary.opacity(0.07), in: Circle())
-                .accessibilityElement()
-                .accessibilityLabel(StarWords.fullDay(day.number))
-                .accessibilityValue(festival.title)
-                .position(day.place)
-            words
-        } else if state == .ahead {
+        if state == .ahead {
             Text(String(DayNumber.parts(day.number).day))
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+                .font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(width: disc, height: disc)
                 .background(Color.primary.opacity(0.07), in: Circle())
@@ -621,7 +587,7 @@ private struct PathDay: View {
         } else {
             Button(action: tap) { face }
                 .buttonStyle(TilePressStyle())
-                .accessibilityLabel([StarWords.fullDay(day.number), festival?.title].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel(StarWords.fullDay(day.number))
                 .accessibilityValue(note)
                 .accessibilityIdentifier("stars.day." + String(DayNumber.parts(day.number).day))
                 .position(day.place)
@@ -629,9 +595,7 @@ private struct PathDay: View {
         }
     }
     private var face: some View {
-        // Its sparks fly to the side where its words don't stand.
-        let free: SparkWay = StarPathPlan.words(at: day.place, isToday: isToday, width: width).leading ? .right : .left
-        return ZStack {
+        ZStack {
             if state == .missing {
                 Circle().strokeBorder(Color.primary.opacity(0.2), style: StrokeStyle(lineWidth: 2.5))
                 Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.36))
@@ -642,24 +606,15 @@ private struct PathDay: View {
                     Image("MoonFriend/small").resizable().interpolation(.high).frame(width: 37, height: 37)
                         .scaleEffect(lit ? 1 : 0.05).opacity(lit ? 1 : 0)
                         .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.46), value: lit)
-                        .overlay { SparkBurst(beat: beat, reach: 46, way: free) }
+                        .overlay { SparkBurst(beat: beat, reach: 46) }
                 } else {
-                    DayStarMark(state: lit || state == .open ? state : .ahead, width: isToday ? 48 : 38, beat: beat, sparks: free)
+                    DayStarMark(state: lit || state == .open ? state : .ahead, width: isToday ? 48 : 38, beat: beat)
                 }
             }
         }
         .frame(width: disc, height: disc)
         .contentShape(Circle())
         .background { if isToday { ring } }
-        // The festival it was, on the side where no words stand.
-        .overlay(alignment: free == .right ? .topTrailing : .topLeading) {
-            if let festival {
-                FestivalMark(festival: festival, height: 32)
-                    .offset(x: free == .right ? 13 : -13, y: isToday ? -8 : -11)
-                    .scaleEffect(lit ? 1 : 0.2).opacity(lit ? 1 : 0)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.4), value: lit)
-            }
-        }
     }
     /// Today is ringed in gold.
     private var ring: some View {
@@ -679,7 +634,7 @@ private struct PathDay: View {
         let space = StarPathPlan.words(at: day.place, isToday: isToday, width: width)
         return VStack(alignment: space.leading ? .trailing : .leading, spacing: 1) {
             Text(isToday ? tr("今天", "Today", "Hari ini") : StarWords.shortDay(day.number)).font(.subheadline.weight(.bold))
-            Text(note).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            Text(note).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -696,8 +651,8 @@ private struct PathDay: View {
             return tr("已记", "Written down", "Dicatat")
         case .quiet: return tr("没有花钱", "Nothing spent", "Tiada belanja")
         case .open: return tr("还没记", "Not yet", "Belum lagi")
-        case .missing: return before ? "" : tr("漏了", "Missing", "Tertinggal")
-        case .ahead: return festival?.title ?? ""
+        case .missing: return tr("漏了", "Missing", "Tertinggal")
+        case .ahead: return ""
         }
     }
 }
@@ -725,12 +680,12 @@ private struct StarDayCard: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(isToday ? tr("今天", "Today", "Hari ini") : StarWords.fullDay(day)).font(.title3.weight(.bold))
-                    Text(message).font(.subheadline).foregroundStyle(.secondary)
+                    Text(message).font(.subheadline).foregroundStyle(IslandTheme.quiet)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button(action: close) {
-                    Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                    Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(IslandTheme.quiet)
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 30, height: 30).background(Color.primary.opacity(0.07), in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -778,22 +733,21 @@ private struct StarDayEntries: View {
                 }
             }
             if !earned.isEmpty {
-                Section(tr("收入", "Income", "Pendapatan")) {
+                Section(titled: tr("收入", "Income", "Pendapatan")) {
                     ForEach(earned) { entry in
                         LabeledContent(entry.source) { Text("+" + money(entry.cents)).foregroundStyle(IncomeStyle.tint).monospacedDigit() }
                     }
                 }
             }
             if !moved.isEmpty {
-                Section(tr("转账", "Transfers", "Pindahan")) {
+                Section(titled: tr("转账", "Transfers", "Pindahan")) {
                     ForEach(moved) { entry in
                         LabeledContent(entry.note.isEmpty ? tr("账户之间", "Between accounts", "Antara akaun") : entry.note) { Text(money(entry.cents)).monospacedDigit() }
                     }
                 }
             }
             if spent.isEmpty && earned.isEmpty && moved.isEmpty {
-                IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod"))
-                    .listRowBackground(Color.clear)
+                Text(tr("暂无记录", "No entries", "Tiada rekod")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -917,7 +871,7 @@ struct StarMomentsView: View {
     }
 }
 
-/// The night behind that sheet: lightest where the moon stands, with far stars down to where the words begin.
+/// The night behind that sheet: lightest where the moon stands; its far stars are faint once the words begin.
 struct MomentsSky: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {

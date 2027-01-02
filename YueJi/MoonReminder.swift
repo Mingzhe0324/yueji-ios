@@ -87,8 +87,8 @@ enum MoonReminder {
         }
     }
     private static var goodbye: (title: String, body: String) {
-        (tr("提醒先暂停", "Reminders are paused", "Peringatan dijeda"),
-         tr("打开 MoneyTrack，提醒就会继续。", "Open MoneyTrack and they go on.", "Buka MoneyTrack dan ia akan bersambung."))
+        (tr("我先安静一阵子", "I'll be quiet for a while", "Saya akan senyap seketika"),
+         tr("想记账时打开月记，我就继续提醒你。", "Open YueJi whenever you like, and I'll remind you again.", "Buka YueJi bila-bila masa, dan saya akan mengingatkan anda semula."))
     }
 
     // MARK: The requests
@@ -189,13 +189,13 @@ struct ReminderPreview: View {
             AppIconPicture(size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 if typeSize.isAccessibilitySize {
-                    Text(when).font(.footnote).foregroundStyle(.secondary)
+                    Text(when).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     Text(item.title).font(.subheadline.weight(.semibold))
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(item.title).font(.subheadline.weight(.semibold))
                         Spacer(minLength: 0)
-                        Text(when).font(.footnote).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                        Text(when).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit().fixedSize()
                     }
                 }
                 Text(item.body).font(.subheadline)

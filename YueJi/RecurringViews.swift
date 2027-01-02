@@ -29,14 +29,14 @@ struct RatesView: View {
                 Picker(tr("币种", "Currency", "Mata wang"), selection: $currency) { ForEach(Currency.codes.filter { $0 != "MYR" }, id: \.self) { Text($0).tag($0) } }.disabled(busy)
                     .onChange(of: currency) { _, _ in load() }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("1 \(currency) =").foregroundStyle(.secondary)
+                    Text("1 \(currency) =").foregroundStyle(IslandTheme.quiet)
                     TextField("0.00", text: $rate).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                         .font(.title2.weight(.semibold)).monospacedDigit()
                         .accessibilityLabel(tr("每单位外币折合 MYR", "MYR per foreign unit", "MYR bagi setiap unit asing"))
                         .accessibilityIdentifier("rates.value")
-                    Text("RM").foregroundStyle(.secondary)
+                    Text("RM").foregroundStyle(IslandTheme.quiet)
                 }
-                if let q = quote { Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.footnote).foregroundStyle(.secondary) }
+                if let q = quote { Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.footnote).foregroundStyle(IslandTheme.quiet) }
                 Button {
                     busy = true; let code = currency, request = UUID(), submittedRate = rate
                     rateRequest = request
@@ -49,23 +49,18 @@ struct RatesView: View {
                         } catch { if rateRequest == request { self.error = error.localizedDescription } }
                     }
                 } label: {
-                    HStack(spacing: 8) {
-                        IslandRowLabel(title: tr("获取今天的汇率", "Get today's rate", "Dapatkan kadar hari ini"), symbol: "arrow.down.circle", color: IslandPalette.lagoon)
+                    HStack {
+                        Text(tr("获取今天的汇率", "Get today's rate", "Dapatkan kadar hari ini"))
+                        Spacer(minLength: 8)
                         if busy { ProgressView() }
                     }
-                    .contentShape(Rectangle())
-                }.rowInk().disabled(busy)
-            }
-            Section {
+                }.disabled(busy)
                 // Only once there is something to save.
                 if rate != (quote?.text ?? "") || model.ledger.rates[currency] == nil {
-                    Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }
-                        .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy || rate.isEmpty)
-                        .pageRow(top: 3, bottom: 3)
-                        .accessibilityIdentifier("rates.save")
+                    Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }.disabled(busy || rate.isEmpty)
                 }
             } footer: {
-                FootNote(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只会查询币种。", "A daily reference rate from Frankfurter. Type the rate your bank gave you if it differs. Only the currency is looked up.", "Kadar rujukan harian daripada Frankfurter. Taip kadar bank anda jika berbeza. Hanya mata wang dicari."))
+                Text(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只会查询币种。", "A daily reference rate from Frankfurter. Type the rate your bank gave you if it differs. Only the currency is looked up.", "Kadar rujukan harian daripada Frankfurter. Taip kadar bank anda jika berbeza. Hanya mata wang dicari.")).foregroundStyle(IslandTheme.quiet)
             }
             if !model.ledger.rates.isEmpty {
                 Section {
@@ -73,15 +68,15 @@ struct RatesView: View {
                         if let q = model.ledger.rates[code] {
                             VStack(alignment: .leading, spacing: 2) {
                                 LabeledContent("1 \(code)") { Text("RM\(q.text)").monospacedDigit() }
-                                Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.footnote).foregroundStyle(.secondary)
+                                Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                                 if Date().timeIntervalSince(q.date) > 7 * 86400 { Text(tr("超过 7 天，请检查是否需要更新。", "Over 7 days old. Check before using.", "Lebih 7 hari. Semak sebelum digunakan.")).font(.footnote).foregroundStyle(IslandPalette.pumpkin) }
                             }
                         }
                     }
                 } header: {
-                    Text(tr("已保存 · 用于未来入账", "Saved · for future entries", "Disimpan · untuk rekod akan datang"))
+                    DashboardSectionHeader(title: tr("已保存 · 用于未来入账", "Saved · for future entries", "Disimpan · untuk rekod akan datang"))
                 } footer: {
-                    FootNote(tr("已有账目保留原来的汇率。补记的固定消费会用现在保存的汇率。", "Entries you already have keep their rates. Bills recorded late use the rate saved now.", "Rekod sedia ada mengekalkan kadarnya. Bil yang direkod lewat menggunakan kadar yang disimpan sekarang."))
+                    Text(tr("已有账目保留原来的汇率。补记的固定消费会用现在保存的汇率。", "Entries you already have keep their rates. Bills recorded late use the rate saved now.", "Rekod sedia ada mengekalkan kadarnya. Bil yang direkod lewat menggunakan kadar yang disimpan sekarang.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }.yuejiListSurface().numberPadBar().navigationTitle(tr("币种与汇率", "Currencies & rates", "Mata wang & kadar")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { initialized = true; load() } }
@@ -126,7 +121,7 @@ private enum RecurringEditorRoute: Identifiable {
 /// Where possible subscriptions come from, and what YueJi can't see.
 enum SubscriptionCoverage {
     static var footnote: String {
-        tr("根据记在 MoneyTrack 里的付款推测，可能有遗漏。", "Suggested from the payments recorded in MoneyTrack, so some may be missing.", "Dicadangkan daripada bayaran yang direkod dalam MoneyTrack, jadi sesetengahnya mungkin tiada.")
+        tr("根据记在月记里的付款推测，可能有遗漏。", "Suggested from the payments recorded in YueJi, so some may be missing.", "Dicadangkan daripada bayaran yang direkod dalam YueJi, jadi sesetengahnya mungkin tiada.")
     }
 }
 
@@ -164,21 +159,21 @@ struct RecurringView: View {
                 // Only with something ahead: "RM 0.00" above a payment that was missed would read as all paid.
                 if let ahead, !ahead.isEmpty {
                     Section {
-                        PageHeadline(title: tr("本月预计还要付", "Still to pay this month, estimated", "Anggaran perlu dibayar bulan ini"), cents: ahead.compactMap(\.myr).reduce(0, +)) {
-                            Text(nextLine(ahead)).font(.subheadline).foregroundStyle(.secondary)
+                        DetailCard(tool: .recurring, title: tr("本月预计还要付", "Still to pay this month, estimated", "Anggaran perlu dibayar bulan ini"),
+                                   figure: .cents(ahead.compactMap(\.myr).reduce(0, +))) { _ in
+                            Text(nextLine(ahead))
                             if ahead.contains(where: { $0.myr == nil }) {
-                                Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah."))
-                                    .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
+                                Label(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah."),
+                                      systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
                             }
                         }
-                        .accessibilityElement(children: .combine)
-                        .pageRow(top: 12, bottom: 12)
+                        .cardRow()
                     }.listSectionSpacing(8)
                 }
                 if active.isEmpty {
-                    IslandEmptyState(title: tr("把固定开销交给 MoneyTrack", "Keep track of regular bills", "Jejak bil tetap anda"),
+                    IslandEmptyState(title: tr("把固定开销交给月记", "Keep track of regular bills", "Jejak bil tetap anda"),
                         message: tr("设置金额、周期和下次付款日，到期前提醒你。", "Set the amount, cycle and next payment date, and get a reminder before it's due.", "Tetapkan amaun, kitaran dan tarikh bayaran seterusnya, dan dapatkan peringatan sebelum tiba."),
-                        mood: .happy, symbol: "calendar") {
+                        mood: .happy) {
                         Button(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) { if editor == nil { editor = .new } }.yuejiActionButton()
                     }.listRowBackground(Color.clear)
                 } else {
@@ -194,7 +189,7 @@ struct RecurringView: View {
                 if !rises.isEmpty { Section {
                     ForEach(rises) { alert in
                         VStack(alignment: .leading, spacing: 6) {
-                            Label(alert.title, systemImage: "arrow.up.right").labelStyle(.tight).foregroundStyle(IslandPalette.pumpkin)
+                            Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(IslandPalette.pumpkin)
                             Text(alert.detail).font(.subheadline)
                             if let id = alert.ruleID, let rule = model.ledger.recurring.first(where: { $0.id == id }) {
                                 Button(tr("查看订阅", "Review subscription", "Semak langganan")) { editor = .edit(rule) }
@@ -208,9 +203,10 @@ struct RecurringView: View {
                         if let hidden {
                             HStack {
                                 Text(tr("已隐藏“\(hidden.name)”", LocalizedPhrase("Hid “\(hidden.name)”"), "“\(hidden.name)” disembunyikan"))
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                                 Spacer()
-                                RowPillButton(title: tr("撤销", "Undo", "Buat asal")) { restore(hidden) }
+                                Button(tr("撤销", "Undo", "Buat asal")) { restore(hidden) }
+                                    .buttonStyle(.borderless).fontWeight(.semibold)
                             }
                         }
                         ForEach(suggestions) { candidate in
@@ -219,8 +215,8 @@ struct RecurringView: View {
                             } dismiss: { hide(candidate) }
                         }
                     } header: {
-                        Text(tr("可能的订阅", "Possible subscriptions", "Kemungkinan langganan"))
-                    } footer: { Text(SubscriptionCoverage.footnote) }
+                        DashboardSectionHeader(title: tr("可能的订阅", "Possible subscriptions", "Kemungkinan langganan"))
+                    } footer: { Text(SubscriptionCoverage.footnote).foregroundStyle(IslandTheme.quiet) }
                 }
                 Section {
                     NavigationLink { UpcomingView(initialMonth: Date()) } label: {
@@ -246,7 +242,7 @@ struct RecurringView: View {
                 Section {
                     Toggle(tr("新增订阅与涨价提醒", "New subscriptions & price alerts", "Langganan baharu & amaran harga"), isOn: $subscriptionAlerts)
                 } footer: {
-                    FootNote(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许 MoneyTrack 通知。", "Detected from recorded payments; suggestions need confirmation. Allow MoneyTrack notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi MoneyTrack."))
+                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi.")).foregroundStyle(IslandTheme.quiet)
                 }
             }.yuejiListSurface().navigationTitle(tr("账单与订阅", "Bills & subscriptions", "Bil & langganan"))
                 .toolbar {
@@ -303,8 +299,14 @@ struct RecurringScheduleRow: View {
     @EnvironmentObject var model: LedgerModel
     let rule: RecurringExpense
     let edit: () -> Void
-    /// The schedule the page asks about before it is deleted; the question hangs on this row.
     @Binding var deleting: RecurringExpense?
+    /// The same on its row and on its page.
+    static func symbol(_ rule: RecurringExpense, _ ledger: Ledger) -> String {
+        rule.isTracking ? ledger.categorySymbol(rule.category) : (rule.cancelledAt == nil ? "moon.zzz.fill" : "xmark")
+    }
+    static func tint(_ rule: RecurringExpense, _ ledger: Ledger) -> Color {
+        rule.isTracking ? ledger.categoryTint(rule.category) : IslandPalette.pebble
+    }
     private var facts: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
     }
@@ -313,15 +315,14 @@ struct RecurringScheduleRow: View {
         let state = status
         NavigationLink { RecurringDetailView(ruleID: rule.id) } label: {
             // Paused schedules doze; cancelled ones are crossed out.
-            RecordRow(symbol: rule.isTracking ? model.ledger.categorySymbol(rule.category) : (rule.cancelledAt == nil ? "moon.zzz.fill" : "xmark"),
-                      color: rule.isTracking ? model.ledger.categoryTint(rule.category) : IslandPalette.pebble, title: rule.name) {
+            RecordRow(symbol: Self.symbol(rule, model.ledger), color: Self.tint(rule, model.ledger), title: rule.name) {
                 Text(Currency.shown(rule.minor, rule.currency))
             } details: {
                 // When it comes next, and how often: the rest is on its own page.
                 facts {
-                    Text(state.text.isEmpty ? rule.displayKind.label : state.text).foregroundStyle(state.attention ? IslandPalette.pumpkin : Color.secondary)
+                    Text(state.text.isEmpty ? rule.displayKind.label : state.text).foregroundStyle(state.attention ? IslandPalette.pumpkin : IslandTheme.quiet)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    Text(rule.cycle.label).foregroundStyle(Color.secondary)
+                    Text(rule.cycle.label).foregroundStyle(IslandTheme.quiet)
                 }
                 .font(.footnote)
             }
@@ -330,15 +331,13 @@ struct RecurringScheduleRow: View {
             Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil", action: edit)
             Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deleting = rule }
         }
-        .confirmationDialog(tr("删除这个固定项目？", "Delete this schedule?", "Padam jadual ini?"), isPresented: $deleting.asks(about: rule.id), titleVisibility: .visible) {
+        .confirmationDialog(tr("删除固定项目？已入账记录会保留。", "Delete schedule? Recorded entries will stay.", "Padam jadual? Rekod sedia ada dikekalkan."), isPresented: $deleting.asks(about: rule.id), titleVisibility: .visible) {
             Button(tr("删除", "Delete", "Padam"), role: .destructive) { model.change { [id = rule.id] in $0.recurring.removeAll { $0.id == id } } }
-        } message: {
-            Text(tr("已入账的记录会保留。", "Entries already recorded stay.", "Rekod sedia ada dikekalkan."))
         }
     }
     /// One line: cancelled or paused, a payment to confirm or not seen, or the next expected one.
     private var status: (text: String, attention: Bool) {
-        if rule.cancelledAt != nil { return (tr("已在 MoneyTrack 中取消", "Cancelled in MoneyTrack", "Dibatalkan dalam MoneyTrack"), false) }
+        if rule.cancelledAt != nil { return (tr("已在月记中取消", "Cancelled in YueJi", "Dibatalkan dalam YueJi"), false) }
         if !rule.active { return (tr("已暂停", "Paused", "Dijeda"), false) }
         if rule.autoPost, rule.currency != "MYR", model.ledger.rates[rule.currency] == nil {
             return (tr("先设置汇率才能记账", "Set an exchange rate to record it", "Tetapkan kadar pertukaran untuk merekodnya"), true)
@@ -370,8 +369,6 @@ private struct RenewalQuestionRow: View {
     @EnvironmentObject private var model: LedgerModel
     let rule: RecurringExpense
     let payment: Expense
-    /// On the bill's own page nothing stands above it to be in line with.
-    var alone = false
     private var differs: Bool { rule.paymentMinor(payment).map { $0 != rule.minor } ?? true }
     var body: some View {
         let _ = uiLocale.identifier
@@ -380,11 +377,11 @@ private struct RenewalQuestionRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(payment.displayName + " · " + Currency.shown(payment.chargedMinor, payment.chargedCurrency))
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
-                Text(dateLabel(payment.date) + " · " + sourceLabel(payment.source)).font(.caption).foregroundStyle(.secondary)
+                Text(dateLabel(payment.date) + " · " + sourceLabel(payment.source)).font(.caption).foregroundStyle(IslandTheme.quiet)
                 if differs {
                     let expected: String = Currency.shown(rule.minor, rule.currency)
                     Text(tr("与预计金额 \(expected) 不同；确认后按新金额提醒。", LocalizedPhrase("Differs from the expected \(expected); confirming uses the new amount from now on."), "Berbeza daripada \(expected) yang dijangka; pengesahan menggunakan amaun baharu selepas ini."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
             }
             answers {
@@ -400,7 +397,7 @@ private struct RenewalQuestionRow: View {
             }
             .font(.subheadline.weight(.semibold))
         }
-        .padding(.leading, typeSize.isAccessibilitySize || alone ? 0 : 52).padding(.vertical, 6)
+        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 52).padding(.vertical, 6)
     }
 }
 
@@ -440,8 +437,8 @@ struct SubscriptionSuggestionRow: View {
                 Text(Currency.shown(candidate.minor, candidate.currency))
             } details: {
                 Group {
-                    Text(detail).foregroundStyle(.secondary)
-                    Text(timing).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : Color.secondary)
+                    Text(detail).foregroundStyle(IslandTheme.quiet)
+                    Text(timing).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : IslandTheme.quiet)
                 }
                 .font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
@@ -466,35 +463,34 @@ struct HiddenSubscriptionsView: View {
         List {
             Section {
                 if model.ledger.dismissedSubscriptions.isEmpty {
-                    IslandEmptyState(title: tr("没有隐藏的建议", "No hidden suggestions", "Tiada cadangan tersembunyi"))
-                        .listRowBackground(Color.clear)
+                    Text(tr("没有隐藏的建议。", "No hidden suggestions.", "Tiada cadangan tersembunyi."))
+                        .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                 } else if hidden.isEmpty {
                     Text(tr("隐藏的付款已不再像订阅，或已经很久没有付款。", "The hidden payments no longer look like a subscription, or haven't recurred for a long time.", "Bayaran tersembunyi tidak lagi kelihatan seperti langganan, atau sudah lama tidak berulang."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                 }
                 ForEach(hidden) { candidate in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(candidate.name).font(.headline)
                             Text(candidate.kind.label + " · " + Currency.shown(candidate.minor, candidate.currency))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(IslandTheme.quiet)
                         }
                         Spacer()
-                        RowPillButton(title: tr("恢复", "Restore", "Pulihkan")) {
+                        Button(tr("恢复", "Restore", "Pulihkan")) {
                             model.change { [id = candidate.id] in $0.dismissedSubscriptions.remove(id) }
-                        }
+                        }.buttonStyle(.borderless).fontWeight(.semibold)
                     }
                 }
             } footer: {
-                FootNote(tr("恢复后，它会重新出现在“可能的订阅”中。", "A restored suggestion shows in Possible subscriptions again.", "Cadangan yang dipulihkan muncul semula dalam Kemungkinan langganan."))
+                Text(tr("恢复后，它会重新出现在“可能的订阅”中。", "A restored suggestion shows in Possible subscriptions again.", "Cadangan yang dipulihkan muncul semula dalam Kemungkinan langganan.")).foregroundStyle(IslandTheme.quiet)
             }
             if !model.ledger.dismissedSubscriptions.isEmpty {
                 Section {
-                    ActionRow(title: tr("全部恢复", "Restore all", "Pulihkan semua"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { $0.dismissedSubscriptions = [] } }
+                    Button(tr("全部恢复", "Restore all", "Pulihkan semua")) { model.change { $0.dismissedSubscriptions = [] } }
                 }
             }
         }
-        .animation(ElegantMotion.allowed(YueJiMotion.rows), value: model.ledger.dismissedSubscriptions)
         .yuejiListSurface()
         .navigationTitle(tr("已隐藏的建议", "Hidden suggestions", "Cadangan tersembunyi"))
     }
@@ -507,27 +503,16 @@ struct ReminderPermissionNotice: View {
     var body: some View {
         if status == .denied {
             VStack(alignment: .leading, spacing: 8) {
-                Label(tr("MoneyTrack 的通知已关闭，提醒无法送达。", "Notifications are off for MoneyTrack, so reminders can't be delivered.", "Notifikasi MoneyTrack dimatikan, jadi peringatan tidak dapat dihantar."), systemImage: "bell.slash").labelStyle(.tight)
+                Label(tr("月记的通知已关闭，提醒无法送达。", "Notifications are off for YueJi, so reminders can't be delivered.", "Notifikasi YueJi dimatikan, jadi peringatan tidak dapat dihantar."), systemImage: "bell.slash").labelStyle(.tight)
                     .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
                 Button(tr("打开通知设置", "Open notification settings", "Buka tetapan notifikasi")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
-                .buttonStyle(RowWordStyle()).font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
             }
-        }
-    }
-}
-
-/// What stands under a reminder's choices: when it comes, and that the iPhone will ask first if it hasn't yet.
-struct ReminderNote: View {
-    let words: String
-    let status: UNAuthorizationStatus?
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(words)
-            if status == .notDetermined {
-                Text(tr("开启提醒时，MoneyTrack 会请求通知权限。", "MoneyTrack asks for permission to send notifications when a reminder is turned on.", "MoneyTrack meminta kebenaran notifikasi apabila peringatan dihidupkan."))
-            }
+        } else if status == .notDetermined {
+            Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
+                .font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
     }
 }
@@ -555,19 +540,24 @@ private struct CommonBillChips: View {
     let bills: [CommonBill]
     let pick: (CommonBill) -> Void
     var body: some View {
-        FieldChips {
-            ForEach(bills) { bill in
-                Button { pick(bill) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: bill.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.lavender).accessibilityHidden(true)
-                        Text(bill.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(bills) { bill in
+                    Button { pick(bill) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: bill.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.lavender).accessibilityHidden(true)
+                            Text(bill.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(TilePressStyle())
+                    .accessibilityIdentifier("recurring.common")
                 }
-                .accessibilityIdentifier("recurring.common")
             }
         }
+        .scrollClipDisabled()
     }
 }
 
@@ -587,6 +577,7 @@ struct RecurringEditor: View {
     @State private var category = "账单"
     @State private var categoryChosen = false
     @FocusState private var typingAmount: Bool
+    @State private var sum = AmountSum()
     /// A new schedule's next payment date: the first payment it expects.
     @State private var start = Date()
     @State private var startEdited = false
@@ -595,6 +586,7 @@ struct RecurringEditor: View {
     @State private var lastDayOfMonth = false
     @State private var reminderDays: Int? = ReminderLead.standard
     @State private var autoPost = false
+    @State private var accountID: String?
     @State private var notificationStatus: UNAuthorizationStatus?
     @State private var rateBusy = false
     @State private var rateRequest = UUID()
@@ -638,13 +630,13 @@ struct RecurringEditor: View {
     private var amountSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
-                EntryAmountRow(amount: amount, currency: currency, pickCurrency: { currency = $0 }) {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typingAmount)
+                EntryAmountRow(amount: amount, sum: sum, currency: currency, pickCurrency: { currency = $0 }) {
+                    AmountField(amount: $amount, sum: $sum, typing: typingAmount).focused($typingAmount)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
                         .accessibilityIdentifier("recurring.amount")
                 }
                 if rateBusy { ProgressView().controlSize(.small) }
-                else if !rateStatus.isEmpty { Text(rateStatus).font(.footnote).foregroundStyle(.secondary) }
+                else if !rateStatus.isEmpty { Text(rateStatus).font(.footnote).foregroundStyle(IslandTheme.quiet) }
             }
             .amountMoon(AmountCompany(picked: category, saving: saving))
             .pageRow(top: 12, bottom: 12)
@@ -689,24 +681,25 @@ struct RecurringEditor: View {
                     } else if let next = original?.upcomingDate() {
                         LabeledContent(tr("下次预计付款", "Next payment expected", "Bayaran seterusnya dijangka"), value: dateLabel(next))
                     }
-                } header: { Text(tr("付款时间", "Billing", "Pengebilan")) } footer: { Text(billingFootnote) }
+                } header: { DashboardSectionHeader(title: tr("付款时间", "Billing", "Pengebilan")) } footer: { Text(billingFootnote).foregroundStyle(IslandTheme.quiet) }
                 Section {
                     Picker(tr("提醒时间", "Remind me", "Ingatkan saya"), selection: $reminderDays) {
                         Text(ReminderLead.label(nil)).tag(Int?.none)
                         ForEach(ReminderLead.options, id: \.self) { Text(ReminderLead.label($0)).tag(Optional($0)) }
                     }
                     if reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
-                } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                    ReminderNote(words: tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."), status: reminderDays == nil ? nil : notificationStatus)
+                } header: { DashboardSectionHeader(title: tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
+                    Text(tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")).foregroundStyle(IslandTheme.quiet)
                 }
                 Section {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
-                } header: { Text(tr("记账", "Ledger entries", "Rekod lejar")) } footer: {
+                    if autoPost { BankAccountPicker(selection: $accountID, side: .from) }
+                } header: { DashboardSectionHeader(title: tr("记账", "Ledger entries", "Rekod lejar")) } footer: {
                     Text(autoPost
                          ? tr("到期那天自动记一笔；真实付款进来时会取代它。", "Adds the expense on each due date. The real payment takes its place when it comes in.", "Menambah belanja pada setiap tarikh. Bayaran sebenar menggantikannya apabila ia masuk.")
-                         : tr("关闭时只追踪和提醒，不会记账。", "Off: MoneyTrack only tracks it and reminds you; nothing is added to your ledger.", "Mati: MoneyTrack hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
+                         : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar.")).foregroundStyle(IslandTheme.quiet)
                 }
-            }.yuejiListSurface().numberPadBar().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
+            }.yuejiListSurface().numberPadBar(sum: typingAmount ? SumKeys(sum: $sum, amount: $amount) : nil).entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button(action: save) { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(rateBusy || saving || cycle == nil) } }
                 .onAppear {
                     guard !initialized else { return }
@@ -715,7 +708,11 @@ struct RecurringEditor: View {
                         name = r.name; currency = r.currency; amount = Currency.input(r.minor, r.currency); category = r.category
                         start = r.start; cycle = r.cycle; autoPost = r.autoPost; kind = r.displayKind; reminderDays = r.reminderDays
                         lastDayOfMonth = r.billingDay == 31
-                    } else if let candidate {
+                        accountID = model.ledger.payingAccount(of: r)
+                        return
+                    }
+                    accountID = UsualAccount.paying(model.ledger, category: "账单")
+                    if let candidate {
                         name = candidate.name; currency = candidate.currency; amount = Currency.input(candidate.minor, candidate.currency)
                         category = candidate.category; kind = candidate.kind.recurringKind; cycle = candidate.cycle
                         lastDayOfMonth = candidate.billingDay == 31
@@ -755,6 +752,8 @@ struct RecurringEditor: View {
             var r = original ?? RecurringExpense(name: "", minor: minor, start: start)
             r.name = name.trimmingCharacters(in: .whitespacesAndNewlines); r.minor = minor; r.currency = currency; r.category = category
             r.autoPost = autoPost; r.kind = kind; r.reminderDays = reminderDays
+            // Only what was on screen is saved.
+            if autoPost { r.bankAccountID = accountID }
             if original == nil {
                 r.cycle = cycle; r.start = start
                 let day = Calendar.app.component(.day, from: start)
@@ -789,23 +788,6 @@ struct RecurringEditor: View {
     }
 }
 
-/// Asks at the button that marks a schedule as cancelled.
-private struct CancelledQuestion: ViewModifier {
-    @EnvironmentObject private var model: LedgerModel
-    let rule: RecurringExpense
-    @Binding var asking: Bool
-    func body(content: Content) -> some View {
-        content.confirmationDialog(tr("在 MoneyTrack 中标记为已取消？", "Mark as cancelled in MoneyTrack?", "Tandakan sebagai dibatalkan dalam MoneyTrack?"), isPresented: $asking, titleVisibility: .visible) {
-            Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) {
-                model.change { [id = rule.id] in $0.cancelRule(id) }
-            }
-        } message: {
-            let name = rule.name
-            Text(tr("只会停止 MoneyTrack 的提醒，\(name) 的订阅要到服务商处取消。App Store 订阅在“设置”里你的名字下。", LocalizedPhrase("Only stops MoneyTrack's reminders. Cancel \(name) with the provider too; App Store subscriptions are in Settings, under your name."), "Hanya menghentikan peringatan MoneyTrack. Batalkan juga \(name) dengan pembekal; langganan App Store berada dalam Tetapan, di bawah nama anda."))
-        }
-    }
-}
-
 /// One schedule: what it is, when its next payment is expected, whether a payment was seen,
 /// and its reminder. Renewal reminders open here.
 struct RecurringDetailView: View {
@@ -816,7 +798,6 @@ struct RecurringDetailView: View {
     @State private var editing: RecurringExpense?
     @State private var changingDate: RecurringExpense?
     @State private var confirmingCancel = false
-    @State private var cancellingMissed = false
     @State private var notificationStatus: UNAuthorizationStatus?
     var body: some View {
         let _ = uiLocale.identifier
@@ -825,11 +806,27 @@ struct RecurringDetailView: View {
             if let rule { details(rule) }
             else { IslandEmptyState(title: tr("这个固定项目已删除", "This schedule was deleted", "Jadual ini telah dipadam")) }
         }
-        .navigationTitle(rule?.name ?? tr("固定消费", "Recurring expense", "Belanja berulang"))
+        .navigationTitle(tr("账单详情", "Bill details", "Butiran bil"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let rule {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { editing = rule } label: { Image(systemName: "pencil") }
+                        .accessibilityLabel(tr("编辑", "Edit", "Edit")).accessibilityIdentifier("bill.edit")
+                }
+            }
+        }
         .task(id: phase) { notificationStatus = await RenewalReminders.authorizationStatus() }
         .sheet(item: $editing) { RecurringEditor(original: $0).ledgerFeedback(modal: true) }
         .sheet(item: $changingDate) { NextPaymentSheet(rule: $0).ledgerFeedback(modal: true) }
+        .confirmationDialog(tr("在月记中标记为已取消？", "Mark as cancelled in YueJi?", "Tandakan sebagai dibatalkan dalam YueJi?"), isPresented: $confirmingCancel, titleVisibility: .visible) {
+            Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) {
+                model.change { [id = ruleID] in $0.cancelRule(id) }
+            }
+        } message: {
+            let name = rule?.name ?? ""
+            Text(tr("只会停止月记的提醒，\(name) 的订阅要到服务商处取消。App Store 订阅在“设置”里你的名字下。", LocalizedPhrase("Only stops YueJi's reminders. Cancel \(name) with the provider too; App Store subscriptions are in Settings, under your name."), "Hanya menghentikan peringatan YueJi. Batalkan juga \(name) dengan pembekal; langganan App Store berada dalam Tetapan, di bawah nama anda."))
+        }
     }
     private func details(_ rule: RecurringExpense) -> some View {
         let possible = model.ledger.possibleRenewal(for: rule)
@@ -837,22 +834,17 @@ struct RecurringDetailView: View {
         let last = model.ledger.lastRenewal(of: rule)
         return List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    PageHeadline(title: rule.factsLine, amount: Currency.shown(rule.minor, rule.currency))
+                DetailCard(symbol: RecurringScheduleRow.symbol(rule, model.ledger), color: RecurringScheduleRow.tint(rule, model.ledger), title: rule.name, line: rule.factsLine,
+                           label: tr("每次付款", "Each payment", "Setiap bayaran"), figure: .written(Currency.shown(rule.minor, rule.currency))) { _ in
                     if rule.isTracking, let next = rule.upcomingDate() {
                         Label(tr("下次预计付款：", "Next payment expected: ", "Bayaran seterusnya dijangka: ") + dateLabel(next), systemImage: "calendar").labelStyle(.tight)
-                            .font(.subheadline)
                     }
                     if let last {
                         Label(tr("上次付款：", "Last payment: ", "Bayaran terakhir: ") + dateLabel(last.date) + " · " + sourceLabel(last.source), systemImage: "checkmark.circle").labelStyle(.tight)
-                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                .pageRow(top: 12, bottom: 12)
-            }
-            Section {
+                .cardRow()
                 QuickActionBar {
-                    QuickActionButton(title: tr("编辑", "Edit", "Edit"), symbol: "square.and.pencil", tint: IslandPalette.sky, identifier: "bill.edit") { editing = rule }
                     if rule.isTracking {
                         QuickActionButton(title: tr("改付款日", "Change date", "Tukar tarikh"), symbol: "calendar", tint: IslandPalette.lavender, identifier: "bill.date") { changingDate = rule }
                     }
@@ -860,18 +852,17 @@ struct RecurringDetailView: View {
                         QuickActionButton(title: rule.active ? tr("暂停", "Pause", "Jeda") : tr("恢复", "Resume", "Sambung"), symbol: rule.active ? "pause.fill" : "play.fill",
                                           tint: IslandPalette.pumpkin, identifier: "bill.pause") { pause(rule) }
                         QuickActionButton(title: tr("标记取消", "Mark cancelled", "Tanda batal"), symbol: "xmark", tint: IslandPalette.coral, identifier: "bill.cancel") { confirmingCancel = true }
-                            .modifier(CancelledQuestion(rule: rule, asking: $confirmingCancel))
                     }
                 }
-                .pageRow(top: 3, bottom: 4)
+                .pageRow(top: 10, bottom: 10)
             }
             if let possible { possibleSection(rule, possible) }
             else if let awaited { awaitedSection(rule, awaited) }
             if rule.cancelledAt != nil {
                 Section {
-                    Text(tr("已在 MoneyTrack 中标记为取消：不再追踪或提醒。这不会向服务商取消订阅。", "Marked as cancelled in MoneyTrack: no more tracking or reminders. The provider wasn't told.", "Ditandakan sebagai dibatalkan dalam MoneyTrack: tiada penjejakan atau peringatan lagi. Pembekal tidak dimaklumkan."))
+                    Text(tr("已在月记中标记为取消：不再追踪或提醒。这不会向服务商取消订阅。", "Marked as cancelled in YueJi: no more tracking or reminders. The provider wasn't told.", "Ditandakan sebagai dibatalkan dalam YueJi: tiada penjejakan atau peringatan lagi. Pembekal tidak dimaklumkan."))
                         .font(.subheadline)
-                    ActionRow(title: tr("重新追踪", "Track it again", "Jejak semula"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
+                    Button(tr("重新追踪", "Track it again", "Jejak semula")) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
                 }
             }
             Section {
@@ -881,20 +872,23 @@ struct RecurringDetailView: View {
                 }
                 .disabled(!rule.isTracking)
                 if rule.isTracking, rule.reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
-            } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                ReminderNote(words: rule.isTracking
-                             ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
-                             : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."),
-                             status: rule.isTracking && rule.reminderDays != nil ? notificationStatus : nil)
+            } header: { DashboardSectionHeader(title: tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
+                Text(rule.isTracking
+                     ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
+                     : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 LabeledContent(tr("记账", "Ledger entries", "Rekod lejar"),
                                value: rule.autoPost ? tr("到期自动记一笔", "Added when due", "Ditambah apabila tiba") : tr("只追踪和提醒", "Track and remind only", "Jejak dan ingatkan sahaja"))
+                if rule.autoPost && !model.ledger.bankAccounts.isEmpty {
+                    let account: BankAccount? = model.ledger.bankAccounts.first { $0.id == rule.bankAccountID }
+                    LabeledContent(tr("付款账户", "Paid from", "Dibayar daripada"), value: account?.name ?? tr("没选账户", "No account", "Tiada akaun"))
+                }
             } footer: {
                 if !rule.active, rule.cancelledAt == nil {
-                    Text(tr("恢复时会跳过暂停期间。", "Resuming skips the paused periods.", "Menyambung melangkau tempoh dijeda."))
+                    Text(tr("恢复时会跳过暂停期间。", "Resuming skips the paused periods.", "Menyambung melangkau tempoh dijeda.")).foregroundStyle(IslandTheme.quiet)
                 } else if rule.autoPost {
-                    Text(tr("自动记的是预计支出，不能证明已经付款。", "Entries added when due are scheduled, not proof of a payment.", "Rekod yang ditambah apabila tiba adalah berjadual, bukan bukti bayaran."))
+                    Text(tr("自动记的是预计支出，不能证明已经付款。", "Entries added when due are scheduled, not proof of a payment.", "Rekod yang ditambah apabila tiba adalah berjadual, bukan bukti bayaran.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -910,9 +904,25 @@ struct RecurringDetailView: View {
     }
     /// A recorded payment that may be this one's, for the user to confirm.
     private func possibleSection(_ rule: RecurringExpense, _ payment: Expense) -> some View {
-        Section {
-            RenewalQuestionRow(rule: rule, payment: payment, alone: true)
-        } header: { Text(tr("这是它的付款吗？", "Is this the payment?", "Adakah ini bayarannya?")) }
+        let expected = Currency.shown(rule.minor, rule.currency)
+        let differs = rule.paymentMinor(payment).map { $0 != rule.minor } ?? true
+        return Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(payment.displayName + " · " + Currency.shown(payment.chargedMinor, payment.chargedCurrency))
+                    .font(.headline).monospacedDigit()
+                Text(dateLabel(payment.date) + " · " + sourceLabel(payment.source)).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+                if differs {
+                    Text(tr("与预计金额 \(expected) 不同；确认后按新金额提醒。", LocalizedPhrase("Differs from the expected \(expected); confirming uses the new amount from now on."), "Berbeza daripada \(expected) yang dijangka; pengesahan menggunakan amaun baharu selepas ini."))
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
+                }
+            }
+            Button(tr("是这次的付款", "This is the payment", "Ini bayarannya")) {
+                model.change { [ruleID = rule.id, expenseID = payment.id] in try $0.useRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
+            }
+            Button(tr("不是", "Not this one", "Bukan yang ini")) {
+                model.change { [ruleID = rule.id, expenseID = payment.id] in $0.ignoreRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
+            }
+        } header: { DashboardSectionHeader(title: tr("找到可能的付款", "Possible payment found", "Kemungkinan bayaran ditemui")) }
     }
     /// The expected payment hasn't been recorded: maybe later, maybe missed, maybe cancelled.
     private func awaitedSection(_ rule: RecurringExpense, _ awaited: (date: Date, missed: Bool)) -> some View {
@@ -922,22 +932,15 @@ struct RecurringDetailView: View {
                  ? tr("没有记录到预计 \(day) 的付款。可能是记录渠道没收到，也可能已经取消。", LocalizedPhrase("No payment was recorded for the expected \(day). The recording channel may have missed it, or it may have been cancelled."), "Tiada bayaran direkod untuk \(day) yang dijangka. Saluran rakaman mungkin terlepas, atau ia mungkin telah dibatalkan.")
                  : tr("预计 \(day) 付款，还没有记录，可能稍后才到。", LocalizedPhrase("A payment was expected on \(day) and hasn't been recorded yet; it may still come."), "Bayaran dijangka pada \(day) dan belum direkod; ia mungkin masih tiba."))
                 .font(.subheadline)
-            Button { model.change { [id = rule.id] in $0.confirmStillActive(ruleID: id) } } label: {
-                IslandRowLabel(title: tr("仍在使用", "Still active", "Masih aktif"), symbol: "checkmark", color: IslandPalette.mint)
-            }
-            Button { model.change { [id = rule.id] in try $0.recordAwaitedPayment(ruleID: id) } } label: {
-                IslandRowLabel(title: tr("记为一笔支出", "Record it as an expense", "Rekod sebagai belanja"), symbol: "plus", color: IslandPalette.sky)
-            }
+            Button(tr("仍在使用", "Still active", "Masih aktif")) { model.change { [id = rule.id] in $0.confirmStillActive(ruleID: id) } }
+            Button(tr("记为一笔支出", "Record it as an expense", "Rekod sebagai belanja")) { model.change { [id = rule.id] in try $0.recordAwaitedPayment(ruleID: id) } }
             if awaited.missed {
-                Button { cancellingMissed = true } label: {
-                    IslandRowLabel(title: tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), symbol: "xmark", color: IslandPalette.coral)
-                }
-                .modifier(CancelledQuestion(rule: rule, asking: $cancellingMissed))
+                Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) { confirmingCancel = true }
             }
         } header: {
-            Text(awaited.missed ? tr("未检测到最近付款", "No recent payment detected", "Tiada bayaran terkini dikesan") : tr("等待付款", "Waiting for payment", "Menunggu bayaran"))
+            DashboardSectionHeader(title: awaited.missed ? tr("未检测到最近付款", "No recent payment detected", "Tiada bayaran terkini dikesan") : tr("等待付款", "Waiting for payment", "Menunggu bayaran"))
         } footer: {
-            FootNote(tr("“记为一笔支出”按预计金额记账，不能证明已经付款。", "Record it as an expense uses the expected amount; it doesn't prove a payment was made.", "Rekod sebagai belanja menggunakan amaun dijangka; ia tidak membuktikan bayaran telah dibuat."))
+            Text(tr("“记为一笔支出”按预计金额记账，不能证明已经付款。", "Record it as an expense uses the expected amount; it doesn't prove a payment was made.", "Rekod sebagai belanja menggunakan amaun dijangka; ia tidak membuktikan bayaran telah dibuat.")).foregroundStyle(IslandTheme.quiet)
         }
     }
     private func setReminder(_ id: String, _ days: Int?) {
@@ -965,13 +968,11 @@ struct NextPaymentSheet: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                Section {
-                    DatePicker(tr("下次付款日", "Next payment date", "Tarikh bayaran seterusnya"), selection: $date,
-                               in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                } footer: {
-                    FootNote(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
-                }
+                DatePicker(tr("下次付款日", "Next payment date", "Tarikh bayaran seterusnya"), selection: $date,
+                           in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             .yuejiListSurface().navigationTitle(rule.name).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
             .toolbar {
@@ -1003,39 +1004,26 @@ struct UpcomingView: View {
         List {
             Section {
                 MonthPicker(month: $month, spending: false).pageRow()
-                if !upcoming.isEmpty {
-                    PageHeadline(title: tr("尚未入账的预计金额", "Still to be paid", "Belum dibayar"), cents: upcoming.compactMap(\.myr).reduce(0, +)) {
-                        if upcoming.contains(where: { $0.myr == nil }) {
-                            Text(tr("部分外币缺少汇率，未计入合计。", "Some bills in other currencies have no rate and aren't counted.", "Sesetengah bil mata wang asing tiada kadar dan tidak dikira."))
-                                .font(.footnote).foregroundStyle(IslandPalette.pumpkin).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .pageRow(top: 8, bottom: 12)
-                }
+                DetailCard(tool: .upcoming, title: tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod"),
+                           figure: .cents(upcoming.compactMap(\.myr).reduce(0, +))) { _ in EmptyView() }
+                    .cardRow()
             }.listSectionSpacing(8)
-            if upcoming.isEmpty {
-                if loadedQuery != nil {
-                    IslandEmptyState(title: tr("没有即将扣款的账单", "No bills to come", "Tiada bil akan datang"),
-                                     message: tr("从今天起要扣、还没入账也没暂停的项目会列在这里。", "Bills due from today that aren't recorded or paused are listed here.", "Bil mulai hari ini yang belum direkod dan tidak dijeda disenaraikan di sini."), symbol: "calendar")
-                        .listRowBackground(Color.clear)
+            Section {
+            if upcoming.contains(where: { $0.myr == nil }) { Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah.")).foregroundStyle(IslandPalette.pumpkin) }
+            if upcoming.isEmpty { Text(tr("所选月份没有未来待记项目。", "No upcoming entries in this month.", "Tiada rekod akan datang dalam bulan ini.")) }
+            ForEach(upcoming) { charge in
+                RecordRow(symbol: "repeat", color: IslandPalette.pebble, title: charge.name) {
+                    Text(Currency.shown(charge.minor, charge.currency))
+                } details: {
+                    // A forecast, never a confirmed charge.
+                    Text(tr("预计 ", "Expected ", "Dijangka ") + dateLabel(charge.date)
+                         + (charge.currency == "MYR" ? "" : charge.myr.map { " · ≈ " + money($0) } ?? ""))
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
-            } else {
-                Section {
-                    ForEach(upcoming) { charge in
-                        RecordRow(symbol: "repeat", color: IslandPalette.pebble, title: charge.name) {
-                            Text(Currency.shown(charge.minor, charge.currency))
-                        } details: {
-                            // A forecast, never a confirmed charge.
-                            Text(tr("预计 ", "Expected ", "Dijangka ") + dateLabel(charge.date)
-                                 + (charge.currency == "MYR" ? "" : charge.myr.map { " · ≈ " + money($0) } ?? ""))
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                } footer: {
-                    FootNote(tr("只列出今天起要扣、还没入账也没暂停的项目，不算进实际花费。逾期的请到「账单与订阅」查看。", "Bills due from today that aren't recorded or paused. They aren't counted as spent yet; overdue ones are in Bills & subscriptions.", "Bil mulai hari ini yang belum direkod dan tidak dijeda. Ia belum dikira sebagai belanja; yang tertunggak ada dalam Bil & langganan."))
-                }
+                .accessibilityElement(children: .combine)
+            }
+            } footer: {
+            Text(tr("仅预览今天及以后、未入账且未暂停的固定项目；不会计入实际花费。逾期未记的项目请在「账单与订阅」查看。", "Preview of active, unrecorded schedules from today onward; excluded from actual spending. Overdue ones are in Bills & subscriptions.", "Pratonton jadual aktif belum direkod mulai hari ini; tidak termasuk belanja sebenar. Yang tertunggak ada dalam Bil & langganan.")).foregroundStyle(IslandTheme.quiet)
             }
         }.yuejiListSurface().navigationTitle(tr("固定消费预览", "Upcoming bills", "Bil akan datang")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { month = initialMonth; initialized = true } }
             .yuejiUpdating(loadedQuery != query)

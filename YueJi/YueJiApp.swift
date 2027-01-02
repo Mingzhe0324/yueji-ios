@@ -223,6 +223,8 @@ struct RestoredLedgerFeedback {
     @Published private(set) var feedbackDetail = ""
     /// The payment just saved, when it looks like one to share: the message then has a Split button.
     @Published private(set) var feedbackSplit: Expense?
+    /// The payment "Saved" is about, for putting a slip right at once.
+    @Published private(set) var feedbackEdit: Expense?
     @Published var newTNGCount = 0
     @Published private(set) var newTNGToken = UUID()
     @Published private(set) var foregroundNotice: ForegroundLedgerNotice?
@@ -238,17 +240,25 @@ struct RestoredLedgerFeedback {
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteLedgerExpense(entry) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
+    }
+    /// Several at once; one Undo brings them all back.
+    func deleteExpenses(_ entries: [Expense]) async throws {
+        guard !isPreview else { return }
+        guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
+        deletionInFlight = true; defer { deletionInFlight = false }
+        let deletions = try await mutate({ try $0.deleteLedgerExpenses(entries) }, postRecurring: false)
+        finishDeletion(deletions)
     }
     func deleteAutomaticRecord(_ notice: TNGNotice) async throws {
         guard !isPreview else { return }
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteAutomaticRecord(notice) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
     }
-    private func finishDeletion(_ deletion: DeletedLedgerRecord) {
-        undoEntries.append(deletion)
+    private func finishDeletion(_ deletions: [DeletedLedgerRecord]) {
+        undoEntries.append(contentsOf: deletions)
         undoToken = UUID()
         savedNotice = nil
         scheduleUndoExpiry()
@@ -272,10 +282,11 @@ struct RestoredLedgerFeedback {
     func highlightSavedExpense(_ id: String) {
         restoredFeedback = RestoredLedgerFeedback(expenseIDs: [id], noticeIDs: [], savedExpenseID: id)
     }
-    func showSaved(message: String? = nil, detail: String = "", moment: Moment = .saved(cents: nil), firstEntry: Bool = false, split: Expense? = nil) {
+    func showSaved(message: String? = nil, detail: String = "", moment: Moment = .saved(cents: nil), firstEntry: Bool = false, split: Expense? = nil, edit: Expense? = nil) {
         feedbackMessage = message ?? tr("已保存", "Saved", "Disimpan")
         feedbackDetail = detail
         feedbackSplit = split
+        feedbackEdit = edit
         if firstEntry && !isPreview { UserDefaults.standard.set(true, forKey: "celebratedFirstEntry") }
         savedNotice = UUID()
         if !isPreview {
@@ -334,6 +345,8 @@ struct RestoredLedgerFeedback {
         // Edits, matched payments and restores move expected payments; reminders follow.
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
+        Task { await HealthReminders.sync() }
+        Task { await SigningReminders.sync() }
         let days: WrittenDays = writtenDays
         Task { await MoonReminderKeeper.shared.sync(days) }
         // Opening the app on a new day or month moves the widget's figures even without a change.
@@ -449,6 +462,6 @@ struct RestoredLedgerFeedback {
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteIncome(entry) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
     }
 }

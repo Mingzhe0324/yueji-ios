@@ -19,7 +19,7 @@ struct TransactionAmount: View {
 }
 
 /// Source symbols describe how a record arrived, independently of its category.
-func ledgerSourceSymbol(_ source: String) -> String {
+private func ledgerSourceSymbol(_ source: String) -> String {
     if source == "手动" { return "square.and.pencil" }
     if source == "Apple Pay" || source == "Grab Card" { return "creditcard.fill" }
     if source == "固定消费" { return "repeat" }
@@ -45,26 +45,6 @@ func recordDay(_ date: Date, now: Date = Date()) -> String {
         return tr("昨天", "Yesterday", "Semalam")
     }
     return dateLabel(date, now: now)
-}
-
-/// A day as a price list writes it ("2026-12-01"), said the way the app says every other day: in a list, and in a sentence.
-func recordDay(text: String, now: Date = Date()) -> String {
-    guard let number = DayNumber.number(text) else { return text }
-    return recordDay(DayNumber.noon(number), now: now)
-}
-func dateLabel(text: String, now: Date = Date()) -> String {
-    guard let number = DayNumber.number(text) else { return text }
-    return dateLabel(DayNumber.noon(number), now: now)
-}
-/// A moment as a server writes it ("2026-12-26T06:00:00.000Z"), said the same way.
-func momentLabel(text: String, now: Date = Date()) -> String {
-    let parser = ISO8601DateFormatter()
-    let shapes: [ISO8601DateFormatter.Options] = [[.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime]]
-    for shape in shapes {
-        parser.formatOptions = shape
-        if let date = parser.date(from: text) { return dateLabel(date, time: true, now: now) }
-    }
-    return text
 }
 
 /// The shape every record in a list shares: an icon tile, the name with its amount, then quieter lines. Rows line up,
@@ -114,7 +94,7 @@ struct ShareRow<Amount: View>: View {
     let total: Int
     /// A line under the bar, such as how it changed.
     var note = ""
-    var noteColor: Color = .secondary
+    var noteColor: Color = IslandTheme.quiet
     @ViewBuilder let amount: () -> Amount
     static func percent(_ cents: Int, of total: Int) -> String {
         String(format: "%.0f%%", Double(cents) / Double(max(total, 1)) * 100)
@@ -123,7 +103,7 @@ struct ShareRow<Amount: View>: View {
         RecordRow(symbol: symbol, color: color, title: title, amount: amount) {
             HStack(spacing: 10) {
                 ThinMeter(value: Double(cents) / Double(max(largest, 1)), tint: color)
-                Text(Self.percent(cents, of: total)).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.secondary)
+                Text(Self.percent(cents, of: total)).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                     .frame(minWidth: 32, alignment: .trailing)
             }
             .padding(.top, 1)
@@ -131,36 +111,6 @@ struct ShareRow<Amount: View>: View {
         }
         .accessibilityElement(children: .combine)
     }
-}
-
-/// One of the shops that took the most, in the month's review and in the year's: its place, its name, how many payments and
-/// what they came to.
-struct ShopRow: View {
-    let place: Int
-    let name: String
-    let payments: Int
-    /// Already written out, or dots while amounts are hidden.
-    let amount: String
-    private var count: String {
-        payments == 1 ? tr("1 笔付款", "1 payment", "1 bayaran") : String(payments) + tr(" 笔付款", " payments", " bayaran")
-    }
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(String(place)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.secondary)
-                .frame(minWidth: 22)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.body.weight(.semibold)).lineLimit(1)
-                Text(count).font(.footnote).foregroundStyle(.secondary)
-            }
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            Spacer(minLength: 8)
-            Text(amount).font(.body.weight(.semibold)).monospacedDigit().layoutPriority(1)
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
-    }
-    static var heading: String { tr("花得最多的商家", "Top shops", "Kedai utama") }
 }
 
 struct ExpenseRow: View {
@@ -194,7 +144,7 @@ struct ExpenseRow: View {
             purchaseAmount
         } details: {
             // The same line in every row, right under the name, so the eye runs straight down.
-            if !facts.isEmpty { Text(facts).font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2) }
+            if !facts.isEmpty { Text(facts).font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(typeSize.isAccessibilitySize ? nil : 2) }
             details
         }
         .modifier(RestoredRecordHighlight(recordID: entry.id))
@@ -203,7 +153,7 @@ struct ExpenseRow: View {
     @ViewBuilder private var details: some View {
         if !entry.merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let description = entry.entryDescription, !description.isEmpty {
-            Text(description).font(.footnote).foregroundStyle(.secondary)
+            Text(description).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
         }
         if let preview = entry.itemPreview {
@@ -216,21 +166,21 @@ struct ExpenseRow: View {
                     Text(preview.names).lineLimit(2)
                     if preview.remaining > 0 { Text(preview.moreLabel) }
                 }
-            }.font(.footnote).foregroundStyle(.secondary)
+            }.font(.footnote).foregroundStyle(IslandTheme.quiet)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("transaction.items.preview")
         }
         if entry.tripID == nil && entry.excludedFromBudget == true {
             Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
-                .labelStyle(.tight).font(.footnote).foregroundStyle(.secondary)
+                .labelStyle(.tight).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
-        if let payer = entry.paidByFriend { Text(tr("朋友付款：", "Paid by friend: ", "Dibayar oleh rakan: ") + payer).font(.footnote).foregroundStyle(.secondary) }
+        if let payer = entry.paidByFriend { Text(tr("付款人：", "Paid by: ", "Dibayar oleh: ") + payer).font(.footnote).foregroundStyle(IslandTheme.quiet) }
         if let detail = model.readIndex.detail(id: entry.id), detail.settlements.contains(where: { $0.active }) {
             let remains = detail.payableToPayer + detail.shareBalances.values.reduce(0) { $0 + abs($1) }
             Label(remains == 0 ? tr("分账已结清", "Split settled", "Bahagian selesai") : tr("结算后尚欠：", "Outstanding after settlement: ", "Baki selepas penyelesaian: ") + money(remains), systemImage: remains == 0 ? "checkmark.circle" : "clock")
-                .labelStyle(.tight).font(.footnote).foregroundStyle(.secondary)
+                .labelStyle(.tight).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
-        if entry.refunded > 0 { Text(tr("购买退款：", "Purchase refunded: ", "Pembelian dipulangkan: ") + money(entry.refunded)).font(.footnote).foregroundStyle(.secondary) }
+        if entry.refunded > 0 { Text(tr("购买退款：", "Purchase refunded: ", "Pembelian dipulangkan: ") + money(entry.refunded)).font(.footnote).foregroundStyle(IslandTheme.quiet) }
         if !entry.shares.isEmpty && !entry.isLoan {
             HStack(spacing: 4) {
                 Text(tr("我的份额：", "My share: ", "Bahagian saya: "))
@@ -268,6 +218,29 @@ private struct RestoredRecordHighlight: ViewModifier {
     }
 }
 
+/// An entry in the Ledger. Narrowed to a category, a mixed receipt also says how much of it that category is.
+struct LedgerExpenseRow: View {
+    let entry: Expense
+    /// The category the Ledger is narrowed to, or empty.
+    var category = ""
+    private var part: Int? {
+        guard !category.isEmpty else { return nil }
+        let cents: Int = entry.personalAmount(category: category)
+        return cents == entry.personalSpending ? nil : cents
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ExpenseRow(entry: entry, timeOnly: true)
+            if let part {
+                LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
+                    TransactionAmount(cents: part, direction: .outgoing)
+                }.font(.footnote)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+}
+
 struct ExpenseContextActions: ViewModifier {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
@@ -283,7 +256,7 @@ struct ExpenseContextActions: ViewModifier {
             .contextMenu {
                 Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil") { open(.edit(entry)) }
                 if entry.canStartSplit && !settled {
-                    Button(tr("和朋友分账", "Split with friends", "Bahagi dengan rakan"), systemImage: "person.2") { open(.split(entry)) }
+                    Button(tr("和别人分账", "Split with others", "Bahagi dengan orang lain"), systemImage: "person.2") { open(.split(entry)) }
                 }
                 Button(tr("再记一笔", "Repeat", "Ulang"), systemImage: "plus.square.on.square") { open(.again(entry.duplicateDraft())) }
                 Divider()
@@ -311,7 +284,7 @@ private struct LedgerFilterChip: View {
         Button(action: remove) {
             HStack(spacing: 6) {
                 Text(title).foregroundStyle(Color.primary)
-                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(IslandTheme.quiet).accessibilityHidden(true)
             }
             .font(.subheadline.weight(.semibold))
             .modifier(ChipShape(chosen: true))
@@ -324,16 +297,20 @@ private struct LedgerFilterChip: View {
 /// Filters are chosen from the toolbar's filter menu.
 private struct LedgerActiveFilters: View {
     @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
     @Binding var filter: LedgerFilter
     @Binding var provider: String
     var body: some View {
         let _ = uiLocale.identifier
         // The category is ringed in the row right below, so it isn't said twice.
-        if provider != "all" || !filter.source.isEmpty || !filter.minimum.isEmpty || !filter.maximum.isEmpty {
+        if provider != "all" || !filter.source.isEmpty || !filter.account.isEmpty || !filter.minimum.isEmpty || !filter.maximum.isEmpty {
             ChipRow {
                 HStack(spacing: 8) {
                     if provider != "all" {
                         LedgerFilterChip(title: sourceLabel(provider)) { provider = "all" }
+                    }
+                    if !filter.account.isEmpty {
+                        LedgerFilterChip(title: model.ledger.bankAccounts.first { $0.id == filter.account }?.name ?? tr("没选账户", "No account", "Tiada akaun")) { filter.account = "" }
                     }
                     if !filter.source.isEmpty {
                         LedgerFilterChip(title: tr("账目来源：", "Entry source: ", "Sumber rekod: ") + sourceLabel(filter.source)) { filter.source = "" }
@@ -352,7 +329,7 @@ private struct LedgerActiveFilters: View {
 }
 
 private enum LedgerSheetRoute: Identifiable {
-    case new(Date), filter, entry(EntryForm), income, transfer, categories([Expense])
+    case new(Date), filter, entry(EntryForm), income, transfer, categories([Expense]), select([String])
     var id: String {
         switch self {
         case .new: return "manual-entry"
@@ -361,6 +338,7 @@ private enum LedgerSheetRoute: Identifiable {
         case .income: return "manual-income"
         case .transfer: return "manual-transfer"
         case .categories: return "quick-categories"
+        case .select: return "select"
         }
     }
 }
@@ -391,7 +369,7 @@ struct LedgerDayHeader: View {
                     .ledgerAmountMotion(-spent)
             }
         }
-        .foregroundStyle(pointed ? IslandTheme.accent : Color.secondary)
+        .foregroundStyle(pointed ? IslandTheme.accent : IslandTheme.quiet)
         .textCase(nil)
         .accessibilityElement(children: .combine)
     }
@@ -464,9 +442,9 @@ private struct LedgerMonthSummary: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 captions {
-                    Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                    Text(count).font(.footnote).foregroundStyle(.secondary)
+                    Text(count).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
                     .modifier(StageMark(spot: .total(1)))
@@ -477,7 +455,7 @@ private struct LedgerMonthSummary: View {
                     .accessibilityLabel(money(shown))
                 if timeline.reimbursementOutstanding > 0 {
                     Text(tr("待报销垫付款：", "Outstanding advances: ", "Pendahuluan belum diterima: ") + money(timeline.reimbursementOutstanding))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -538,7 +516,7 @@ private struct LedgerDayStrip: View {
                         }
                 }
             }
-            .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+            .font(.caption2).monospacedDigit().foregroundStyle(IslandTheme.quiet)
             .frame(height: markHeight, alignment: .top)
         }
         .overlay {
@@ -625,11 +603,11 @@ private struct LedgerOtherMonthHeader: View {
         let name: String = month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
         let title: String = first ? tr("其他月份 · ", "Other months · ", "Bulan lain · ") + name : name
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             Spacer(minLength: 8)
             Button(tr("前往此月", "Go to month", "Pergi ke bulan"), action: show)
                 .font(.footnote.weight(.semibold))
-                .buttonStyle(RowWordStyle())
+                .buttonStyle(.borderless)
                 .accessibilityLabel(tr("前往 ", "Go to ", "Pergi ke ") + name)
         }
     }
@@ -693,7 +671,7 @@ struct ExpensesView: View {
             Button { if sheet == nil { sheet = .income } } label: {
                 Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "arrow.down.left")
             }
-            if model.ledger.bankAccounts.count > 1 {
+            if model.ledger.canTransfer {
                 Button { if sheet == nil { sheet = .transfer } } label: {
                     Label(tr("转账", "Transfer", "Pindah wang"), systemImage: "arrow.left.arrow.right")
                 }
@@ -702,6 +680,12 @@ struct ExpensesView: View {
                 Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder")
             }
             Divider()
+            // What is listed below, so a search or a filter narrows it down first.
+            let listed: [String] = (timeline.expenses + timeline.otherMonths.flatMap(\.entries)).map(\.id)
+            Button { if sheet == nil { sheet = .select(listed) } } label: {
+                Label(tr("选择多笔账目", "Select entries", "Pilih rekod"), systemImage: "checkmark.circle")
+            }
+            .disabled(listed.isEmpty).accessibilityIdentifier("ledger.select")
             Button { path.append(LedgerPage.duplicates) } label: {
                 Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc")
             }
@@ -755,7 +739,7 @@ struct ExpensesView: View {
                 }
                 if timeline.count == 0 && loadedQuery != nil && !timeline.otherMonths.isEmpty {
                     Text(tr("这个月没有符合的记录，下面是其他月份的结果。", "Nothing this month. Matches from other months are below.", "Tiada padanan bulan ini. Padanan dari bulan lain di bawah."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .accessibilityIdentifier("ledger.otherMonthsOnly")
                 }
@@ -802,10 +786,13 @@ struct ExpensesView: View {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                                     }.tint(IslandPalette.coral)
                                 }
+                                .contextMenu {
+                                    Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deletingIncome = entry }
+                                }
                                 .modifier(IncomeDeletionConfirmation(entry: entry, asked: $deletingIncome))
                             case .expense(let entry):
                             NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
-                                ExpenseRow(entry: entry, timeOnly: true).foregroundStyle(.primary)
+                                LedgerExpenseRow(entry: entry, category: loadedQuery?.filter.category ?? "")
                                     .yuejiZoomSource(id: "expense:" + entry.id, namespace: expenseTransition)
                             }
                                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -864,7 +851,7 @@ struct ExpensesView: View {
                 }
                 if timeline.otherMonthsLimited {
                     Text(tr("只列出其他月份最近的 50 笔。输入更多字词可缩小范围。", "Only the 50 newest matches from other months are listed. Type more to narrow it down.", "Hanya 50 padanan terbaru dari bulan lain disenaraikan. Taip lagi untuk mengecilkan carian."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
             }
@@ -943,11 +930,12 @@ struct ExpensesView: View {
                     case .income: IncomeEditor()
                     case .transfer: BankTransferEditor()
                     case .categories(let entries): LedgerCategoryBatch(entries: entries).ledgerFeedback(modal: true)
+                    case .select(let ids): LedgerSelectionView(ids: ids)
                     }
                 }
                 .listSectionSpacing(12)
-                .yuejiDashboardSurface(SkyHead(title: tr("账本", "Ledger", "Lejar"))).navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
-                .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
+                .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
+                .searchable(text: $search, prompt: tr("商户、分类、姓名或金额", "Merchant, category, person or amount", "Peniaga, kategori, nama atau amaun"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.
                     ToolbarItem(placement: .topBarLeading) {
@@ -958,6 +946,15 @@ struct ExpensesView: View {
                             } label: {
                                 Label(tr("分类", "Category", "Kategori"), systemImage: "square.grid.2x2")
                             }.pickerStyle(.menu)
+                            if !model.ledger.bankAccounts.isEmpty {
+                                Picker(selection: $filter.account) {
+                                    Text(tr("全部账户", "All accounts", "Semua akaun")).tag("")
+                                    ForEach(model.largestAccountsFirst) { account in Text(account.name).tag(account.id) }
+                                    Text(tr("没选账户", "No account", "Tiada akaun")).tag(LedgerFilter.noAccount)
+                                } label: {
+                                    Label(tr("账户", "Account", "Akaun"), systemImage: "creditcard")
+                                }.pickerStyle(.menu)
+                            }
                             Picker(selection: $providerFilter) {
                                 Text(tr("全部来源", "All sources", "Semua sumber")).tag("all")
                                 ForEach(timeline.sources, id: \.self) { Label(sourceLabel($0), systemImage: ledgerSourceSymbol($0)).tag($0) }
@@ -1007,8 +1004,7 @@ private struct TNGTimelineDetail: View {
         Group {
             if let id = model.notice(id: notice.id)?.expenseID, model.expense(id: id) != nil {
                 ExpenseDetailView(id: id, embeddedInNavigation: true)
-            } else if notice.kind == "incoming" { TNGIncomingView(id: notice.id) }
-            else { TNGNoticeView(id: notice.id) }
+            } else { NoticePage(id: notice.id) }
         }
     }
 }
@@ -1021,7 +1017,8 @@ struct TNGTimelineRow: View {
     var timeOnly = false
     private var movementLabel: String {
         if notice.status == "reimbursement" { return tr("报销到账", "Reimbursement received", "Tuntutan diterima") }
-        if notice.status == "repayment" { return tr("对方还款", "Friend repayment", "Bayaran balik rakan") }
+        if notice.receiptParts != nil { return tr("转入", "Incoming", "Masuk") }
+        if notice.status == "repayment" { return tr("对方还款", "Repayment received", "Bayaran balik diterima") }
         if notice.status == "settlement" { return tr("还款／结算", "Repayment / settlement", "Bayaran balik / penyelesaian") }
         switch notice.accountDirection {
         case .incoming: return tr("转入", "Incoming", "Masuk")
@@ -1034,17 +1031,21 @@ struct TNGTimelineRow: View {
         let party: String = (notice.party ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let pending: Bool = notice.status == "pending"
         RecordRow(symbol: ledgerSourceSymbol(notice.provider), color: tint, title: party.isEmpty ? movementLabel : party) {
-            TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+            if notice.cents == nil, let written = notice.writtenAmount {
+                Text(written).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
+            } else {
+                TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+            }
         } details: {
-            Text(facts(named: !party.isEmpty)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(facts(named: !party.isEmpty)).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             if let repaymentPreview {
                 Text(tr("用于：", "For: ", "Untuk: ") + repaymentPreview.label)
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(3)
                     .accessibilityIdentifier("ledger.repayment.purchases")
             }
             Label(tngStatus(notice), systemImage: pending ? "clock.fill" : "checkmark.circle")
                 .labelStyle(.tight).font(.footnote)
-                .foregroundStyle(pending ? IslandPalette.pumpkin : Color.secondary)
+                .foregroundStyle(pending ? IslandPalette.pumpkin : IslandTheme.quiet)
         }
     }
     private var tint: Color {

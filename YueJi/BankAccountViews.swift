@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UniformTypeIdentifiers
 import UIKit
 
@@ -14,12 +15,15 @@ struct AccountChip: View {
             Text(name).font(.subheadline.weight(chosen ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .modifier(FieldChipShape(chosen: chosen))
+        .background(chosen ? IslandTheme.accent.opacity(0.16) : Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
+        .contentShape(Capsule())
     }
 }
 
 /// Which account the money went through: every account with its bank's logo, one tap each. Tapping the chosen one again
-/// leaves the entry without an account.
+/// leaves the entry without an account. While the app has chosen, a tap on that account keeps it: people tap their
+/// account out of habit, and that must not take it away.
 struct BankAccountPicker: View {
     /// Which way the money goes, so the row asks what the person knows.
     enum Side { case from, into, either }
@@ -30,6 +34,13 @@ struct BankAccountPicker: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Binding var selection: String?
     var side: Side = .either
+    /// The app chose the usual account; nobody has picked one yet.
+    var suggested = false
+    /// Cash is always among the choices, except where the money has to be at a bank.
+    var offersCash = true
+    /// Cash has no account of its own yet: choosing it makes one.
+    private var addsCash: Bool { offersCash && model.ledger.cashAccount == nil }
+    private func chooseCash() { model.addCash { selection = $0 } }
     private var title: String {
         switch side {
         case .from: return tr("付款账户", "Paid from", "Dibayar daripada")
@@ -39,17 +50,40 @@ struct BankAccountPicker: View {
     }
     private func chip(_ account: BankAccount) -> some View {
         let on: Bool = account.id == selection
-        return Button { selection = on ? nil : account.id } label: {
+        return Button {
+            selection = on && !suggested ? nil : account.id
+            FeedbackHaptics.selection()
+        } label: {
             AccountChip(name: account.name, identity: BankIdentity.of(account), chosen: on)
         }
+        .buttonStyle(TilePressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("account.choice")
     }
     private func chips(_ accounts: [BankAccount]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                if suggested && selection != nil {
+                    Text(tr("常用", "Your usual", "Biasa anda")).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                        .accessibilityIdentifier("account.usual")
+                }
+            }
             ScrollViewReader { row in
-                FieldChips { ForEach(accounts) { account in chip(account) } }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(accounts) { account in chip(account) }
+                        if addsCash {
+                            let cash: String = tr("现金", "Cash", "Tunai")
+                            Button { chooseCash(); FeedbackHaptics.selection() } label: {
+                                AccountChip(name: cash, identity: BankIdentity.of(name: cash), chosen: false)
+                            }
+                            .buttonStyle(TilePressStyle())
+                            .accessibilityIdentifier("account.cash")
+                        }
+                    }
+                }
+                .scrollClipDisabled()
                 .onAppear { if let selection { row.scrollTo(selection, anchor: .center) } }
                 .onChange(of: selection) { _, next in
                     guard let next else { return }
@@ -60,21 +94,22 @@ struct BankAccountPicker: View {
         .padding(.vertical, 3)
         .opacity(enabled ? 1 : 0.5)
         .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
-        .yuejiHaptic(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
     }
     var body: some View {
         let _ = uiLocale.identifier
-        let accounts: [BankAccount] = model.ledger.bankAccounts
+        let accounts: [BankAccount] = offersCash ? model.largestAccountsFirst : model.largestAccountsFirst.filter { !Ledger.isCash($0) }
         Group {
             if accounts.isEmpty {
+                if addsCash { chips(accounts) }
                 NavigationLink { BankAccountsPage() } label: {
                     LabeledContent(title) { Text(tr("添加账户", "Add account", "Tambah akaun")) }
                 }
             } else if typeSize.isAccessibilitySize {
-                Picker(title, selection: $selection) {
+                Picker(title, selection: Binding(get: { selection }, set: { if $0 == Ledger.newCashID { chooseCash() } else { selection = $0 } })) {
                     Text(tr("未分配账户", "Unassigned", "Belum ditetapkan")).tag(String?.none)
                     ForEach(accounts) { account in Text(account.name).tag(Optional(account.id)) }
+                    if addsCash { Text(tr("现金", "Cash", "Tunai")).tag(Optional(Ledger.newCashID)) }
                 }
             } else {
                 chips(accounts)
@@ -96,12 +131,150 @@ extension LedgerModel {
     }
 }
 
+extension LedgerModel {
+    /// Makes the Cash account when someone chooses Cash for the first time, and hands over its ID.
+    func addCash(_ chosen: @escaping @MainActor (String) -> Void) {
+        perform(key: "account-cash", postRecurring: false, action: { $0.addCash() }, completion: { chosen($0) })
+    }
+    /// The accounts wherever one is chosen, in the order of the cards on the Accounts page.
+    var largestAccountsFirst: [BankAccount] { AccountOrder.largestFirst(ledger.bankAccounts, accountSummaries) }
+}
+
+extension LedgerModel {
+    /// Payments no balance counts, worked out once for each change of the ledger.
+    var expensesWithoutAccount: [Expense] {
+        let ledger: Ledger = self.ledger
+        return DerivedCache.shared.value("accounts.without" + (isPreview ? "|preview" : ""), revision: ledgerRevision) { ledger.expensesWithoutAccount }
+    }
+}
+
+/// Payments saved without saying what they were paid from: tick them, tap the account, done. What that does to the
+/// balance is said before anything is saved.
+struct EntriesWithoutAccountView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    @State var selected = Set<String>()
+    @State private var accountID: String?
+    @State private var keeping = false
+    @State private var initialized = false
+    @State private var error: String?
+    private static let workKey = "entries-without-account"
+    private func toggle(_ id: String) {
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+        FeedbackHaptics.selection()
+    }
+    private func row(_ entry: Expense) -> some View {
+        EntryTickRow(entry: entry, on: selected.contains(entry.id)) { toggle(entry.id) }
+            .accessibilityIdentifier("without.entry")
+    }
+    @ViewBuilder private func section(_ title: String, _ entries: [Expense]) -> some View {
+        if !entries.isEmpty {
+            let ids: Set<String> = Set(entries.map(\.id))
+            let full: Bool = ids.isSubset(of: selected)
+            Section {
+                ForEach(entries) { entry in row(entry) }
+            } header: {
+                HStack {
+                    Text(title).foregroundStyle(IslandTheme.quiet)
+                    Spacer(minLength: 12)
+                    Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) {
+                        selected = full ? selected.subtracting(ids) : selected.union(ids)
+                    }
+                    .buttonStyle(.borderless).font(.subheadline)
+                }
+                .textCase(nil)
+            }
+        }
+    }
+    /// The account's balance now and once the ticked entries are in it.
+    private func balances(_ chosen: Set<String>) -> (now: Int, then: Int)? {
+        guard let accountID, let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }), !chosen.isEmpty else { return nil }
+        let ledger: Ledger = model.ledger
+        let now: Int = ledger.bankBalance(account)
+        var copy: Ledger = ledger
+        guard (try? copy.setAccount(accountID, forExpenses: chosen)) != nil else { return nil }
+        return (now, copy.bankBalance(account))
+    }
+    private func accountSection(_ chosen: Set<String>) -> some View {
+        Section {
+            BankAccountPicker(selection: $accountID, side: .from)
+            if let change = balances(chosen), change.now != change.then {
+                if !hidden {
+                    LabeledContent(tr("余额", "Balance", "Baki"), value: keeping ? money(change.now) : money(change.now) + " → " + money(change.then))
+                        .monospacedDigit().accessibilityIdentifier("without.balance")
+                }
+                Toggle(tr("余额已经是对的，不要变", "The balance is already right: keep it", "Baki sudah betul: kekalkan"), isOn: $keeping)
+                    .accessibilityIdentifier("without.keep")
+            }
+        } footer: {
+            Text(keeping
+                 ? tr("只把这些账目归到这个账户，余额保持不变。", "The entries are sorted into this account and its balance stays as it is.", "Rekod dimasukkan ke akaun ini dan bakinya kekal.")
+                 : tr("这些账目还没从任何账户扣掉。勾选账目，再选付款的账户。", "No account's balance counts these yet. Tick the entries, then choose the account they were paid from.", "Tiada baki akaun mengira rekod ini lagi. Tandakan rekod, kemudian pilih akaun yang membayarnya."))
+                .foregroundStyle(IslandTheme.quiet)
+        }
+    }
+    private func save(_ chosen: Set<String>) {
+        guard let accountID, !chosen.isEmpty else { return }
+        let keep: Bool = keeping
+        let name: String = model.ledger.bankAccounts.first { $0.id == accountID }?.name ?? ""
+        let count: Int = chosen.count
+        let last: Bool = count == model.expensesWithoutAccount.count
+        model.perform(key: Self.workKey, action: { try $0.setAccount(accountID, forExpenses: chosen, keepingBalance: keep) }, completion: { _ in
+            selected = []
+            model.showSaved(detail: count == 1 ? tr("1 笔归入 \(name)", LocalizedPhrase("1 entry now in \(name)"), "1 rekod kini dalam \(name)")
+                                               : tr("\(count) 笔归入 \(name)", LocalizedPhrase("\(count) entries now in \(name)"), "\(count) rekod kini dalam \(name)"))
+            if last { dismiss() }
+        }, failure: { error = $0.localizedDescription })
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let entries: [Expense] = model.expensesWithoutAccount
+        let chosen: Set<String> = selected.intersection(entries.map(\.id))
+        let working: Bool = model.isWorking(Self.workKey)
+        let month: [Expense] = entries.filter { Calendar.app.isDate($0.date, equalTo: Date(), toGranularity: .month) }
+        let known: Set<String> = Set(month.map(\.id))
+        List {
+            if entries.isEmpty {
+                IslandEmptyState(title: tr("每笔都有账户了", "Every entry has an account", "Setiap rekod ada akaun"), mood: .happy)
+                    .listRowBackground(Color.clear)
+            } else {
+                accountSection(chosen)
+                section(tr("本月", "This month", "Bulan ini"), month)
+                section(tr("更早", "Earlier", "Lebih awal"), entries.filter { !known.contains($0.id) })
+            }
+        }
+        .yuejiListSurface()
+        .disabled(working)
+        .navigationTitle(tr("没选账户的账目", "Entries without an account", "Rekod tanpa akaun")).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !entries.isEmpty {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("保存", "Save", "Simpan") + (chosen.isEmpty ? "" : " (\(chosen.count))")) { save(chosen) }
+                        .disabled(chosen.isEmpty || accountID == nil || working)
+                        .accessibilityIdentifier("without.save")
+                }
+            }
+        }
+        .onAppear {
+            guard !initialized else { return }
+            initialized = true
+            accountID = UsualAccount.paying(model.ledger)
+        }
+        .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") {}
+        } message: { Text(error ?? "") }
+    }
+}
+
 /// The Accounts tab.
 struct BankAccountsView: View {
     var body: some View { NavigationStack { BankAccountsPage(root: true) } }
 }
 
-/// Every account: what they hold together, then a card for each in its bank's own colours. Settings and a record that
+/// Every account: what they hold together and what can be done, then a card for each in its bank's own colours, what came
+/// in and went out, and everything else owned or owed. The chips show one of these alone. Settings and a record that
 /// waits for an account open this page too, inside their own navigation, so it brings none.
 struct BankAccountsPage: View {
     @Environment(\.locale) private var uiLocale
@@ -112,47 +285,44 @@ struct BankAccountsPage: View {
     @Namespace private var cards
     /// The tab itself: on the coloured page with a large title, with the tools that belong to money that is put aside.
     var root = false
-    private enum Route: Hashable { case account(String), investment, parking }
+    private enum Route: Hashable { case account(String), worth(String), investment, netWorth }
+    /// What the page shows under its figure. All leaves nothing out.
+    private enum Part: Hashable { case all, accounts, assets, liabilities, activity }
     private enum Editor: Identifiable {
-        case account, transfer, entry, record(BankTransfer)
+        case account, transfer, entry, record(BankTransfer), worth
         var id: String {
             switch self {
             case .account: return "account"
             case .transfer: return "transfer"
             case .entry: return "entry"
             case .record(let transfer): return "record-" + transfer.id
+            case .worth: return "worth"
             }
         }
     }
     @State private var route: Route?
     @State private var editor: Editor?
+    @State private var part = Part.all
 
-    private func moveAccount(_ id: String, by offset: Int) {
-        model.perform(key: "account-order", action: { ledger in
-            guard let index = ledger.bankAccounts.firstIndex(where: { $0.id == id }),
-                  ledger.bankAccounts.indices.contains(index + offset) else { return }
-            ledger.bankAccounts.swapAt(index, index + offset)
-        })
-    }
-    private func reorder(_ offsets: IndexSet, _ destination: Int) {
-        let originalIDs = model.ledger.bankAccounts.map(\.id)
-        var orderedIDs = originalIDs
-        orderedIDs.move(fromOffsets: offsets, toOffset: destination)
-        let savedIDs = orderedIDs
-        model.perform(key: "account-order", action: { ledger in
-            guard ledger.bankAccounts.map(\.id) == originalIDs else {
-                throw LedgerError.invalid(tr("账户已变化，请重试排序。", "Accounts changed; reorder again.", "Akaun berubah; susun semula."))
-            }
-            let byID = Dictionary(uniqueKeysWithValues: ledger.bankAccounts.map { ($0.id, $0) })
-            ledger.bankAccounts = savedIDs.compactMap { byID[$0] }
-        })
-    }
-    private var latest: [LatestMovement] {
+    /// A star is taking money from one card to another.
+    @State private var starMoves = false
+    /// The cards stay where they are until it has landed: it flies to where they stand.
+    @State private var orderHeld = false
+    @State private var lastOrder: [String] = []
+
+    /// The last few on the whole page, more where the page shows nothing else.
+    private func latest(_ limit: Int) -> [LatestMovement] {
         let ledger: Ledger = model.ledger
-        let key: String = (model.isPreview ? "preview|" : "") + "accounts.latest"
-        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { LatestMovement.of(ledger) }
+        let key: String = (model.isPreview ? "preview|" : "") + "accounts.latest." + String(limit)
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { LatestMovement.of(ledger, limit: limit) }
     }
 
+    /// Everything owned and owed: the accounts, other assets, debts, and what people owe each other.
+    private var worth: NetWorthSnapshot {
+        let ledger: Ledger = model.ledger
+        let key: String = (model.isPreview ? "preview|" : "") + "accounts.worth"
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { ledger.netWorth() }
+    }
     private func header(_ accounts: [BankAccount], _ summaries: [String: AccountSummary]) -> some View {
         var totals: [String: Int] = [:]
         var total = 0
@@ -172,22 +342,40 @@ struct BankAccountsPage: View {
     }
     /// What can be done here, under the page's figure as on the Overview: in reach however many cards there are. Moving
     /// money comes first: it is the everyday one, and the star that carries it from card to card is seen right below.
-    private func actions(_ count: Int) -> some View {
+    private func actions() -> some View {
         QuickActionBar {
-            if count > 1 {
+            if model.ledger.canTransfer {
                 QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
-                                  identifier: "bankAccount.transfer") { editor = .transfer }
+                                  identifier: "bankAccount.transfer") {
+                    // The star flies from card to card, so they have to be there.
+                    if part != .all && part != .accounts { part = .all }
+                    editor = .transfer
+                }
             }
             QuickActionButton(title: tr("添加账户", "Add account", "Tambah akaun"), symbol: "plus", tint: IslandPalette.mint,
                               identifier: "bankAccount.add") { editor = .account }
+            QuickActionButton(title: tr("资产或负债", "Asset or debt", "Aset / hutang"), symbol: "scalemass.fill", tint: IslandPalette.pumpkin,
+                              identifier: "netWorth.add") { editor = .worth }
             if root {
                 QuickActionButton(title: ToolRoute.market.title, symbol: ToolRoute.market.symbol, tint: ToolRoute.market.color,
                                   identifier: "bankAccount.investments") { route = .investment }
-                QuickActionButton(title: ToolRoute.parking.title, symbol: ToolRoute.parking.symbol, tint: ToolRoute.parking.color,
-                                  identifier: "bankAccount.parking") { route = .parking }
             }
         }
         .pageRow(top: 4, bottom: 11)
+    }
+    private var side: WorthSections.Side? {
+        switch part {
+        case .assets: return .assets
+        case .liabilities: return .liabilities
+        default: return nil
+        }
+    }
+    private var parts: some View {
+        ChipPicker(title: tr("显示什么", "What to show", "Apa yang ditunjukkan"), selection: $part,
+                   choices: [(.all, tr("全部", "All", "Semua")), (.accounts, tr("账户", "Accounts", "Akaun")), (.assets, tr("资产", "Assets", "Aset")),
+                             (.liabilities, tr("负债", "Liabilities", "Liabiliti")), (.activity, tr("进出", "Activity", "Aktiviti"))])
+            .pageRow(top: 0, bottom: 11)
+            .accessibilityIdentifier("bankAccount.parts")
     }
     private func card(_ account: BankAccount, _ summary: AccountSummary) -> some View {
         let amount: String = hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(summary.balance)
@@ -201,24 +389,31 @@ struct BankAccountsPage: View {
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
         .accessibilityLabel(account.name + ", " + amount)
         .accessibilityHint(tr("查看账户详情", "View account details", "Lihat butiran akaun"))
-        .accessibilityAction(named: Text(tr("上移", "Move up", "Alih ke atas"))) { moveAccount(account.id, by: -1) }
-        .accessibilityAction(named: Text(tr("下移", "Move down", "Alih ke bawah"))) { moveAccount(account.id, by: 1) }
     }
     /// Only while something waits for an account.
     @ViewBuilder private var review: some View {
         let waiting: Int = model.readIndex.reviewItems.filter { $0.reason == .account }.count
-        if waiting > 0 {
+        let without: Int = model.ledger.bankAccounts.isEmpty ? 0 : model.expensesWithoutAccount.count
+        if waiting > 0 || without > 0 {
             Section {
+                if without > 0 {
+                    NavigationLink { EntriesWithoutAccountView() } label: {
+                        IslandRowLabel(title: tr("没选账户的账目", "Entries without an account", "Rekod tanpa akaun"),
+                                       symbol: "questionmark.folder", color: IslandPalette.lavender, value: String(without))
+                    }.accessibilityIdentifier("bankAccount.without")
+                }
+                if waiting > 0 {
                 NavigationLink { TNGInboxView(reviewFilter: .account) } label: {
                     IslandRowLabel(title: tr("核对自动记录的账户", "Review automatic entry accounts", "Semak akaun rekod automatik"),
                                    symbol: "arrow.triangle.branch", color: IslandPalette.pumpkin, value: String(waiting), alert: true)
+                }
                 }
             }
         }
     }
     /// What just came in or went out, whichever account it was, and the way to every transfer.
     private var movements: some View {
-        let rows: [LatestMovement] = latest
+        let rows: [LatestMovement] = latest(part == .activity ? 40 : 5)
         return Section {
             ForEach(rows) { movement in
                 BankMovementLink(entry: movement.entry, hidden: hidden, place: movement.account) { editor = .record($0) }
@@ -232,14 +427,28 @@ struct BankAccountsPage: View {
         }
     }
 
+    /// Under a chip with nothing behind it: what it is for, and the way to add the first one.
+    @ViewBuilder private func nothing(_ snapshot: NetWorthSnapshot) -> some View {
+        let owes: Bool = snapshot.liabilities > 0 || snapshot.items.contains(where: \.group.isLiability)
+        if part == .liabilities && !owes {
+            IslandEmptyState(title: tr("没有欠款", "Nothing owed", "Tiada hutang"),
+                             message: tr("房贷、车贷、学贷或信用卡都可以记在这里。", "Home, car and study loans or a credit card can be kept here.", "Pinjaman rumah, kereta, pelajaran atau kad kredit boleh disimpan di sini."), mood: .happy) {
+                Button(tr("添加负债", "Add a liability", "Tambah liabiliti")) { editor = .worth }.yuejiActionButton()
+            }
+            .listRowBackground(Color.clear)
+        }
+    }
+
     var body: some View {
         let _ = uiLocale.identifier
-        let accounts: [BankAccount] = model.ledger.bankAccounts
         let summaries: [String: AccountSummary] = model.accountSummaries
+        let sorted: [BankAccount] = AccountOrder.largestFirst(model.ledger.bankAccounts, summaries)
+        let accounts: [BankAccount] = orderHeld ? AccountOrder.keeping(lastOrder, sorted) : sorted
+        let snapshot: NetWorthSnapshot = worth
         List {
             if accounts.isEmpty {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
-                                 message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran."), symbol: "building.columns") {
+                                 message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran.")) {
                     Button(tr("添加账户", "Add account", "Tambah akaun")) { editor = .account }.yuejiActionButton()
                         .accessibilityIdentifier("bankAccount.add")
                 }
@@ -247,21 +456,44 @@ struct BankAccountsPage: View {
             } else {
                 Section {
                     header(accounts, summaries)
-                    actions(accounts.count)
-                    ForEach(accounts) { account in
-                        let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
-                        card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
-                            .modifier(DealtCard(index: place, of: accounts.count))
+                    actions()
+                    parts
+                    if part != .accounts && part != .activity {
+                        WorthCard(snapshot: snapshot, hidden: hidden) { route = .netWorth }.pageRow(top: 0, bottom: 11)
                     }
-                    .onMove(perform: reorder)
-                    .moveDisabled(model.isWorking("account-order"))
+                }.listSectionSpacing(8)
+                if part == .all || part == .accounts {
+                    review
+                    Section(titled: tr("账户", "Accounts", "Akaun")) {
+                        ForEach(accounts) { account in
+                            let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
+                            card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
+                                .modifier(DealtCard(index: place, of: accounts.count))
+                        }
+                    }
                 }
             }
-            review
-            movements
+            if part == .all || part == .activity || accounts.isEmpty { movements }
+            if part != .accounts && part != .activity {
+                WorthSections(snapshot: snapshot, hidden: hidden, overdrawn: snapshot.accounts.filter { $0.cents < 0 },
+                              only: side,
+                              inAccounts: part == .assets ? snapshot.accounts.reduce(0) { $0 + max(0, $1.cents) } : nil) { route = .worth($0.id) }
+                nothing(snapshot)
+            }
         }
         .modifier(AccountsSurface(root: root))
         .animation(reduceMotion ? nil : YueJiMotion.rows, value: accounts.map(\.id))
+        .onChange(of: accounts.map(\.id), initial: true) { _, shown in lastOrder = shown }
+        .onReceive(MoonStage.shared.$waiting) { waiting in
+            if !waiting.isEmpty { orderHeld = true }
+            starMoves = !waiting.isEmpty
+        }
+        .task(id: starMoves) {
+            guard !starMoves, orderHeld else { return }
+            // Its sparks go out first, then the cards take their new places.
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            orderHeld = false
+        }
         .navigationTitle(tr("账户", "Accounts", "Akaun"))
         .toolbar {
             // The + in this corner records an entry on every tab.
@@ -277,13 +509,15 @@ struct BankAccountsPage: View {
             case .transfer: BankTransferEditor(overCards: root)
             case .entry: ExpenseEditor(original: nil)
             case .record(let transfer): BankTransferEditor(original: transfer)
+            case .worth: NetWorthItemEditor(original: nil, liability: part == .liabilities).ledgerFeedback(modal: true)
             }
         }
         .navigationDestination(item: $route) { destination in
             switch destination {
             case .account(let id): BankAccountDetail(accountID: id).yuejiZoom(id: "account|" + id, namespace: cards)
             case .investment: InvestmentWatchView()
-            case .parking: ParkingView()
+            case .worth(let id): NetWorthItemDetail(id: id)
+            case .netWorth: NetWorthView()
             }
         }
     }
@@ -293,7 +527,7 @@ struct BankAccountsPage: View {
 private struct AccountsSurface: ViewModifier {
     let root: Bool
     func body(content: Content) -> some View {
-        if root { content.yuejiDashboardSurface(SkyHead(title: tr("账户", "Accounts", "Akaun"))) } else { content.yuejiListSurface() }
+        if root { content.yuejiDashboardSurface() } else { content.yuejiListSurface() }
     }
 }
 
@@ -349,7 +583,7 @@ struct BankAccountDetail: View {
                 }
                 QuickActionButton(title: tr("导入月结单", "Statement", "Penyata"), symbol: "doc.text.magnifyingglass", tint: IslandPalette.lavender,
                                   identifier: "bankAccount.statement") { reconciling = true }
-                QuickActionButton(title: tr("更正余额", "Set balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
+                QuickActionButton(title: tr("更正余额", "Correct balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
             }
             .pageRow(top: 10, bottom: 10)
         }
@@ -371,7 +605,7 @@ struct BankAccountDetail: View {
         if !notices.isEmpty {
             Section {
                 ForEach(notices) { notice in
-                    NavigationLink { TNGIncomingView(id: notice.id) } label: {
+                    NavigationLink { NoticePage(id: notice.id) } label: {
                         WaitingReceiptRow(notice: notice, counted: history.counts(.receipt(notice.id)), hidden: hidden)
                     }
                 }
@@ -393,7 +627,7 @@ struct BankAccountDetail: View {
                         RecordRow(symbol: "flag.fill", color: IslandPalette.pebble, title: tr("期初余额", "Opening balance", "Baki awal")) {
                             Text(hidden ? DashboardView.maskedAmount : money(account.openingCents))
                         } details: {
-                            Text(recordDay(account.openingDate)).font(.footnote).foregroundStyle(.secondary)
+                            Text(recordDay(account.openingDate)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
                         RowChevron()
                     }.rowInk()
@@ -407,9 +641,9 @@ struct BankAccountDetail: View {
         } header: {
             DashboardSectionHeader(title: tr("明细", "Activity", "Aktiviti"))
         } footer: {
-            FootNote(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
+            Text(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
                     "The smaller figure is the balance after each entry. The opening balance already includes everything before its date, so nothing is counted twice.",
-                    "Angka kecil ialah baki selepas setiap rekod. Baki awal sudah termasuk semua sebelum tarikhnya, jadi tiada yang dikira dua kali."))
+                    "Angka kecil ialah baki selepas setiap rekod. Baki awal sudah termasuk semua sebelum tarikhnya, jadi tiada yang dikira dua kali.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 
@@ -424,7 +658,6 @@ struct BankAccountDetail: View {
                 activity(history, account)
                 Section {
                     Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) { deleting = true }
-                        .accessibilityIdentifier("bankAccount.delete")
                         .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
                             Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
                                 model.perform(key: "delete-account-" + accountID, action: { ledger in
@@ -434,6 +667,7 @@ struct BankAccountDetail: View {
                         } message: {
                             Text(tr("删除账户及其期初余额。有关联记录时会阻止删除，保留原账目。", "Deletes the account and its opening balance. Linked records prevent deletion and remain intact.", "Padam akaun dan baki awalnya. Rekod berkaitan menghalang pemadaman dan kekal."))
                         }
+                        .accessibilityIdentifier("bankAccount.delete")
                 }
             }
         }
@@ -471,13 +705,10 @@ private struct EarlierMovementsView: View {
     @State private var editing: BankTransfer?
     var body: some View {
         List {
-            if entries.isEmpty {
-                IslandEmptyState(title: tr("没有更早的记录", "Nothing before that", "Tiada rekod sebelum itu")).listRowBackground(Color.clear)
-            }
             Section {
                 ForEach(entries) { entry in BankMovementLink(entry: entry, hidden: hidden) { editing = $0 } }
             } footer: {
-                FootNote(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the start date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh mula. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
+                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -506,31 +737,25 @@ private struct BalanceCorrectionView: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(tr("现在的余额", "Balance now", "Baki sekarang")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        EntryAmountRow(amount: text, currency: "MYR") {
-                            TextField("0.00", text: $text).signedAmount($text).focused($focused)
-                                .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
-                        }
-                    }
-                    .amountMoon(AmountCompany(saving: saving))
-                    .pageRow(top: 12, bottom: 12)
-                }.listSectionSpacing(8)
-                Section {
                     LabeledContent(tr("账面余额", "Recorded balance", "Baki direkod"), value: money(balance))
+                    LabeledContent(tr("现在的余额 MYR", "Balance now MYR", "Baki sekarang MYR")) {
+                        TextField("0.00", text: $text).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing)
+                            .focused($focused).submitLabel(.done)
+                            .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
+                    }
                     if let target, target != balance {
                         LabeledContent(tr("相差", "Difference", "Perbezaan")) {
                             Text((target > balance ? "+" : "\u{2212}") + money(abs(target - balance))).monospacedDigit()
                         }
                     }
                 } footer: {
-                    FootNote(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
+                    Text(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
                             "Enter the balance your bank or wallet app shows now. The difference goes into the opening balance and your entries stay as they are. If a payment is missing, add it instead, so it counts as spending.",
-                            "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
+                            "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
-            .yuejiListSurface().numberPadBar().entryFormSpacing().disabled(saving)
-            .navigationTitle(tr("更正余额", "Set balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
+            .yuejiListSurface().disabled(saving)
+            .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
@@ -574,10 +799,8 @@ private struct BankTransfersView: View {
     var body: some View {
         List {
             if transfers.isEmpty {
-                let few: Bool = model.ledger.bankAccounts.count < 2
                 IslandEmptyState(title: tr("还没有转账记录", "No transfers yet", "Belum ada pindahan"),
-                                 message: few ? tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu.")
-                                              : tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."), symbol: "arrow.left.arrow.right")
+                                 message: tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
                     .listRowBackground(Color.clear)
             }
             ForEach(transfers) { transfer in
@@ -592,8 +815,8 @@ private struct BankTransfersView: View {
                         }
                     } details: {
                         Text([dateLabel(transfer.date), recordTime(transfer.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.footnote).foregroundStyle(.secondary)
-                        if !transfer.note.isEmpty { Text(transfer.note).font(.footnote).foregroundStyle(.secondary) }
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet)
+                        if !transfer.note.isEmpty { Text(transfer.note).font(.footnote).foregroundStyle(IslandTheme.quiet) }
                     }.rowInk()
                 }
             }
@@ -602,7 +825,13 @@ private struct BankTransfersView: View {
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("记录转账", "Record transfer", "Rekod pindahan"))
-                .disabled(model.ledger.bankAccounts.count < 2)
+                .disabled(!model.ledger.canTransfer)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !model.ledger.canTransfer {
+                Text(tr("请先添加一个银行或电子钱包账户。", "Add a bank or e-wallet account first.", "Tambah akaun bank atau e-dompet dahulu."))
+                    .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
+            }
         }
         .sheet(isPresented: $adding) { BankTransferEditor(initialAccountID: accountID) }
         .sheet(item: $editing) { BankTransferEditor(original: $0) }
@@ -630,7 +859,7 @@ struct LedgerAccountTransferRow: View {
             } details: {
                 Text(tr("账户转账", "Account transfer", "Pindahan akaun") + " · "
                      + tr("不计收入或消费", "Excluded from income and spending", "Tidak dikira sebagai pendapatan atau belanja"))
-                    .font(.footnote).foregroundStyle(Color.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }.foregroundStyle(Color.primary)
         }.sheet(isPresented: $editing) { BankTransferEditor(original: transfer) }
     }
@@ -656,13 +885,90 @@ struct NoticeOwnTransferSection: View {
     var onOpen: (OwnTransferRoute) -> Void
     private var transfer: BankTransfer? { model.ledger.bankTransfers.first { ($0.noticeIDs ?? []).contains(notice.id) } }
     var body: some View {
-        if transfer != nil || notice.status == "ownTransfer" || notice.resolution == "ownTransfer" ||
-            (notice.status == "recorded" && notice.kind != "incoming" && notice.settlementID == nil && notice.resolution == nil) {
+        if transfer != nil || notice.status == "ownTransfer" || notice.resolution == "ownTransfer" {
             Section {
-                Button(transfer == nil ? tr("自己的账户转账 / 充值", "Own-account transfer / top-up", "Pindahan akaun sendiri / tambah nilai") : tr("查看两边账户", "View both accounts", "Lihat kedua-dua akaun")) {
+                Button(transfer == nil ? tr("选择两边账户", "Choose both accounts", "Pilih kedua-dua akaun") : tr("查看两边账户", "View both accounts", "Lihat kedua-dua akaun")) {
                     if let transfer { onOpen(.existing(transfer)) }
                     else { onOpen(.notice(notice)) }
                 }
+            }
+        }
+    }
+}
+
+/// One transfer, two notices: the other bank's half was found, so a tap joins them and nothing is counted twice.
+struct TransferMatchSection: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    let notice: TNGNotice
+    /// Opens the transfer form when an account is still missing.
+    let chooseAccounts: () -> Void
+    let onLinked: () -> Void
+    @State private var error: String?
+    private func name(_ id: String?) -> String? { id.flatMap { id in model.ledger.bankAccounts.first { $0.id == id }?.name } }
+    private func when(_ date: Date) -> String { [recordDay(date), recordTime(date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") }
+    private func route(_ match: TransferMatch) -> String {
+        if let transfer = match.transfer { return (name(transfer.fromAccountID) ?? "—") + " → " + (name(transfer.toAccountID) ?? "—") }
+        let mine: String = name(notice.bankAccountID) ?? sourceLabel(notice.provider)
+        let theirs: String = match.notice.map { name($0.bankAccountID) ?? sourceLabel($0.provider) } ?? "—"
+        return match.incoming ? theirs + " → " + mine : mine + " → " + theirs
+    }
+    private func needsAccounts(_ match: TransferMatch) -> Bool {
+        match.transfer == nil && (notice.bankAccountID == nil || match.notice?.bankAccountID == nil)
+    }
+    private func link(_ match: TransferMatch) {
+        if needsAccounts(match) { chooseAccounts(); return }
+        let id: String = notice.id
+        let way: String = route(match)
+        let moved: String = SavedWords.amount(match.cents, hidden: SavedWords.hidden)
+        model.perform(key: "notice-" + id, action: { try $0.linkTransferMatch(match, noticeID: id) }, completion: { _ in
+            model.showSaved(message: moved, detail: way)
+            onLinked()
+        }, failure: { error = $0.localizedDescription })
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        if let match = model.ledger.transferMatch(for: notice) {
+            let answer: PurposeAnswer = PurposeAnswer.answer("ownTransfer", incoming: match.incoming)
+            let recorded: Bool = match.transfer != nil
+            let spent: Bool = notice.expenseID != nil || match.notice?.expenseID != nil
+            let date: Date = match.transfer?.date ?? match.notice?.date ?? notice.date
+            Section {
+                // Both account names need the whole line; the amount stands in large figures right above.
+                RecordRow(symbol: answer.symbol, color: answer.color, title: route(match)) { EmptyView() } details: {
+                    Text((SavedWords.hidden ? "" : money(match.cents) + " · ") + when(date)).font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
+                }
+                .accessibilityElement(children: .combine)
+                Button { link(match) } label: {
+                    Text(recorded ? tr("是同一笔，关联", "Same transfer, link it", "Pindahan sama, pautkan")
+                         : tr("是同一笔，记为转账", "Same money, record as one transfer", "Wang sama, rekod sebagai satu pindahan")).fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityIdentifier("notice.transfer.link")
+                .alert(tr("无法关联", "Unable to link", "Tidak dapat memautkan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+            } header: {
+                DashboardSectionHeader(title: recorded ? tr("这是转账的另一边？", "The other half of this transfer?", "Separuh lagi pindahan ini?")
+                     : tr("同一笔钱，两条通知？", "One transfer, two notices?", "Satu pindahan, dua notifikasi?"))
+            } footer: {
+                Text(spent ? tr("付款已自动记成消费。关联后那笔消费会移除，只算一次转账。", "The payment was recorded as spending. Joining them removes that entry, so the money counts once, as a transfer.", "Bayaran itu direkod sebagai belanja. Menggabungkannya membuang rekod itu, jadi wang dikira sekali sahaja, sebagai pindahan.")
+                     : recorded ? tr("两边余额已经记过，不会重复计算。", "Both balances are recorded already. Nothing is counted twice.", "Kedua-dua baki sudah direkod. Tiada yang dikira dua kali.")
+                     : tr("两条通知会一起处理，不算收入或消费。", "Both notices are settled together. It isn't income or spending.", "Kedua-dua notifikasi diselesaikan bersama. Ia bukan pendapatan atau belanja.")).foregroundStyle(IslandTheme.quiet)
+            }
+        } else if let other = model.ledger.incomeOfTheSameMoney(notice) {
+            let place: String = name(other.bankAccountID) ?? sourceLabel(other.provider)
+            Section {
+                NavigationLink { NoticePage(id: other.id) } label: {
+                    RecordRow(symbol: "arrow.down.left", color: IncomeStyle.tint, title: place) {
+                        TransactionAmount(cents: other.cents ?? 0, direction: .incoming)
+                    } details: {
+                        Text(when(other.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                DashboardSectionHeader(title: tr("是同一笔钱吗？", "Is it the same money?", "Adakah wang yang sama?"))
+            } footer: {
+                Text(tr("\(place) 那边记成了收入。如果是自己转的，打开它并撤销确认，再回来关联。", LocalizedPhrase("It was recorded as income in \(place). If you moved it yourself, open it and undo that, then come back to link the two."), "Ia direkod sebagai pendapatan di \(place). Jika anda memindahkannya sendiri, buka dan batalkan, kemudian kembali untuk memautkannya.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -698,6 +1004,7 @@ struct BankTransferForm: View {
     /// Set inside the entry form: saving closes that whole screen.
     var onSaved: (() -> Void)? = nil
     @FocusState private var amountFocused: Bool
+    @State private var sum = AmountSum()
     @State private var countBeforeStart = false
     @State private var fromID = ""
     @State private var toID = ""
@@ -731,7 +1038,7 @@ struct BankTransferForm: View {
     private var existingTransfers: [BankTransfer] {
         guard let notice else { return [] }
         return model.ledger.bankTransfers.filter { transfer in
-            transfer.cents == notice.cents && (transfer.noticeIDs ?? []).count < 2 &&
+            model.ledger.possibleCents(notice).contains(transfer.cents) && (transfer.noticeIDs ?? []).count < 2 &&
             (requiredPairedID.map { (transfer.noticeIDs ?? []).contains($0) } ?? true) &&
             !(transfer.noticeIDs ?? []).contains(notice.id) &&
             !(transfer.noticeIDs ?? []).contains(where: { id in model.notice(id: id).map { ($0.kind == "incoming") == noticeIncoming } ?? false }) &&
@@ -743,6 +1050,7 @@ struct BankTransferForm: View {
     /// so one transfer takes both and neither is left to handle again.
     private func suggestedPairID(incoming: Bool) -> String? {
         guard let notice else { return nil }
+        if let match = model.ledger.transferMatch(for: notice), match.incoming == incoming { return match.notice?.id }
         let near = model.ledger.ownTransferPairCandidates(noticeID: notice.id, incoming: incoming).filter { other in
             abs(other.date.timeIntervalSince(notice.date)) <= 30 * 60 &&
             (other.bankAccountID == nil || other.bankAccountID != notice.bankAccountID)
@@ -751,24 +1059,14 @@ struct BankTransferForm: View {
     }
     /// A transfer already recorded from the other side within 30 minutes: this notice belongs to it.
     private func suggestedExistingID(incoming: Bool) -> String? {
-        guard let notice, requiredPairedID == nil, let cents = notice.cents else { return nil }
-        var near: [String] = []
-        for transfer in model.ledger.bankTransfers {
-            let linked: [String] = transfer.noticeIDs ?? []
-            let side: String = incoming ? transfer.toAccountID : transfer.fromAccountID
-            guard transfer.cents == cents, linked.count < 2, !linked.contains(notice.id),
-                  abs(transfer.date.timeIntervalSince(notice.date)) <= 30 * 60 else { continue }
-            if let account = notice.bankAccountID, account != side { continue }
-            var otherSide = true
-            for id in linked {
-                guard let other = model.notice(id: id), (other.kind == "incoming") != incoming else { otherSide = false; break }
-            }
-            if otherSide { near.append(transfer.id) }
-        }
-        return near.count == 1 ? near[0] : nil
+        guard let notice, requiredPairedID == nil else { return nil }
+        if let match = model.ledger.transferMatch(for: notice), match.incoming == incoming { return match.transfer?.id }
+        let near: [BankTransfer] = model.ledger.bankTransfers.filter { model.ledger.transferAwaits($0, notice, incoming: incoming) }
+        return near.count == 1 ? near[0].id : nil
     }
     /// Fill the empty side with the paired notice's account.
     private func fillOtherAccountFromPair() {
+        if amount.isEmpty, let cents = model.notice(id: pairedID)?.cents { amount = Currency.input(cents, "MYR") }
         guard let pair = model.notice(id: pairedID), let other = pair.bankAccountID,
               other != notice?.bankAccountID, let incoming = noticeIsIncoming else { return }
         if incoming { if fromID.isEmpty { fromID = other } }
@@ -838,8 +1136,8 @@ struct BankTransferForm: View {
     @ViewBuilder private var amountSection: some View {
         ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil, company: AmountCompany(picked: fromID + ">" + toID, saving: saving)) {
             VStack(alignment: .leading, spacing: 8) {
-                EntryAmountRow(amount: amount, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
+                EntryAmountRow(amount: amount, sum: sum, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
+                    AmountField(amount: $amount, sum: $sum, typing: amountFocused).focused($amountFocused).disabled(fixed)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("transfer.amount")
                 }
                 if original == nil && notice == nil {
@@ -861,7 +1159,7 @@ struct BankTransferForm: View {
             }
         } footer: {
             // The wording is shown so a reload that reads like a payment can be set to Money in.
-            Text(noticeSummary(notice)).lineLimit(4)
+            Text(noticeSummary(notice)).foregroundStyle(IslandTheme.quiet).lineLimit(4)
         }
         if !existingTransfers.isEmpty {
             Section {
@@ -872,15 +1170,20 @@ struct BankTransferForm: View {
                     }
                 }
             } footer: {
-                FootNote(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
+                Text(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
     @ViewBuilder private var routeSections: some View {
         Section {
-            TransferRoute(from: side(fromID, sending: true), to: side(toID, sending: false), accounts: model.ledger.bankAccounts,
-                          pickFrom: { picked in if picked == toID { turnAround() } else { fromID = picked } },
-                          pickTo: { picked in if picked == fromID { turnAround() } else { toID = picked } },
+            TransferRoute(from: side(fromID, sending: true), to: side(toID, sending: false), accounts: model.largestAccountsFirst,
+                          addsCash: model.ledger.cashAccount == nil,
+                          pickFrom: { picked in
+                              if picked == Ledger.newCashID { model.addCash { fromID = $0 } } else if picked == toID { turnAround() } else { fromID = picked }
+                          },
+                          pickTo: { picked in
+                              if picked == Ledger.newCashID { model.addCash { toID = $0 } } else if picked == fromID { turnAround() } else { toID = picked }
+                          },
                           swap: notice == nil && !fromID.isEmpty && !toID.isEmpty ? { turnAround() } : nil,
                           add: { addingAccount = true })
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -898,7 +1201,7 @@ struct BankTransferForm: View {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date()).disabled(fixed)
             TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note)
         } footer: {
-            FootNote(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja."))
+            Text(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja.")).foregroundStyle(IslandTheme.quiet)
         }.disabled(!existingID.isEmpty)
     }
     var body: some View {
@@ -915,6 +1218,9 @@ struct BankTransferForm: View {
                             if requiredPairedID == nil { Text(tr("只有这边通知", "Only this notification", "Notifikasi ini sahaja")).tag("") }
                             ForEach(pairedNotices) { other in Text(sourceLabel(other.provider) + " · " + dateLabel(other.date, time: true)).tag(other.id) }
                         }.disabled(requiredPairedID != nil)
+                    } footer: {
+                        // Its own words, so nobody has to guess which notice it is.
+                        if let pair = model.notice(id: pairedID) { Text(noticeSummary(pair)).foregroundStyle(IslandTheme.quiet).lineLimit(4) }
                     }
                 }
                 if duplicateNeedsReview {
@@ -931,19 +1237,17 @@ struct BankTransferForm: View {
                         }
                     } footer: {
                         if canCountBeforeStart {
-                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The start date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh mula dipindah ke masa pindahan."))
+                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The opening date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh awal dipindah ke masa pindahan.")).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 }
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
-                        .confirmationDialog(tr("删除这笔转账？", "Delete this transfer?", "Padam pindahan ini?"), isPresented: $deleting, titleVisibility: .visible) {
+                        .confirmationDialog(tr("删除后将重新计算两边余额。", "Deleting recalculates both balances.", "Memadam mengira semula kedua-dua baki."), isPresented: $deleting) {
                             Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) {
                                 guard let original else { return }
                                 model.perform(key: key, action: { try $0.deleteBankTransfer(original) }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
                             }
-                        } message: {
-                            Text(tr("两边账户的余额会重新计算。", "Both balances are worked out again.", "Baki kedua-dua akaun dikira semula."))
                         }
                 }
             }.yuejiListSurface().entryFormSpacing().disabled(saving)
@@ -961,7 +1265,7 @@ struct BankTransferForm: View {
             .sheet(isPresented: $addingAccount) { BankAccountEditor() }
             .onAppear { initialize() }
             .startsTyping($amountFocused) { original == nil && notice == nil && amount.isEmpty }
-            .numberPadBar(saves: ready ? cents : nil, action: save)
+            .numberPadBar(saves: ready ? cents : nil, sum: amountFocused ? SumKeys(sum: $sum, amount: $amount) : nil, action: save)
             // An account added from here is the one that was missing.
             .onChange(of: model.ledger.bankAccounts.map(\.id)) { before, now in
                 guard let added = now.first(where: { !before.contains($0) }) else { return }
@@ -1008,9 +1312,11 @@ struct BankTransferForm: View {
         } else if let notice {
             fromID = notice.kind == "incoming" || notice.kind == "unknown" ? "" : (notice.bankAccountID ?? "")
             toID = notice.kind == "incoming" ? (notice.bankAccountID ?? "") : ""
-            amount = notice.cents.map { Currency.input($0, "MYR") } ?? ""
+            let match: TransferMatch? = model.ledger.transferMatch(for: notice)
+            amount = (notice.cents ?? match?.cents).map { Currency.input($0, "MYR") } ?? ""
             date = min(notice.date, Date()); pairedID = requiredPairedID ?? ""
-            noticeIsIncoming = notice.kind == "unknown" ? nil : notice.kind == "incoming"
+            // An unclear notice goes the way that fits the other half, when there is one.
+            noticeIsIncoming = notice.kind == "unknown" ? match?.incoming : notice.kind == "incoming"
             if notice.kind != "unknown" {
                 let incoming = notice.kind == "incoming"
                 existingID = suggestedExistingID(incoming: incoming) ?? ""
@@ -1047,6 +1353,7 @@ struct BankTransferForm: View {
                         fromAccountID: transfer.fromAccountID, toAccountID: transfer.toAccountID,
                         cents: transfer.cents, date: transfer.date, existingTransferID: existingID, distinctConfirmed: distinct,
                         note: transfer.note, noticeIncoming: direction)
+                    if existingID == nil { try ledger.keepCashPossible(after: transfer) }
                 }, completion: { _ in finishSave() }, failure: { error = $0.localizedDescription })
                 return
             }
@@ -1055,6 +1362,10 @@ struct BankTransferForm: View {
             model.perform(key: key, action: { ledger in
                 if !moving.isEmpty { try ledger.moveOpening(accountIDs: moving, to: transfer.date, ignoringTransferID: ignoring) }
                 try ledger.saveBankTransfer(transfer, replacing: before)
+                if before == nil {
+                    ledger.joinWaitingNotices(to: transfer.id)
+                    try ledger.keepCashPossible(after: transfer)
+                }
             }, completion: { _ in finishSave() }, failure: { failed in
                 MoonStage.shared.forgetMove()
                 error = failed.localizedDescription
@@ -1095,7 +1406,7 @@ enum TransferDefaults {
 }
 
 /// The usual amounts of a transfer, one tap each.
-private struct TransferAmountChips: View {
+struct TransferAmountChips: View {
     let amounts: [Int]
     let chosen: Int?
     let pick: (Int) -> Void
@@ -1111,7 +1422,7 @@ private struct TransferAmountChips: View {
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 40)
                         .background(picked ? IslandTheme.accent.opacity(0.16) : IslandTheme.card, in: Capsule())
                         .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(picked ? 1 : 0))
-                        .fingerRoom(0, 2)
+                        .contentShape(Capsule())
                 }
                 .accessibilityAddTraits(picked ? .isSelected : [])
                 .accessibilityIdentifier("transfer.amount.usual")
@@ -1149,6 +1460,8 @@ private struct TransferRoute: View {
     let from: Side
     let to: Side
     let accounts: [BankAccount]
+    /// Cash is a choice before it has an account of its own.
+    let addsCash: Bool
     let pickFrom: (String) -> Void
     let pickTo: (String) -> Void
     /// Nil where something else says which way the money went.
@@ -1207,6 +1520,7 @@ private struct TransferRoute: View {
                     if picked == other.account?.id || reduceMotion { pick(picked) } else { withAnimation(YueJiMotion.content) { pick(picked) } }
                 })) {
                     ForEach(accounts) { Text($0.name).tag($0.id) }
+                    if addsCash { Text(tr("现金", "Cash", "Tunai")).tag(Ledger.newCashID) }
                 }
                 .pickerStyle(.inline)
                 Button(tr("添加账户", "Add account", "Tambah akaun"), systemImage: "plus") { add() }
@@ -1231,12 +1545,12 @@ private struct TransferRoute: View {
         return HStack(spacing: 12) {
             travelling(chosen, comesFrom) { mark(side.account) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.footnote).foregroundStyle(Color.secondary)
+                Text(title).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 travelling(chosen, comesFrom) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(name(side)).font(.headline).lineLimit(2)
-                                .foregroundStyle(side.account == nil ? Color.secondary : Color.primary)
+                                .foregroundStyle(side.account == nil ? IslandTheme.quiet : Color.primary)
                             Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
                                 .foregroundStyle(Color(uiColor: .tertiaryLabel))
                         }
@@ -1265,7 +1579,7 @@ private struct TransferRoute: View {
                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(after)))
             }
         }
-        .font(.footnote).monospacedDigit().foregroundStyle(Color.secondary)
+        .font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
         .lineLimit(1).minimumScaleFactor(0.7)
         .animation(reduceMotion ? nil : YueJiMotion.content, value: after)
     }
@@ -1276,7 +1590,7 @@ private struct TransferRoute: View {
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
         } else {
             shape.fill(Color(.tertiarySystemFill)).frame(width: Self.mark, height: Self.mark)
-                .overlay(Image(systemName: "questionmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary))
+                .overlay(Image(systemName: "questionmark").font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet))
         }
     }
 }
@@ -1289,6 +1603,7 @@ struct BankAccountEditor: View {
     @State private var institution = ""
     @State private var automaticSource = ""
     @State private var automaticSuffix = ""
+    @State private var cards = ""
     @State private var amount = ""
     @State private var openingDate = Date()
     @State private var initialized = false
@@ -1301,9 +1616,9 @@ struct BankAccountEditor: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         EntryAmountRow(amount: amount, currency: "MYR") {
-                            TextField("0.00", text: $amount).signedAmount($amount)
+                            TextField("0.00", text: $amount).keyboardType(.numbersAndPunctuation)
                                 .accessibilityLabel(tr("期初余额", "Opening balance", "Baki awal"))
                                 .accessibilityIdentifier("bankAccount.openingBalance")
                         }
@@ -1344,12 +1659,12 @@ struct BankAccountEditor: View {
                         .accessibilityIdentifier("bankAccount.name")
                         .autocorrectionDisabled()
                 }
-                DatePicker(tr("期初时间", "Start date", "Tarikh mula"), selection: $openingDate, in: ...Date())
+                DatePicker(tr("期初时间", "Opening date", "Tarikh awal"), selection: $openingDate, in: ...Date())
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))
+                        Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank.")).foregroundStyle(IslandTheme.quiet)
                         if institution == "TNG Card" {
-                            Text(tr("实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。", "Separate from the eWallet. Enter what is on the card, record reloads as transfers and pick it when you pay.", "Berasingan daripada eWallet. Isi baki kad, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar."))
+                            Text(tr("实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。", "Separate from the eWallet. Enter what is on the card, record reloads as transfers and pick it when you pay.", "Berasingan daripada eWallet. Isi baki kad, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar.")).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 }
@@ -1362,13 +1677,21 @@ struct BankAccountEditor: View {
                         }
                     }.pickerStyle(.navigationLink).disabled(institution == "TNG Card")
                     if !automaticSource.isEmpty {
-                        TextField(automaticSource == "Grab Card" ? tr("银行卡尾号（必填，4 位）", "Card's last four digits (required)", "Empat digit akhir kad (wajib)") : tr("账号尾号（可选，4 位）", "Last four digits (optional)", "Empat digit akhir (pilihan)"), text: $automaticSuffix)
-                            .keyboardType(.numberPad)
+                        let grab: Bool = automaticSource == "Grab Card"
+                        NamedTextField(title: grab ? tr("Grab 卡尾号", "Grab card last 4 digits", "4 digit akhir kad Grab") : tr("账号尾号", "Account last 4 digits", "4 digit akhir akaun"), text: $automaticSuffix,
+                                       hint: grab ? tr("必填", "Required", "Wajib") : NamedTextField.optional, keyboard: .numberPad)
+                    }
+                    if institution != "TNG Card" {
+                        NamedField(name: tr("银行卡尾号", "Card last 4 digits", "4 digit akhir kad")) {
+                            TextField(tr("例如 1234，几张用空格隔开", "e.g. 1234, spaces between cards", "cth. 1234, jarakkan antara kad"), text: $cards)
+                                .keyboardType(.numbersAndPunctuation)
+                                .accessibilityIdentifier("bankAccount.cards")
+                        }
                     }
                 } footer: {
                     Text(automaticSource == "Grab Card"
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
-                         : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
+                         : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini.")).foregroundStyle(IslandTheme.quiet)
                 }
             }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
@@ -1385,6 +1708,7 @@ struct BankAccountEditor: View {
                     institution = original.institution ?? ""
                     automaticSource = original.automaticSource ?? ""
                     automaticSuffix = original.automaticSuffix ?? ""
+                    cards = (original.cardSuffixes ?? []).joined(separator: " ")
                     name = original.name; amount = Currency.input(original.openingCents, "MYR"); openingDate = original.openingDate
                 }
             }
@@ -1408,15 +1732,18 @@ struct BankAccountEditor: View {
                                       institution: institution.isEmpty ? nil : institution,
                                       automaticSource: institution == "TNG Card" || automaticSource.isEmpty ? nil : automaticSource,
                                       automaticSuffix: institution == "TNG Card" || automaticSource.isEmpty || automaticSuffix.isEmpty ? nil : automaticSuffix)
-            let savedAccount = account
+            var savedAccount = account
+            let digits: [String] = cards.components(separatedBy: CharacterSet.decimalDigits.inverted).filter { !$0.isEmpty }
+            if institution != "TNG Card", !digits.isEmpty { savedAccount.cardSuffixes = digits.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } }
+            let finished: BankAccount = savedAccount
             let before = original
             model.perform(key: operationKey, action: { ledger in
                 if let before {
                     guard let index = ledger.bankAccounts.firstIndex(where: { $0.id == before.id }), ledger.bankAccounts[index] == before else {
                         throw LedgerError.invalid("Account changed; reopen and try again")
                     }
-                    ledger.bankAccounts[index] = savedAccount
-                } else { ledger.bankAccounts.append(savedAccount) }
+                    ledger.bankAccounts[index] = finished
+                } else { ledger.bankAccounts.append(finished) }
                 try ledger.validateBankAccounts()
                 try ledger.reconcileAutomaticAccounts()
             }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })

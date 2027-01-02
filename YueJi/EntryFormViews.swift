@@ -54,10 +54,10 @@ struct EntryKindButton: View {
     static func title(_ type: String) -> String {
         switch type {
         case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
-        case "receipt": return tr("收款 · 多个用途", "Money in, for several things", "Wang masuk, pelbagai tujuan")
-        case "repayment": return tr("朋友还我钱", "A friend paid me back", "Rakan membayar saya balik")
-        case "settlement": return tr("和朋友结算", "Settle with a friend", "Selesaikan dengan rakan")
-        case "friendRefund": return tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan")
+        case "receipt": return tr("收款分几份", "Several things in one", "Beberapa dalam satu")
+        case "repayment": return tr("有人还我钱", "Someone paid me back", "Seseorang membayar saya balik")
+        case "settlement": return tr("和对方结算", "Settle with someone", "Selesaikan dengan seseorang")
+        case "friendRefund": return tr("退钱给别人", "Return money to someone", "Pulangkan wang kepada seseorang")
         case "ownTransfer": return tr("转账 / 充值", "Transfer or top-up", "Pindahan atau tambah nilai")
         default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
         }
@@ -66,7 +66,7 @@ struct EntryKindButton: View {
     static func look(_ type: String) -> (symbol: String, color: Color) {
         switch type {
         case "friendPaid": return ("person.fill.checkmark", IslandPalette.berry)
-        case "receipt": return ("tray.and.arrow.down.fill", IslandPalette.leaf)
+        case "receipt": return ("arrow.triangle.branch", IslandPalette.leaf)
         case "settlement": return ("equal.circle.fill", IslandPalette.mint)
         default:
             let answer: PurposeAnswer = PurposeAnswer.answer(type, incoming: true)
@@ -80,7 +80,7 @@ struct EntryKindButton: View {
             HStack(spacing: 7) {
                 Image(systemName: look.symbol).imageScale(.small).foregroundStyle(look.color)
                 Text(Self.title(selection)).foregroundStyle(Color.primary)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.secondary)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(IslandTheme.quiet)
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).padding(.vertical, 8)
@@ -119,18 +119,20 @@ struct EntryKindSheet: View {
     @ScaledMetric(relativeTo: .subheadline) private var heading: CGFloat = 20
     /// Money out, money in, and what neither spends nor earns.
     static let kinds: [[String]] = [
-        ["expense", "friendPaid", "loan"],
+        ["expense", "paidFor", "loan"],
         ["income", "repayment", "refund", "allowance", "reimbursement", "receipt"],
-        ["ownTransfer", "settlement", "friendRefund"]]
+        ["ownTransfer", "cashOut", "cashIn"],
+        ["friendPaid", "held", "passOn", "settlement", "friendRefund"]]
     private func title(ofGroup index: Int) -> String {
         switch index {
         case 0: return tr("钱出去", "Money out", "Wang keluar")
         case 1: return tr("钱进来", "Money in", "Wang masuk")
-        default: return tr("账户和朋友之间", "Between accounts and friends", "Antara akaun dan rakan")
+        case 2: return tr("自己的账户和现金", "My own accounts and cash", "Akaun dan tunai sendiri")
+        default: return tr("和别人之间", "With other people", "Dengan orang lain")
         }
     }
-    /// As tall as its tiles: four rows of them, three headings and the bar.
-    private var height: CGFloat { 4 * (51 + 2 * line) + 3 * (heading + 10) + 142 }
+    /// As tall as its tiles: six rows of them, four headings and the bar.
+    private var height: CGFloat { 6 * (51 + 2 * line) + 2 * 14 + 4 * (heading + 10) + 148 }
     private func choose(_ kind: String) {
         guard tapped == nil else { return }
         tapped = kind
@@ -160,7 +162,7 @@ struct EntryKindSheet: View {
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(Self.kinds.indices, id: \.self) { index in
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(title(ofGroup: index)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(title(ofGroup: index)).font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                                 .accessibilityAddTraits(.isHeader)
                             LazyVGrid(columns: columns, spacing: 14) {
                                 ForEach(Self.kinds[index], id: \.self) { kind in tile(kind) }
@@ -190,45 +192,27 @@ struct EntryKindSheet: View {
 
 // MARK: - Typing
 
-/// The text of an amount that may be below zero, for as long as it is being typed.
-private struct SignedAmountKey: FocusedValueKey { typealias Value = Binding<String> }
-extension FocusedValues {
-    var signedAmount: Binding<String>? {
-        get { self[SignedAmountKey.self] }
-        set { self[SignedAmountKey.self] = newValue }
-    }
-}
-private struct NumberPadBar: ViewModifier {
-    let cents: Int?
-    let action: () -> Void
-    @FocusedValue(\.signedAmount) private var signed
-    static func turned(_ text: String) -> String { text.hasPrefix("-") ? String(text.dropFirst()) : "-" + text }
-    func body(content: Content) -> some View {
-        content.toolbar {
+extension View {
+    /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
+    /// amount as soon as nothing is missing. Leave `cents` nil until then.
+    /// `sum` brings the keys that add up, as long as the amount is the box being typed in. Save says no amount beside
+    /// them: it is in large type right above, and both together are wider than the phone from RM 1,000 on.
+    func numberPadBar(saves cents: Int? = nil, sum: SumKeys? = nil, action: @escaping () -> Void = {}) -> some View {
+        toolbar {
             ToolbarItemGroup(placement: .keyboard) {
-                if let signed {
-                    Button { signed.wrappedValue = Self.turned(signed.wrappedValue) } label: { Image(systemName: "plus.forwardslash.minus") }
-                        .accessibilityLabel(tr("正数或负数", "Above or below zero", "Atas atau bawah sifar"))
-                }
                 if let cents, cents > 0 {
-                    Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) {
+                    Button {
                         KeyboardFocus.leave()
                         action()
-                    }
-                    .fontWeight(.semibold).accessibilityIdentifier("entry.keyboardSave")
+                    } label: { KeyboardSaveLabel(cents: cents, short: sum != nil) }
+                    .accessibilityIdentifier("entry.keyboardSave")
                 }
                 Spacer()
+                if let sum { sum }
                 Button(tr("完成", "Done", "Selesai")) { KeyboardFocus.leave() }
             }
         }
     }
-}
-extension View {
-    /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
-    /// amount as soon as nothing is missing. Leave `cents` nil until then.
-    func numberPadBar(saves cents: Int? = nil, action: @escaping () -> Void = {}) -> some View { modifier(NumberPadBar(cents: cents, action: action)) }
-    /// An amount that may be below zero. The number pad has no minus of its own, so its bar gets a ± key while this is typed.
-    func signedAmount(_ text: Binding<String>) -> some View { keyboardType(.decimalPad).focusedValue(\.signedAmount, text) }
     /// A new entry starts with its amount: the number pad comes up by itself, once the sheet has settled and the
     /// answer to `wanted` is still yes. VoiceOver reads the page first.
     func startsTyping(_ focus: FocusState<Bool>.Binding, form: String = "", when wanted: @escaping () -> Bool) -> some View {
@@ -239,8 +223,157 @@ extension View {
         }
     }
 }
+/// Save in the bar above the keys, with the amount where there is room for it. VoiceOver always reads the amount.
+struct KeyboardSaveLabel: View {
+    let cents: Int
+    let short: Bool
+    private var full: String { tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))") }
+    var body: some View {
+        Text(short ? tr("保存", "Save", "Simpan") : full).fontWeight(.semibold).accessibilityLabel(full)
+    }
+}
 @MainActor enum KeyboardFocus {
     static func leave() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+}
+
+// MARK: - Adding up
+
+/// Several figures typed in one amount box: "12.50 + 8.90", "3 × 4.50 − 2". The form goes on reading `amount`, which is
+/// always the result; this only keeps what was typed to get there, until the box is left.
+struct AmountSum: Equatable {
+    enum Key: String, CaseIterable {
+        case plus = "+", minus = "−", times = "×"
+        var symbol: String {
+            switch self {
+            case .plus: return "plus"
+            case .minus: return "minus"
+            case .times: return "multiply"
+            }
+        }
+        var label: String {
+            switch self {
+            case .plus: return tr("加", "Plus", "Tambah")
+            case .minus: return tr("减", "Minus", "Tolak")
+            case .times: return tr("乘", "Times", "Darab")
+            }
+        }
+    }
+    private(set) var typed = ""
+    /// What the box shows: the figures as typed while they still make up the amount, or the amount alone.
+    func shown(_ amount: String) -> String { adds(upTo: amount) ? typed : amount }
+    /// Whether there is anything to add up behind this amount.
+    func adds(upTo amount: String) -> Bool { !typed.isEmpty && Self.result(typed) == amount }
+    mutating func enter(_ text: String, into amount: inout String) {
+        typed = Self.reads(text).count > 1 ? text : ""
+        amount = typed.isEmpty ? text : Self.result(text)
+    }
+    /// A key after a figure; a second one in a row takes the place of the first.
+    mutating func press(_ key: Key, on amount: inout String) {
+        var words: [String] = Self.reads(shown(amount))
+        guard let last = words.last else { return }
+        if Key(rawValue: last) != nil { words.removeLast() }
+        guard !words.isEmpty else { return }
+        enter(words.joined(separator: " ") + " " + key.rawValue + " ", into: &amount)
+    }
+    /// The box was left: from now on it shows the amount.
+    mutating func settle() { typed = "" }
+
+    /// Figures and keys one by one; a keyboard's own -, * and x are taken as well.
+    private static func reads(_ text: String) -> [String] {
+        var words: [String] = []
+        var figure = ""
+        for character in text where character != " " {
+            let key: String
+            switch character {
+            case "+": key = "+"
+            case "−", "-": key = "−"
+            case "×", "*", "x": key = "×"
+            default: figure.append(character); continue
+            }
+            if !figure.isEmpty { words.append(figure); figure = "" }
+            words.append(key)
+        }
+        if !figure.isEmpty { words.append(figure) }
+        return words
+    }
+    /// The amount as the form reads it. What can't be worked out stays as it was typed, so saving says what is wrong.
+    static func result(_ text: String) -> String {
+        var words: [String] = reads(text)
+        // A key that still waits for its figure changes nothing.
+        if let last = words.last, Key(rawValue: last) != nil { words.removeLast() }
+        guard !words.isEmpty else { return text }
+        if words.count == 1 { return words[0] }
+        let posix = Locale(identifier: "en_US_POSIX")
+        // Times goes before plus and minus: the finished parts, and the one being multiplied.
+        var total: Decimal = 0
+        var part: Decimal = 0
+        var adding: Decimal = 1
+        var key: Key = .plus
+        var whole = true
+        for (index, word) in words.enumerated() {
+            if index % 2 == 1 {
+                guard let next = Key(rawValue: word) else { return text }
+                key = next
+                continue
+            }
+            guard word.range(of: #"^\d{1,8}(\.\d{0,2})?$"#, options: .regularExpression) != nil,
+                  let figure = Decimal(string: word, locale: posix) else { return text }
+            if word.contains(".") { whole = false }
+            if index > 0, key == .times {
+                part *= figure
+            } else {
+                total += adding * part
+                part = figure
+                adding = key == .minus ? -1 : 1
+            }
+        }
+        total += adding * part
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &total, 2, .plain)
+        guard rounded > 0, rounded < 100_000_000 else { return text }
+        let hundredths: Int = NSDecimalNumber(decimal: rounded * 100).intValue
+        return whole ? String(hundredths / 100) : Currency.input(hundredths, "MYR")
+    }
+}
+
+/// The keys that add up, in the bar above the number pad, which has none of its own.
+struct SumKeys: View {
+    @Binding var sum: AmountSum
+    @Binding var amount: String
+    var body: some View {
+        ForEach(AmountSum.Key.allCases, id: \.self) { key in
+            Button {
+                var next: String = amount
+                sum.press(key, on: &next)
+                amount = next
+                FeedbackHaptics.selection()
+            } label: {
+                Image(systemName: key.symbol).font(.body.weight(.semibold))
+            }
+            .disabled(amount.isEmpty)
+            .accessibilityLabel(key.label)
+            .accessibilityIdentifier("amount.key." + key.symbol)
+        }
+    }
+}
+
+/// The box for the amount itself, in every form that lets figures be added up.
+struct AmountField: View {
+    @Binding var amount: String
+    @Binding var sum: AmountSum
+    /// Whether it is being typed in; once it is left only the amount stays.
+    let typing: Bool
+    var body: some View {
+        TextField("0.00", text: Binding(get: { sum.shown(amount) }, set: { text in
+            var next: String = amount
+            sum.enter(text, into: &next)
+            if next != amount { amount = next }
+        }))
+        .keyboardType(.decimalPad)
+        // A long sum stays in view from its first figure on.
+        .minimumScaleFactor(0.45)
+        .onChange(of: typing) { _, now in if !now { sum.settle() } }
+    }
 }
 
 // MARK: - The amount
@@ -248,6 +381,8 @@ extension View {
 /// The amount on the page itself, as large as a total: the currency in small grey type opens the list of currencies.
 struct EntryAmountRow<Field: View>: View {
     let amount: String
+    /// What was typed to get to it, where figures can be added up.
+    var sum = AmountSum()
     let currency: String
     var tint: Color = .primary
     /// Nil where the currency can't be changed.
@@ -278,24 +413,34 @@ struct EntryAmountRow<Field: View>: View {
                     Text(unit).font(.title2.weight(.semibold))
                     Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(IslandTheme.quiet)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(tr("币种", "Currency", "Mata wang")).accessibilityValue(currency)
         } else {
-            Text(unit).font(.title2.weight(.semibold)).foregroundStyle(Color.secondary)
+            Text(unit).font(.title2.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
         }
     }
     var body: some View {
+        // The box keeps its place in the view whether or not there is a sum under it: it is being typed in.
+        VStack(alignment: .leading, spacing: 2) {
+            row
+            if sum.adds(upTo: amount), let minor = try? Currency.parse(amount, code: currency) {
+                Text("= " + Currency.shown(minor, currency)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(tint)
+                    .accessibilityIdentifier("amount.sum")
+            }
+        }
+        .frame(minHeight: alone && moon > 0 ? 82 : 0)
+    }
+    private var row: some View {
         HStack(alignment: .center, spacing: 8) {
             unitLabel
             field()
-                .font(.system(size: Self.size(base, characters: amount.count, room: room), weight: .bold))
+                .font(.system(size: Self.size(base, characters: sum.shown(amount).count, room: room), weight: .bold))
                 .monospacedDigit().foregroundStyle(tint)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.trailing, moon)
-        .frame(minHeight: alone && moon > 0 ? 82 : 0)
         .anchorPreference(key: AmountHereKey.self, value: .bounds) { AmountHere(amount: amount, incoming: tint == IncomeStyle.tint, bounds: $0) }
     }
 }
@@ -424,6 +569,8 @@ struct ChoiceTile: View {
     let chosen: Bool
     /// Two where the full name is needed to choose; the room is kept, so tiles beside each other stay level.
     var lines = 1
+    /// A function rather than a choice: its name is the main word, in the main ink.
+    var named = false
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         VStack(spacing: 5) {
@@ -436,9 +583,8 @@ struct ChoiceTile: View {
                         .animation(reduceMotion ? nil : YueJiMotion.press, value: chosen)
                         .accessibilityHidden(true)
                 }
-                .modifier(TileZoomSource())
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
-                .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                .foregroundStyle(chosen || named ? Color.primary : IslandTheme.quiet)
                 .multilineTextAlignment(.center)
                 .lineLimit(lines, reservesSpace: lines > 1).minimumScaleFactor(0.75)
         }
@@ -511,20 +657,25 @@ struct SplitFriendChips: View {
     let names: [String]
     let pick: (String) -> Void
     var body: some View {
-        FieldChips {
-            ForEach(names, id: \.self) { name in
-                Button { FeedbackHaptics.selection(); pick(name) } label: {
-                    HStack(spacing: 6) {
-                        IslandAvatar(name: name, size: 24).accessibilityHidden(true)
-                        Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(names, id: \.self) { name in
+                    Button { pick(name) } label: {
+                        HStack(spacing: 6) {
+                            IslandAvatar(name: name, size: 24).accessibilityHidden(true)
+                            Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("加入分账", "Adds this person to the split", "Tambah orang ini"))
+                    .accessibilityIdentifier("transaction.split.friend")
                 }
-                .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
-                .accessibilityIdentifier("transaction.split.friend")
             }
         }
+        .scrollClipDisabled()
     }
 }
 
@@ -553,7 +704,7 @@ struct FriendFaces: View {
                     .overlay(Circle().strokeBorder(IslandTheme.accent, lineWidth: 2).opacity(on ? 1 : 0))
                 Text(face.name).font(.footnote.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
                 if !face.note.isEmpty {
-                    Text(face.note).font(.caption2).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1)
+                    Text(face.note).font(.caption2).monospacedDigit().foregroundStyle(IslandTheme.quiet).lineLimit(1)
                 }
             }
             .opacity(chosen.isEmpty || on ? 1 : 0.6)
@@ -568,7 +719,7 @@ struct FriendFaces: View {
     var body: some View {
         let _ = uiLocale.identifier
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
             ScrollViewReader { row in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 6) { ForEach(faces) { item in face(item) } }
@@ -606,21 +757,26 @@ struct IncomeSourceChips: View {
     let entries: [IncomeEntry]
     let pick: (IncomeEntry) -> Void
     var body: some View {
-        FieldChips {
-            ForEach(entries) { entry in
-                Button { FeedbackHaptics.selection(); pick(entry) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: entry.kind.symbol).font(.caption.weight(.semibold))
-                            .foregroundStyle(IncomeStyle.tint).accessibilityHidden(true)
-                        Text(entry.source).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(entries) { entry in
+                    Button { pick(entry) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: entry.kind.symbol).font(.caption.weight(.semibold))
+                                .foregroundStyle(IncomeStyle.tint).accessibilityHidden(true)
+                            Text(entry.source).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("填入来源、类型和账户", "Fills in the source, type and account", "Isi sumber, jenis dan akaun"))
+                    .accessibilityIdentifier("income.source.suggestion")
                 }
-                .accessibilityHint(tr("填入来源、类型和账户", "Fills in the source, type and account", "Isi sumber, jenis dan akaun"))
-                .accessibilityIdentifier("income.source.suggestion")
             }
         }
+        .scrollClipDisabled()
     }
 }
 
@@ -651,7 +807,7 @@ struct CategoryField: View {
                         Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                     }
                     .foregroundStyle(IslandTheme.accent)
-                    .frame(minHeight: 32).fingerRoom(12, 6)
+                    .frame(minHeight: 32).contentShape(Rectangle())
                 }
                 .accessibilityLabel(name).accessibilityValue(categoryLabel(selection)).accessibilityIdentifier(identifier)
             }
@@ -659,12 +815,9 @@ struct CategoryField: View {
     }
 }
 
-/// Every category, with the chosen one marked, and the way to add another. For a remembered shop it bears the shop's
-/// name, and the shop can be forgotten there.
+/// Every category, with the chosen one marked, and the way to add another.
 struct CategoryListPage: View {
-    var title: String? = nil
     let selection: String
-    var forget: (() -> Void)? = nil
     let pick: (String) -> Void
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
@@ -689,15 +842,11 @@ struct CategoryListPage: View {
                 }
             }
             Section {
-                if let forget {
-                    Button(tr("不再记住这家店", "Forget this shop", "Lupakan kedai ini"), role: .destructive) { forget(); dismiss() }
-                } else {
-                    NavigationLink { CategoriesView() } label: { IslandRowLabel(title: tr("管理分类", "Manage categories", "Urus kategori"), symbol: "slider.horizontal.3", color: IslandPalette.pebble) }
-                }
+                NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
             }
         }
         .yuejiListSurface()
-        .navigationTitle(title ?? tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -789,20 +938,25 @@ struct MerchantSuggestionChips: View {
     let pick: (KnownMerchant) -> Void
     @EnvironmentObject private var model: LedgerModel
     var body: some View {
-        FieldChips {
-            ForEach(shops) { shop in
-                Button { pick(shop) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
-                            .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
-                        Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(shops) { shop in
+                    Button { pick(shop) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
+                                .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
+                            Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
+                    .accessibilityIdentifier("transaction.merchant.suggestion")
                 }
-                .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
-                .accessibilityIdentifier("transaction.merchant.suggestion")
             }
         }
+        .scrollClipDisabled()
     }
 }

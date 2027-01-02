@@ -210,8 +210,6 @@ struct ExpenseEditor: View {
     private var draftStorageID: String? { pendingNotice.map { "notice-" + $0.id } ?? original?.id ?? (screenshotImport ? initialDraft?.id : nil) }
     private var screenshotMatches: Set<String> { model.ledger.screenshotMatches(cents: (try? total()) ?? 0, date: date) }
     var startWithSplit = false
-    /// The friend whose page it was opened from, already on the split.
-    var splitWith: String? = nil
     /// The trip whose page it was opened from.
     var startingTrip: String? = nil
     var onSaved: (() -> Void)? = nil
@@ -219,6 +217,7 @@ struct ExpenseEditor: View {
     @State private var foreignExpanded = false
     @State private var moreDetails = false
     @FocusState private var focusedField: ExpenseInputField?
+    @State private var sum = AmountSum()
     @State private var draftSaveTask: Task<Void, Never>?
     @State private var deleting: Expense?
     @State private var name = ""
@@ -227,6 +226,8 @@ struct ExpenseEditor: View {
     @State private var manualCategory = false
     @State private var place: ExpensePlace?
     @State private var bankAccountID: String?
+    /// Somebody chose the account, here or in the draft this starts from; until then it follows the shop and the category.
+    @State private var accountByHand = false
     @State private var tripID: String?
     /// The form put the entry on the trip itself and keeps that in step with the date, until somebody chooses.
     @State private var tripFollowsDate = false
@@ -293,7 +294,7 @@ struct ExpenseEditor: View {
     private var usesExpenseForm: Bool {
         if original?.isLoan == true || initialDraft?.isLoan == true { return false }
         guard original == nil, initialDraft == nil else { return true }
-        return !["loan", "settlement", "friendRefund", "ownTransfer"].contains(entryType) && !EntryPurpose.receiptTypes.contains(entryType)
+        return !["loan", "paidFor", "passOn", "cashOut", "settlement", "friendRefund", "ownTransfer"].contains(entryType) && !EntryPurpose.receiptTypes.contains(entryType)
     }
     private var hasChanges: Bool { usesExpenseForm && (initialSnapshot.map { $0 != snapshot } ?? false) }
     /// "Split" on a payment that is already recorded: only who shares it, not the whole form again.
@@ -344,7 +345,7 @@ struct ExpenseEditor: View {
                     Image(systemName: "suitcase.rolling.fill").foregroundStyle(IslandPalette.sky).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(trip.name)
-                        Text(tr("算进这趟旅行", "Counts towards this trip", "Dikira dalam perjalanan ini")).font(.footnote).foregroundStyle(.secondary)
+                        Text(tr("算进这趟旅行", "Counts towards this trip", "Dikira dalam perjalanan ini")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -355,11 +356,15 @@ struct ExpenseEditor: View {
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
-            if original?.isLoan == true || initialDraft?.isLoan == true || (original == nil && initialDraft == nil && entryType == "loan") {
+            if original?.isLoan == true || initialDraft?.isLoan == true || (original == nil && initialDraft == nil && ["loan", "paidFor"].contains(entryType)) {
                 LendingEntryView(entryType: $entryType, initialDate: initialDate, original: original, seed: initialDraft, showsTypePicker: original == nil && initialDraft == nil,
                                  onSaved: { finishDraft(); onSaved?() })
             } else if original == nil && initialDraft == nil && entryType == "settlement" {
                 ManualSettlementEntryView(entryType: $entryType, initialDate: initialDate)
+            } else if original == nil && initialDraft == nil && entryType == "cashOut" {
+                CashOutForm(entryType: $entryType, initialDate: initialDate, onSaved: { finishDraft(); onSaved?() })
+            } else if original == nil && initialDraft == nil && entryType == "passOn" {
+                PassOnForm(entryType: $entryType, initialDate: initialDate, onSaved: { finishDraft(); onSaved?() })
             } else if original == nil && initialDraft == nil && entryType == "friendRefund" {
                 RefundFriendPaymentView(entryType: $entryType)
             } else if original == nil && initialDraft == nil && entryType == "ownTransfer" {
@@ -370,7 +375,7 @@ struct ExpenseEditor: View {
             Form {
                 if let saved = recoverable {
                     Section(tr("未保存的草稿", "Unsaved draft", "Draf belum disimpan")) {
-                        Text(dateLabel(saved.updated, time: true)).font(.caption).foregroundStyle(.secondary)
+                        Text(dateLabel(saved.updated, time: true)).font(.caption).foregroundStyle(IslandTheme.quiet)
                         if saved.base == original {
                             Button(tr("继续填写", "Resume draft", "Sambung draf")) { restoreDraft(saved) }
                                 .accessibilityIdentifier("transaction.draft.resume")
@@ -391,7 +396,7 @@ struct ExpenseEditor: View {
                 merchantSection
                 Section {
                     if !friendPays {
-                        BankAccountPicker(selection: $bankAccountID, side: .from).disabled((original?.refunded ?? 0) > 0)
+                        BankAccountPicker(selection: accountChoice, side: .from, suggested: !accountByHand).disabled((original?.refunded ?? 0) > 0)
                     }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
@@ -401,7 +406,7 @@ struct ExpenseEditor: View {
                             .accessibilityIdentifier("transaction.excludeBudget")
                     }
                 } footer: {
-                        if tripID == nil && excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
+                        if tripID == nil && excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")).foregroundStyle(IslandTheme.quiet) }
                 }
                 if screenshotImport {
                     Section(tr("核对重复交易", "Review matching transactions", "Semak transaksi sepadan")) {
@@ -411,7 +416,7 @@ struct ExpenseEditor: View {
                             }
                         }
                         ForEach(model.ledger.tngNotices.filter { screenshotMatches.contains("notice:" + $0.id) }) { notice in
-                            NavigationLink { TNGNoticeView(id: notice.id) } label: {
+                            NavigationLink { NoticePage(id: notice.id) } label: {
                                 Text((notice.party ?? notice.provider) + " · " + money(notice.cents ?? 0))
                             }
                         }
@@ -434,7 +439,7 @@ struct ExpenseEditor: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(tr("更多账目选项", "More entry options", "Pilihan rekod lanjut")).font(.headline)
                                 Text(tr("物品、付款人、税费、地点与外币", "Items, who paid, charges, location and currency", "Item, pembayar, caj, lokasi dan mata wang"))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(IslandTheme.quiet)
                             }
                             Spacer()
                             Image(systemName: moreDetails ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -453,7 +458,7 @@ struct ExpenseEditor: View {
                             ForEach(model.ledger.trips) { trip in Text(trip.name).tag(Optional(trip.id)) }
                         }
                         Text(tr("旅行只扣独立预算，个人总支出仍会保留。", "Travel uses its own budget and remains in total spending.", "Perjalanan menggunakan bajet sendiri dan kekal dalam jumlah belanja."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 ExpensePlaceField(place: $place, locator: placeLocator, notice: placeNotice) {
@@ -473,7 +478,7 @@ struct ExpenseEditor: View {
                         }
                     }
                     Section { NavigationLink(tr("退款记录", "Refunds", "Bayaran balik")) { RefundsView(expenseID: original.id) } }
-                    if original.refunded > 0 { Text(tr("已有退款，金额、日期和分账已锁定。需修改时先撤销相关退款。", "Refunds exist. Amount, date and splits are locked. Undo refunds before changing these.", "Bayaran balik wujud. Amaun, tarikh dan pembahagian dikunci. Batalkan bayaran balik sebelum mengubahnya.")).font(.footnote).foregroundStyle(.secondary) }
+                    if original.refunded > 0 { Text(tr("已有退款，金额、日期和分账已锁定。需修改时先撤销相关退款。", "Refunds exist. Amount, date and splits are locked. Undo refunds before changing these.", "Bayaran balik wujud. Amaun, tarikh dan pembahagian dikunci. Batalkan bayaran balik sebelum mengubahnya.")).font(.footnote).foregroundStyle(IslandTheme.quiet) }
                 }
                 if let summary = (original ?? initialDraft)?.receiptSummary {
                     Section(tr("收据税费", "Receipt charges", "Caj resit")) {
@@ -502,11 +507,12 @@ struct ExpenseEditor: View {
                     ToolbarItemGroup(placement: .keyboard) {
                         // Saving without reaching for the top of the sheet.
                         if original == nil, recoverable == nil, let cents = try? total(), cents > 0 {
-                            Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) { beginSave() }
-                                .fontWeight(.semibold).disabled(rateLoading || saving)
+                            Button { beginSave() } label: { KeyboardSaveLabel(cents: cents, short: focusedField == .amount) }
+                                .disabled(rateLoading || saving)
                                 .accessibilityIdentifier("transaction.keyboardSave")
                         }
                         Spacer()
+                        if focusedField == .amount { SumKeys(sum: $sum, amount: $amount) }
                         Button(tr("完成", "Done", "Selesai")) { finishKeyboard() }
                     }
                 }
@@ -531,6 +537,7 @@ struct ExpenseEditor: View {
                     if recoverable == nil, amount.isEmpty, focusedField == nil { focusedField = .amount }
                 }
                 .onChange(of: snapshot) { _, _ in
+                    followUsualAccount()
                     screenshotAcknowledged.removeAll()
                     draftSaveTask?.cancel()
                     draftSaveTask = Task { @MainActor in
@@ -642,7 +649,7 @@ struct ExpenseEditor: View {
     private func restoreDraft(_ draft: SavedExpenseDraft) {
         place = draft.fields.place
         tripID = draft.fields.tripID; tripFollowsDate = false
-        bankAccountID = draft.fields.bankAccountID
+        bankAccountID = draft.fields.bankAccountID; accountByHand = bankAccountID != nil
         guard draft.supported, draft.base == original else { return }
         let t = draft.fields.text, f = draft.fields.flags
         excludedFromBudget = draft.fields.excludedFromBudget == true
@@ -667,16 +674,16 @@ struct ExpenseEditor: View {
             VStack(alignment: .leading, spacing: 0) {
             if original == nil && initialDraft == nil { EntryKindButton(selection: $entryType) }
             VStack(alignment: .leading, spacing: 2) {
-                EntryAmountRow(amount: amount, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
-                    TextField("0.00", text: $amount)
-                        .keyboardType(.decimalPad).focused($focusedField, equals: .amount)
+                EntryAmountRow(amount: amount, sum: sum, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
+                    AmountField(amount: $amount, sum: $sum, typing: focusedField == .amount)
+                        .focused($focusedField, equals: .amount)
                         .accessibilityIdentifier("transaction.amount")
                         .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
                 }
                 .modifier(MissingShake(progress: reduceMotion ? 0 : CGFloat(missingAmount)))
                 .animation(reduceMotion ? nil : .linear(duration: 0.4), value: missingAmount)
                 if currency != "MYR", let converted = try? total() {
-                    Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
             }
             .modifier(SameAmountSearch(amount: amount, active: namesNoShop, shops: $sameAmount))
@@ -718,6 +725,24 @@ struct ExpenseEditor: View {
         guard initialized, blankEntry, recoverable == nil, !resumedDraft, !manualCategory, !fuel, itemDrafts.isEmpty else { return }
         let suggested: String = model.ledger.purchaseCategory(merchant: merchant, description: description)
         if model.ledger.categoryNames.contains(suggested), suggested != category { category = suggested }
+    }
+    private var accountChoice: Binding<String?> {
+        Binding(get: { bankAccountID }, set: { bankAccountID = $0; accountByHand = true })
+    }
+    /// A new payment starts with the account this shop was last paid from, or else the one this kind of payment usually
+    /// comes from. Payments from a notification or a screenshot say it themselves.
+    private func followUsualAccount() {
+        guard original == nil, pendingNotice == nil, !screenshotImport, !accountByHand, !friendPays, !draftFinished else { return }
+        let ledger: Ledger = model.ledger
+        guard !ledger.bankAccounts.isEmpty else { return }
+        // "Other" that nobody picked says nothing about the payment.
+        let kind: String? = category == "其他" ? nil : category
+        let cache: String = "entry.account|" + (kind ?? "") + (model.isPreview ? "|preview" : "")
+        let habit: String? = DerivedCache.shared.value(cache, revision: model.ledgerRevision) { UsualAccount.paying(ledger, category: kind) }
+        let key: String = friendKey(name)
+        let last: String? = key.isEmpty ? nil : knownShops.first { $0.id == key }?.account
+        let here: String? = last.flatMap { id in ledger.bankAccounts.contains { $0.id == id } ? id : nil }
+        if let next = here ?? habit, next != bankAccountID { bankAccountID = next }
     }
     private var knownShops: [KnownMerchant] {
         let ledger: Ledger = model.ledger
@@ -761,7 +786,7 @@ struct ExpenseEditor: View {
             } else if namesNoShop && !sameAmount.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(tr("以前付过这个金额", "Paid this amount before", "Pernah bayar amaun ini"), systemImage: "clock.arrow.circlepath").labelStyle(.tight)
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     MerchantSuggestionChips(shops: sameAmount) { useShop($0) }
                 }
                 .padding(.vertical, 4)
@@ -769,7 +794,7 @@ struct ExpenseEditor: View {
             }
         } footer: {
             if !itemDrafts.isEmpty {
-                Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item."))
+                Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item.")).foregroundStyle(IslandTheme.quiet)
             }
         }.disabled(locked)
     }
@@ -827,26 +852,26 @@ struct ExpenseEditor: View {
         Section {
             Picker(tr("付款人", "Payer", "Pembayar"), selection: $friendPays) {
                 Text(tr("我付款", "Paid by me", "Dibayar oleh saya")).tag(false)
-                Text(tr("朋友付款", "Paid by a friend", "Dibayar oleh rakan")).tag(true)
+                Text(tr("别人付款", "Paid by someone else", "Dibayar oleh orang lain")).tag(true)
             }.disabled(pendingNotice != nil || screenshotImport)
             if friendPays {
-                TextField(tr("付款朋友姓名", "Paying friend's name", "Nama rakan pembayar"), text: $payerName)
+                TextField(tr("付款人姓名", "Who paid", "Nama pembayar"), text: $payerName)
                 if !model.friends.isEmpty {
-                    Menu(tr("选择已有朋友", "Choose existing friend", "Pilih rakan sedia ada")) {
+                    Menu(tr("选择已有的人", "Choose someone you know", "Pilih orang sedia ada")) {
                         ForEach(model.friends) { friend in Button(friend.name) { payerName = friend.name } }
                     }
                 }
             }
         } header: {
-            Text(tr("谁付款", "Who paid", "Siapa membayar"))
-        } footer: { Text(tr("消费按个人份额计算；他人代付不会计入我账户的付款。", "Spending uses your personal share. A friend's payment does not count as money leaving your account.", "Belanja menggunakan bahagian anda. Bayaran rakan tidak dikira sebagai wang keluar daripada akaun anda.")) }
+            Text(tr("谁付款", "Who paid", "Siapa membayar")).foregroundStyle(IslandTheme.quiet)
+        } footer: { Text(tr("消费按个人份额计算；他人代付不会计入我账户的付款。", "Spending uses your personal share. Someone else's payment does not count as money leaving your account.", "Belanja menggunakan bahagian anda. Bayaran orang lain tidak dikira sebagai wang keluar daripada akaun anda.")).foregroundStyle(IslandTheme.quiet) }
             .disabled((original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
     }
     private var merchantSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
-                if !typeSize.isAccessibilitySize { Image(systemName: "storefront").foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true) }
+                if !typeSize.isAccessibilitySize { Image(systemName: "storefront").foregroundStyle(IslandTheme.quiet).frame(width: 24).accessibilityHidden(true) }
                 TextField(tr("商户（选填）", "Merchant (optional)", "Peniaga (pilihan)"), text: $name)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("transaction.merchant")
@@ -861,7 +886,7 @@ struct ExpenseEditor: View {
             VStack(alignment: .leading, spacing: 8) {
                 // By their tops: a field that grows line by line reports no usable baseline.
                 HStack(alignment: .top, spacing: 12) {
-                if !typeSize.isAccessibilitySize { Image(systemName: "text.alignleft").foregroundStyle(.secondary).frame(width: 24).padding(.top, 3).accessibilityHidden(true) }
+                if !typeSize.isAccessibilitySize { Image(systemName: "text.alignleft").foregroundStyle(IslandTheme.quiet).frame(width: 24).padding(.top, 3).accessibilityHidden(true) }
                 TextField(tr("账目名称／描述（选填）", "Name / description (optional)", "Nama / penerangan (pilihan)"), text: $entryDescription, axis: .vertical)
                     .lineLimit(1...4)
                     .focused($focusedField, equals: .entryDescription)
@@ -894,10 +919,10 @@ struct ExpenseEditor: View {
                 Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { chooseCurrency($0) })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
                 if currency != "MYR" {
                     if rateLoading { ProgressView() }
-                    if !rateNote.isEmpty { Text(rateNote).font(.footnote).foregroundStyle(.secondary) }
-                    Text("1 \(currency) = ? MYR").font(.footnote).foregroundStyle(.secondary)
+                    if !rateNote.isEmpty { Text(rateNote).font(.footnote).foregroundStyle(IslandTheme.quiet) }
+                    Text("1 \(currency) = ? MYR").font(.footnote).foregroundStyle(IslandTheme.quiet)
                     TextField(tr("汇率", "Exchange rate", "Kadar pertukaran"), text: $rate).keyboardType(.decimalPad).focused($focusedField, equals: .rate).disabled(rateLoading)
-                    Text(tr("可填写银行实际汇率。保存后不会随参考汇率变化。", "You may enter your bank's actual rate. Saved entries will not change with market rates.", "Anda boleh isi kadar sebenar bank. Rekod disimpan tidak berubah mengikut kadar pasaran.")).font(.footnote).foregroundStyle(.secondary)
+                    Text(tr("可填写银行实际汇率。保存后不会随参考汇率变化。", "You may enter your bank's actual rate. Saved entries will not change with market rates.", "Anda boleh isi kadar sebenar bank. Rekod disimpan tidak berubah mengikut kadar pasaran.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     if let n = try? total() { LabeledContent(tr("换算为", "Converted to", "Ditukar kepada"), value: money(n)) }
                 }
             } label: {
@@ -924,12 +949,12 @@ struct ExpenseEditor: View {
             }
             .frame(width: 32, height: 32).accessibilityHidden(true)
             layout {
-            TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
+            TextField(tr("对方姓名", "Their name", "Nama mereka"), text: p.name)
             if equal {
-                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(.secondary).fixedSize() }
+                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(IslandTheme.quiet).fixedSize() }
             } else {
                 HStack(spacing: 4) {
-                    Text("RM").foregroundStyle(.secondary).fixedSize()
+                    Text("RM").foregroundStyle(IslandTheme.quiet).fixedSize()
                     TextField("0.00", text: p.amount).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
                         .frame(minWidth: 56).fixedSize(horizontal: true, vertical: false)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
@@ -939,7 +964,7 @@ struct ExpenseEditor: View {
             Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                 // Only the icon removes the friend, not a tap elsewhere in the row.
                 .buttonStyle(.borderless)
-                .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
+                .accessibilityLabel(tr("移除这个人", "Remove person", "Buang orang ini"))
                 .disabled(!person.repayments.isEmpty || people.count == 1)
         }
         // The line under a friend starts at the face, not under the amount.
@@ -963,25 +988,25 @@ struct ExpenseEditor: View {
                     Text(tr("各半", "Equal halves", "Separuh sama rata")).tag("equal")
                     Text(tr("自定金额", "Custom amounts", "Amaun tersuai")).tag("custom")
                     Text(tr("全是我的", "Entirely mine", "Sepenuhnya milik saya")).tag("mine")
-                    Text(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")).tag("friend")
+                    Text(tr("全是别人的", "Entirely someone else's", "Sepenuhnya milik orang lain")).tag("friend")
                 }
-                if friendPaidMode == "custom" { TextField(tr("朋友自己的份额 · MYR", "Friend's own share · MYR", "Bahagian rakan sendiri · MYR"), text: $friendShareText).keyboardType(.decimalPad) }
+                if friendPaidMode == "custom" { TextField(tr("对方自己的份额 · MYR", "Their own share · MYR", "Bahagian mereka sendiri · MYR"), text: $friendShareText).keyboardType(.decimalPad) }
                 if let total = try? total(), let theirs = try? friendPaidShare(total) {
                     LabeledContent(tr("我的原始份额", "My original share", "Bahagian asal saya"), value: money(total - theirs))
-                    LabeledContent(tr("朋友自己的份额", "Friend's own share", "Bahagian rakan sendiri"), value: money(theirs))
+                    LabeledContent(tr("对方自己的份额", "Their own share", "Bahagian mereka sendiri"), value: money(theirs))
                 }
             } else {
             // On the split's own page the switch only takes away a split that is already there.
             if !splitOnly || !(original?.shares.isEmpty ?? true) {
-                Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting)
+                Toggle(tr("分账与往来", "Split with others", "Bahagi dengan orang lain"), isOn: $splitting)
             }
             if !splitting && moreDetails {
-                Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
+                Button(tr("全是别人的", "Entirely someone else's", "Sepenuhnya milik orang lain")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
             }
             if splitting {
                 if original == nil, people.allSatisfy({ $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
                    let last = model.ledger.expenses.filter({ !$0.shares.isEmpty && $0.paidByFriend == nil }).max(by: { $0.date < $1.date }) {
-                    Button(tr("沿用上次分账的朋友", "Use friends from the last split", "Guna rakan pembahagian terakhir")) {
+                    Button(tr("沿用上次分账的人", "Use the people from the last split", "Guna orang daripada pembahagian terakhir")) {
                         people = last.shares.map { share in var draft = FriendDraft(); draft.name = share.name; return draft }
                     }
                 }
@@ -993,7 +1018,7 @@ struct ExpenseEditor: View {
                 let whole: Int? = try? total()
                 let shares: [Int] = equal ? equalShares(total: whole ?? 0, count: people.count, includeMe: includeMe) : people.map { (try? toCents($0.amount)) ?? 0 }
                 ForEach(people) { person in splitRow(person, shares: whole == nil ? nil : shares) }
-                Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
+                Button(tr("添加一个人", "Add person", "Tambah orang")) { people.append(FriendDraft()) }
                 if equal { Toggle(tr("我也参与分摊", "Include my share", "Termasuk bahagian saya"), isOn: $includeMe) }
                 if let whole {
                     let mine: Int = whole - shares.reduce(0, +)
@@ -1009,7 +1034,7 @@ struct ExpenseEditor: View {
             }
         } footer: {
             if splitting && currency != "MYR" && !splitByItem {
-                Text(tr("分账和还款都按 MYR 计算。", "Shares and repayments are in MYR.", "Bahagian dan bayaran balik dikira dalam MYR."))
+                Text(tr("分账和还款都按 MYR 计算。", "Shares and repayments are in MYR.", "Bahagian dan bayaran balik dikira dalam MYR.")).foregroundStyle(IslandTheme.quiet)
             }
         }
             .disabled((original?.refunded ?? 0) > 0)
@@ -1023,7 +1048,6 @@ struct ExpenseEditor: View {
         if !model.isPreview { recoverable = ExpenseDraftStorage.read(draftStorageID) }
         if original == nil {
             date = initialDate; splitting = startWithSplit
-            if startWithSplit, let splitWith { addFriend(splitWith) }
             reimbursementEnabled = startsReimbursement
             if initialDraft == nil {
                 tripID = startingTrip ?? TripMath.continuing(model.ledger, on: initialDate)
@@ -1061,8 +1085,10 @@ struct ExpenseEditor: View {
             foreignExpanded = currency != "MYR"
             if let fx = e.foreign { rate = fx.quote.text; rateDate = fx.quote.date; rateSource = fx.quote.source }
             // "Split this?" on the Friends tab opens an existing payment ready to add friends.
-            if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true }
+            if startWithSplit && !splitting && !friendPays { splitting = true; equal = true }
         }
+        accountByHand = original != nil || bankAccountID != nil
+        followUsualAccount()
     }
     private func friendPaidShare(_ total: Int) throws -> Int {
         switch friendPaidMode {
@@ -1151,7 +1177,7 @@ struct ExpenseEditor: View {
             if draftSeed != nil && splitting {
                 let names = entry.shares.map { friendKey($0.name) }
                 guard !names.contains(""), Set(names).count == names.count else {
-                    throw reviewError("请填写每位朋友的姓名，且姓名不能重复。", "Enter a distinct name for each friend.", "Isi nama berbeza bagi setiap rakan.")
+                    throw reviewError("请填写每个人的姓名，且姓名不能重复。", "Enter a distinct name for each person.", "Isi nama berbeza bagi setiap orang.")
                 }
             }
             if reimbursementEnabled {
@@ -1175,7 +1201,7 @@ struct ExpenseEditor: View {
             if original == nil {
                 let hidden: Bool = SavedWords.hidden
                 model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), moment: .saved(cents: entry.cents), firstEntry: true,
-                                split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil)
+                                split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil, edit: entry)
             } else { model.showSaved(detail: entry.displayName, moment: .saved(cents: entry.cents)) }
         } catch { self.error = error.localizedDescription; Feedback.play(.refused) }
     }
@@ -1190,13 +1216,17 @@ private struct UsualPaymentChips: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(tr("这个时候常付的", "Usual around now", "Biasa sekitar masa ini"), systemImage: "sparkles").labelStyle(.tight)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-            FieldChips {
-                ForEach(payments) { payment in
-                    Button { pick(payment) } label: { chip(payment) }
-                        .accessibilityIdentifier("transaction.usual")
+                .foregroundStyle(IslandTheme.quiet)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(payments) { payment in
+                        Button { pick(payment) } label: { chip(payment) }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("transaction.usual")
+                    }
                 }
             }
+            .scrollClipDisabled()
         }
         .padding(.vertical, 4)
     }
@@ -1208,7 +1238,7 @@ private struct UsualPaymentChips: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(payment.merchant).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                Text(money(payment.cents) + " · " + reason(payment)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(money(payment.cents) + " · " + reason(payment)).font(.caption).foregroundStyle(IslandTheme.quiet).lineLimit(1)
             }
         }
         .padding(.horizontal, 12)

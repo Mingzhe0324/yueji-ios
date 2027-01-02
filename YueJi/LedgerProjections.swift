@@ -42,8 +42,22 @@ struct LedgerTimelineSnapshot {
     init(ledger: Ledger, month: Date, query: LedgerTimelineQuery) throws {
         expenses = try ledger.filteredEntries(in: month, search: query.search, filter: query.filter)
             .filter { query.provider == "all" || $0.source == query.provider }
-        transfers = ledger.ledgerTNGTransfers(in: month, search: query.search)
-            .filter { query.provider == "all" || $0.provider == query.provider }
+        let low: Int? = try optionalMoney(query.filter.minimum), high: Int? = try optionalMoney(query.filter.maximum)
+        let source: String = query.filter.source
+        // A category holds spending only: transfers, repayments, settlements and income have none, so choosing one hides them.
+        let everyKind: Bool = query.filter.category.isEmpty
+        let words: String = query.search.trimmingCharacters(in: .whitespacesAndNewlines)
+        func inRange(_ cents: Int?) -> Bool {
+            guard low != nil || high != nil else { return true }
+            guard let cents else { return false }
+            return cents >= (low ?? cents) && cents <= (high ?? cents)
+        }
+        if everyKind {
+            transfers = ledger.ledgerTNGTransfers(in: month, search: query.search).filter { notice in
+                (query.provider == "all" || notice.provider == query.provider) &&
+                    (source.isEmpty || notice.provider == source) && inRange(notice.cents) && query.filter.takes(account: notice.bankAccountID)
+            }
+        }
         let wantedRepayments = Set(transfers.filter { $0.status == "repayment" }.flatMap { $0.repaymentIDs ?? [] })
         var purchasesByRepayment: [String: Expense] = [:]
         if !wantedRepayments.isEmpty {
@@ -65,32 +79,32 @@ struct LedgerTimelineSnapshot {
             } else { continue }
             repaymentPreviews[notice.id] = RepaymentPurchasePreview.make(entries)
         }
-        if query.provider == "all" || query.provider == "手动" {
-            settlements = try ledger.ledgerSettlements(in: month, search: query.search, filter: query.filter)
-            // Manual income has no spending category; amount filters still apply.
-            if query.filter.category.isEmpty {
-                let low = try optionalMoney(query.filter.minimum), high = try optionalMoney(query.filter.maximum)
-                incomes = ledger.incomeEntries(in: month, search: query.search).filter { entry in
-                    (low.map { entry.cents >= $0 } ?? true) && (high.map { entry.cents <= $0 } ?? true)
-                }
+        if everyKind && (query.provider == "all" || query.provider == "手动") {
+            // One that moved money through an account is among the transfers above.
+            if query.filter.account.isEmpty { settlements = try ledger.ledgerSettlements(in: month, search: query.search, filter: query.filter) }
+            // Income added by hand belongs to the manual source.
+            if source.isEmpty || source == "手动" {
+                incomes = ledger.incomeEntries(in: month, search: query.search).filter { inRange($0.cents) && query.filter.takes(account: $0.bankAccountID) }
             }
         }
-        if query.filter.category.isEmpty {
-            let low = try optionalMoney(query.filter.minimum), high = try optionalMoney(query.filter.maximum)
+        if everyKind {
+            let account: String = query.filter.account
             accountTransfers = ledger.bankTransfers.filter { transfer in
+                guard account.isEmpty || transfer.fromAccountID == account || transfer.toAccountID == account else { return false }
                 let linked = ledger.tngNotices.filter { (transfer.noticeIDs ?? []).contains($0.id) }
                 let sourceMatches = query.provider == "all" || (linked.isEmpty && query.provider == "手动") || linked.contains { $0.provider == query.provider }
-                let filterMatches = query.filter.source.isEmpty || (linked.isEmpty && query.filter.source == "手动") || linked.contains { $0.provider == query.filter.source }
+                let filterMatches = source.isEmpty || (linked.isEmpty && source == "手动") || linked.contains { $0.provider == source }
                 let names = ledger.bankAccounts.filter { $0.id == transfer.fromAccountID || $0.id == transfer.toAccountID }.map(\.name).joined(separator: " ")
-                return monthKey(transfer.date) == monthKey(month) && sourceMatches && filterMatches &&
-                    (low.map { transfer.cents >= $0 } ?? true) && (high.map { transfer.cents <= $0 } ?? true) &&
-                    (query.search.isEmpty || (names + " " + transfer.note).localizedCaseInsensitiveContains(query.search))
+                guard monthKey(transfer.date) == monthKey(month), sourceMatches, filterMatches, inRange(transfer.cents) else { return false }
+                let text: String = names + " " + transfer.note
+                return words.isEmpty || text.localizedCaseInsensitiveContains(words) || Ledger.amountMatches(words, transfer.cents)
             }
         }
         let linkedTransferNotices = Set(ledger.bankTransfers.flatMap { $0.noticeIDs ?? [] })
         transfers.removeAll { linkedTransferNotices.contains($0.id) }
-        days = LedgerTimelineItem.grouped(expenses: expenses, transfers: transfers, settlements: settlements, incomes: incomes, accountTransfers: accountTransfers)
-        personal = expenses.reduce(0) { $0 + $1.personalSpending }
+        days = LedgerTimelineItem.grouped(expenses: expenses, transfers: transfers, settlements: settlements, incomes: incomes, accountTransfers: accountTransfers,
+                                          category: query.filter.category)
+        personal = expenses.reduce(0) { $0 + $1.personalSpending(in: query.filter.category) }
         reimbursementOutstanding = expenses.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) }
         sources = ledger.availableSources
         if !query.search.isEmpty {
@@ -150,6 +164,13 @@ struct BookkeepingReviewItem: Identifiable {
     var date: Date { switch record { case .notice(let n): return n.date; case .expense(let e): return e.date } }
     var title: String { switch record { case .notice(let n): return n.party ?? n.provider; case .expense(let e): return e.displayName } }
     var cents: Int? { switch record { case .notice(let n): return n.cents; case .expense(let e): return e.cents } }
+    /// It stands in the ledger already and only its account is missing, which the Accounts tab asks about.
+    var isRecorded: Bool {
+        switch record {
+        case .expense: return true
+        case .notice(let notice): return notice.status == "recorded" && notice.expenseID != nil
+        }
+    }
     func isDismissed(in ledger: Ledger) -> Bool {
         if ledger.dismissedReviewItems.contains(id) { return true }
         if case .notice(let notice) = record, let expenseID = notice.expenseID {
@@ -222,7 +243,8 @@ struct LedgerNavigationIndex {
     private var applied: [String: Int] = [:]
 
     init(ledger: Ledger) {
-        reviewItems = BookkeepingReviewItem.items(in: ledger)
+        // Nothing both waits here and stands in the ledger.
+        reviewItems = BookkeepingReviewItem.items(in: ledger).filter { !$0.isRecorded }
         let debtItems = ledger.friendDebtItems
         var groupedDebts: [String: [FriendDebtItem]] = [:]
         var balances: [String: FriendBalance] = [:]
@@ -244,7 +266,7 @@ struct LedgerNavigationIndex {
         debtsByFriend = groupedDebts
         for notice in orderedNotices {
             noticesByID[notice.id] = notice
-            if let expenseID = notice.expenseID { noticesByExpense[expenseID, default: []].append(notice) }
+            if let expenseID = notice.expenseID ?? (notice.resolution == "duplicate" ? notice.relatedRecordID : nil) { noticesByExpense[expenseID, default: []].append(notice) }
         }
         for entry in ledger.expenses { expenses[entry.id] = entry }
         for record in ledger.settlements {
@@ -383,8 +405,6 @@ actor LedgerProjectionWorker {
 struct OverviewSnapshot {
     var entries: [Expense] = []
     var personal = 0
-    /// How many of them `personal` is made of: what was claimed back or paid for others alone isn't mine.
-    var counted = 0
     var reimbursementClaimed = 0
     var reimbursementOutstanding = 0
     var paid = 0
@@ -393,6 +413,18 @@ struct OverviewSnapshot {
     var owed = 0
     var categoryTotals: [String: Int] = [:]
     var recent: [Expense] { Array(entries.prefix(3)) }
+    /// The spending of its first days only, to set beside a month that has got no further yet.
+    func spending(firstDays days: Int, of month: Date, calendar: Calendar = .app) -> (personal: Int, categories: [String: Int]) {
+        guard let interval = calendar.dateInterval(of: .month, for: month),
+              let end = calendar.date(byAdding: .day, value: days, to: interval.start) else { return (personal, categoryTotals) }
+        var total = 0
+        var categories: [String: Int] = [:]
+        for entry in entries where entry.date < end {
+            total += entry.personalSpending
+            for (category, amount) in entry.categoryDistribution(total: entry.personalSpending) { categories[category, default: 0] += amount }
+        }
+        return (total, categories)
+    }
 
     init() {}
 
@@ -404,7 +436,6 @@ struct OverviewSnapshot {
             guard entry.date >= interval.start && entry.date < interval.end else { continue }
             entries.append(entry)
             personal += entry.personalSpending
-            if entry.personalSpending > 0 { counted += 1 }
             reimbursementClaimed += entry.reimbursement?.cents ?? 0
             reimbursementOutstanding += entry.reimbursement?.outstanding ?? 0
             paid += entry.paidFromMyAccount

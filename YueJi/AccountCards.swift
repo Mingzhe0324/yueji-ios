@@ -110,7 +110,7 @@ struct BankIdentity: Equatable {
         "AmBank": "BankAmBank", "Affin Bank": "BankAffin", "Alliance Bank": "BankAlliance", "HSBC": "BankHSBC", "OCBC": "BankOCBC",
         "UOB": "BankUOB", "Standard Chartered": "BankStandardChartered", "Bank Islam": "BankBankIslam", "Al Rajhi": "BankAlRajhi",
         "GXBank": "BankGX", "Boost Bank": "BankBoost", "AEON Bank": "BankAEON", "Ryt Bank": "BankRyt", "KAF Digital Bank": "BankKAF",
-        "Bank Rakyat": "BankRakyat", "BSN": "BankBSN", "Bank of China": "BankOfChina", "ICBC": "BankICBC",
+        "Bank Rakyat": "BankRakyat",
         "TNG": "BankTNG", "YouTrip": "BankYouTrip", "Wise": "BankWise", "GrabPay": "BankGrab", "Grab Card": "BankGrab", "ShopeePay": "BankShopeePay",
     ]
     /// Finding the bank in a name tries every known spelling, so each name is looked up once.
@@ -130,8 +130,7 @@ struct BankIdentity: Equatable {
         let wallet: Bool = MalaysianBanks.walletsAndPayments.contains(name)
         let symbol: String = wallet ? "wallet.pass.fill" : "building.columns.fill"
         if let provider, let look = BankCardLook.banks[provider] {
-            // The card for the toll gate has a mark of its own, beside the wallet's.
-            return BankIdentity(look: look, logo: name == "TNG Card" ? "BankTNGCard" : logos[provider], symbol: symbol)
+            return BankIdentity(look: look, logo: logos[provider], symbol: symbol)
         }
         if name.range(of: #"(?i)\b(cash|tunai)\b|现金"#, options: .regularExpression) != nil {
             return BankIdentity(look: BankCardLook.cash, logo: nil, symbol: "banknote.fill")
@@ -141,27 +140,21 @@ struct BankIdentity: Equatable {
     }
 }
 
-/// The bank's mark, or a symbol in the card's colour, all one size so the names beside them line up. Every mark is a full
-/// square picture with the emblem at the same weight (docs/bank-logo-sources.md), so all that is left is to round it.
+/// The bank's logo on white, or a symbol in the card's colour, all one size so the names beside them line up.
 struct BankMark: View {
     let identity: BankIdentity
     var size: CGFloat = 44
-    /// On its own bank's card a mark of the same colour is set off by a fine line.
-    var onCard = false
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
         ZStack {
-            shape.fill(Color.white)
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Color.white)
             if let logo = identity.logo {
-                Image(logo).resizable().scaledToFit()
+                Image(logo).resizable().scaledToFit().frame(width: size * 0.78, height: size * 0.62)
             } else {
                 Image(systemName: identity.symbol).font(.system(size: size * 0.4, weight: .semibold))
                     .foregroundStyle(identity.look.line(dark: false).color)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(shape)
-        .overlay { if onCard { shape.strokeBorder(Color.white.opacity(0.75), lineWidth: 1) } }
         .accessibilityHidden(true)
     }
 }
@@ -183,7 +176,7 @@ struct BankTileGrid: View {
                             .overlay(RoundedRectangle(cornerRadius: 46 * 0.28, style: .continuous)
                                 .strokeBorder(chosen ? IslandTheme.accent : Color.primary.opacity(0.12), lineWidth: chosen ? 2.5 : 1))
                         Text(bank.replacingOccurrences(of: " Bank", with: "")).font(.caption.weight(chosen ? .semibold : .medium))
-                            .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                            .foregroundStyle(chosen ? Color.primary : IslandTheme.quiet)
                             .lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity).contentShape(Rectangle())
@@ -256,6 +249,22 @@ extension Ledger {
             if summary.last.map({ date > $0 }) ?? true { summary.last = date }
         }
         return summary
+    }
+}
+
+/// The order of the cards on the Accounts page. Only what is shown is sorted: the accounts are saved as they were.
+enum AccountOrder {
+    /// The largest balance on top, what is owed at the bottom. Equal balances keep the order they were saved in.
+    static func largestFirst(_ accounts: [BankAccount], _ summaries: [String: AccountSummary]) -> [BankAccount] {
+        let rows: [(place: Int, balance: Int, account: BankAccount)] = accounts.enumerated().map { place, account in
+            (place: place, balance: summaries[account.id]?.balance ?? account.openingCents, account: account)
+        }
+        return rows.sorted { $0.balance == $1.balance ? $0.place < $1.place : $0.balance > $1.balance }.map(\.account)
+    }
+    /// The same accounts in the order they were last shown in; one that is new comes after them.
+    static func keeping(_ order: [String], _ accounts: [BankAccount]) -> [BankAccount] {
+        let known: [BankAccount] = order.compactMap { id in accounts.first { $0.id == id } }
+        return known + accounts.filter { !order.contains($0.id) }
     }
 }
 
@@ -341,9 +350,9 @@ struct HideAmountsButton: View {
             withAnimation(reduceMotion ? nil : YueJiMotion.content) { hidden.toggle() }
             FeedbackHaptics.selection()
         } label: {
-            // `Color.secondary`: in a borderless button `.secondary` would be a pale blue.
+            // `IslandTheme.quiet`: in a borderless button `.secondary` would be a pale blue.
             Image(systemName: hidden ? "eye.slash" : "eye")
-                .font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
+                .font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .padding(.horizontal, 8)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -375,7 +384,7 @@ struct BalanceChange: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: symbol).imageScale(.small)
-                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? IslandPalette.mint : Color.secondary))
+                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? IslandPalette.mint : IslandTheme.quiet))
         }
         .labelStyle(.tight).font(.footnote.weight(.medium))
         // Its line stays, so nothing below moves when amounts are hidden.
@@ -399,7 +408,7 @@ struct AccountsHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 0) {
                     Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                     HideAmountsButton()
                 }
@@ -407,7 +416,7 @@ struct AccountsHeader: View {
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
                 BalanceChange(cents: monthChange, hidden: hidden)
-                    .foregroundStyle(.secondary).padding(.top, 2)
+                    .foregroundStyle(IslandTheme.quiet).padding(.top, 2)
             }
             if shares.parts.count > 1 { CategoryRibbon(content: shares, color: color) }
         }
@@ -455,17 +464,34 @@ struct AccountCard: View {
             Text(fresh)
         }
     }
+    private func named(_ font: Font, lines: Int = 1) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(account.name).font(font).lineLimit(lines).multilineTextAlignment(.leading)
+            // Only the name decides which of the three fits; the note takes the room there is.
+            note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    /// The name and the note under it. All cards are equally high: a longer name is a little smaller, and a very long one
+    /// takes the note's line too.
+    @ViewBuilder private var words: some View {
+        if typeSize.isAccessibilitySize {
+            named(.headline, lines: 2)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                named(.headline)
+                named(.subheadline.weight(.semibold))
+                Text(account.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+            }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let identity: BankIdentity = BankIdentity.of(account)
         layout {
             HStack(spacing: 12) {
-                BankMark(identity: identity, onCard: true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                    note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                BankMark(identity: identity)
+                words.frame(maxWidth: .infinity, alignment: .leading)
             }
             if inPlay {
                 CardFigure(account: account.id, value: summary.balance) { shown in figure(shown) }
@@ -509,7 +535,7 @@ struct AccountHeroCard: View {
         let ink: Color = identity.look.ink.color
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                BankMark(identity: identity, onCard: true)
+                BankMark(identity: identity)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.name).font(.headline).lineLimit(2)
                     Text(place).font(.footnote.weight(.medium))
@@ -607,7 +633,7 @@ struct BankMovementRow: View {
     @ViewBuilder private func amount(_ look: Look) -> some View {
         let direction: AccountDirection = entry.cents < 0 ? .outgoing : .incoming
         if hidden {
-            Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+            Text(DashboardView.maskedAmount).foregroundStyle(IslandTheme.quiet)
         } else if look.own {
             Text(direction.formattedAmount(abs(entry.cents))).foregroundStyle(Color.primary)
         } else {
@@ -640,7 +666,7 @@ struct BankMovementRow: View {
         RecordRow(symbol: look.symbol, color: look.color, title: look.title) {
             amount(look)
         } details: {
-            facts.font(.footnote).foregroundStyle(Color.secondary)
+            facts.font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -673,9 +699,7 @@ struct BankMovementLink: View {
         case .income(let id):
             NavigationLink { IncomeDetailView(id: id) } label: { row }
         case .receipt(let id):
-            NavigationLink {
-                if model.notice(id: id)?.kind == "incoming" { TNGIncomingView(id: id) } else { TNGNoticeView(id: id) }
-            } label: { row }
+            NavigationLink { NoticePage(id: id) } label: { row }
         }
     }
 }
@@ -699,12 +723,12 @@ struct WaitingReceiptRow: View {
         let when: String = [recordDay(notice.date), recordTime(notice.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         RecordRow(symbol: "arrow.down.left", color: IncomeStyle.tint, title: party.isEmpty ? sourceLabel(notice.provider) : party) {
             if hidden {
-                Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+                Text(DashboardView.maskedAmount).foregroundStyle(IslandTheme.quiet)
             } else {
                 TransactionAmount(cents: notice.cents ?? 0, direction: .incoming)
             }
         } details: {
-            Text(when).font(.footnote).foregroundStyle(.secondary)
+            Text(when).font(.footnote).foregroundStyle(IslandTheme.quiet)
             Label(state, systemImage: "clock.fill").labelStyle(.tight).font(.footnote).foregroundStyle(IslandPalette.pumpkin)
         }
         .accessibilityElement(children: .combine)

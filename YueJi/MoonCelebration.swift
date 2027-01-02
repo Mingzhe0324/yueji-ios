@@ -190,7 +190,6 @@ struct MoonCard<Words: View>: View {
             .frame(maxWidth: .infinity).frame(height: Self.window)
             .background { MoonGlow(size: Self.window) }
             .background { StarFountain(beat: beat, count: stars, way: .window) }
-            .background { WindowClouds(light: MoonSky.light(hour: hour, dark: dark)) }
             .background { MoonSky(hour: hour, dark: dark) }
             .clipShape(RoundedRectangle(cornerRadius: Self.corner - Self.rim, style: .continuous))
     }
@@ -199,26 +198,6 @@ struct MoonCard<Words: View>: View {
         guard !still else { return .opacity }
         return .asymmetric(insertion: AnyTransition.offset(y: 480).animation(.spring(duration: 0.55, bounce: 0.22)),
                            removal: AnyTransition.offset(y: 480).animation(.easeIn(duration: 0.3)))
-    }
-}
-
-/// Two clouds under the moon of a card's window and two small ones further off, so the sky beside it isn't empty.
-private struct WindowClouds: View {
-    let light: MoonSky.Light
-    /// Where each stands (a part of the width, points above the lower edge), how wide it is and how clear.
-    private static let row: [(x: Double, up: Double, wide: Double, clear: Double)] = [
-        (0.09, 26, 152, 1), (0.94, 34, 130, 0.9), (0.2, 134, 58, 0.5), (0.83, 148, 46, 0.45),
-    ]
-    var body: some View {
-        let strong: Double = light == .dusk ? 0.55 : 1
-        Canvas { context, size in
-            for one in Self.row {
-                let place = SkyInk.place(context, Double(size.width) * one.x, Double(size.height) - one.up, scale: one.wide)
-                SkyArt.cloud(place, strength: one.clear * strong, dark: light == .night)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -243,17 +222,16 @@ struct MoonDusk: View {
 struct CheerCard: View {
     let message: String
     let close: () -> Void
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var mood: MoonMood = .curious
+    @State private var hops = 0
+    @State private var beat = 0
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "checkmark").font(.system(size: 28, weight: .bold)).foregroundStyle(IslandPalette.mint)
-                .frame(width: 68, height: 68)
-                .background(IslandPalette.mint.opacity(0.14), in: Circle())
-            Text(message).font(.title3.weight(.bold)).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+        MoonCard(mood: mood, hops: hops, beat: beat, stars: 30) {
+            EvenLines { Text(message) }.font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 4)
         }
-        .padding(.horizontal, 28).padding(.vertical, 28)
-        .frame(maxWidth: 300)
-        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
         .onTapGesture(perform: close)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(message)
@@ -261,9 +239,17 @@ struct CheerCard: View {
         .accessibilityAction { close() }
         .accessibilityIdentifier("celebration.card")
         .task {
-            Feedback.play(.reached)
-            do { try await Task.sleep(for: .seconds(2.4)) } catch { return }
-            close()
+            do {
+                if !reduceMotion { try await Task.sleep(for: .seconds(0.42)) }
+                mood = .cheer
+                hops += 1
+                beat += 1
+                Feedback.play(.reached)
+                try await Task.sleep(for: .seconds(0.9))
+                hops += 1
+                try await Task.sleep(for: .seconds(2.3))
+                close()
+            } catch { return }
         }
     }
 }
@@ -302,7 +288,7 @@ private struct DayCard: View {
                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(counted)))
                 .animation(reduceMotion ? nil : YueJiMotion.roll, value: counted)
             EvenLines { Text(StarWords.cheer(run: done.run, best: done.best, today: done.today)) }
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                 .multilineTextAlignment(.center)
                 .padding(.top, 5)
             WeekStars(week: week, place: done.place, width: 34, plucked: plucked, beat: beat)

@@ -60,16 +60,19 @@ final class UserWalkthroughTests: XCTestCase {
         app.swipeDown(); app.swipeDown()
         walkOpen("New entry", app.buttons["overview.manualEntry"].firstMatch)
         walkOpen("Record income", app.buttons["overview.recordIncome"].firstMatch)
+        walkOpen("Star path", app.buttons["overview.stars"].firstMatch)
         walkOpen("Insights & plans", app.buttons["overview.insights"].firstMatch) {
             self.walkOpen("Budget savings", self.app.buttons["overview.budgetSavings"].firstMatch)
-            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch)
+            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch) {
+                self.walkOpen("Year story", self.app.buttons["year.story"].firstMatch)
+            }
         }
     }
 
     private func walkLedger() {
         walkTab("Ledger")
         walkLook("Ledger")
-        walkOpen("Entry with friends (Sushi King)", walkButton(containing: "Sushi King"))
+        walkOpen("Shared entry (Sushi King)", walkButton(containing: "Sushi King"))
         walkOpen("Entry with items (Lotus's)", walkButton(containing: "Lotus"))
         let filters = app.buttons["ledger.filters.toggle"].firstMatch
         if walkReveal(filters) {
@@ -104,6 +107,7 @@ final class UserWalkthroughTests: XCTestCase {
         ("tools.savings", "Savings goals"), ("tools.challenges", "Challenges"), ("tools.debtPayoff", "Debt payoff"),
         ("tools.moneyHealth", "Money health"), ("tools.netWorth", "Net worth"), ("tools.forecast", "Month-end forecast"),
         ("tools.market", "Investments"), ("tools.taxRelief", "Tax relief"), ("tools.warranties", "Warranties"),
+        ("tools.bodyHealth", "Body health"),
     ]
 
     private func walkTools() {
@@ -126,11 +130,11 @@ final class UserWalkthroughTests: XCTestCase {
         walkOpen("Transfer", app.buttons["bankAccount.transfer"].firstMatch)
         walkOpen("Add account", app.buttons["bankAccount.add"].firstMatch)
         walkOpen("Accounts › Investments", app.buttons["bankAccount.investments"].firstMatch)
-        walkOpen("Accounts › Parking assistant", app.buttons["bankAccount.parking"].firstMatch)
+        walkOpen("Asset or debt", app.buttons["netWorth.add"].firstMatch)
     }
 
     private func walkFriends() {
-        walkTab("Friends")
+        walkTab("People")
         walkLook("Friends")
         let amy = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "friends.open", "Amy")
         walkOpen("Friend (Amy)", app.buttons.matching(amy).firstMatch)
@@ -144,18 +148,13 @@ final class UserWalkthroughTests: XCTestCase {
     private func walkSettings() {
         walkTab("Overview")
         walkOpen("Settings", app.buttons["overview.settings"].firstMatch) {
-            self.walkOpen("Settings › Account & sync", self.app.buttons["settings.account"].firstMatch) {
-                // Only an account that is signed in has a password to change.
-                let password = self.app.buttons["settings.accountSecurity"].firstMatch
-                if password.exists { self.walkOpen("Account & sync › Password", password) }
-            }
+            // Only an account that is signed in has a password to change.
+            let security = self.app.buttons["settings.accountSecurity"].firstMatch
+            if security.exists { self.walkOpen("Settings › Account security", security) }
             let pages: [String] = ["AI features", "Appearance & language", "Reminders & notifications", "Automatic recording",
-                                   "Spending categories", "Foreign currency", "Backups & export", "About MoneyTrack"]
+                                   "Spending categories", "Foreign currency", "Backups & export", "About YueJi"]
             for page in pages {
                 self.walkOpen("Settings › " + page, self.walkButton(beginning: page)) {
-                    if page == "Appearance & language" {
-                        self.walkOpen("Overview shortcuts", self.app.buttons["settings.shortcuts"].firstMatch)
-                    }
                     if page == "Spending categories" {
                         self.walkOpen("Remembered shops", self.walkButton(beginning: "Remembered shops"))
                     }

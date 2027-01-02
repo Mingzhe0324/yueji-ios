@@ -53,15 +53,16 @@ struct SavingsGoalsView: View {
         List {
             if model.ledger.savingsGoals.isEmpty {
                 IslandEmptyState(title: tr("第一个储蓄目标", "Your first savings goal", "Matlamat simpanan pertama"),
-                    message: tr("为新电脑、旅行或学习用品存钱，随时看到进度。", "Put money aside for a computer, a trip or school supplies, and see how far you are.", "Simpan wang untuk komputer, perjalanan atau alat belajar, dan lihat kemajuannya."),
-                    mood: .happy, symbol: "target") {
+                    message: tr("存进去的每一笔都会变成罐子里的星星。例如新电脑、旅行或学习用品。", "Whatever you put aside becomes stars in the jar: for a computer, a trip or school supplies.", "Setiap simpanan menjadi bintang di dalam balang: untuk komputer, perjalanan atau alat belajar."),
+                    mood: .happy, jar: true) {
                     Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
             if model.ledger.savingsGoals.count > 1 {
                 Section {
-                    PageHeadline(title: tr("一共存了", "Set aside in all", "Jumlah disimpan"), cents: model.ledger.savingsGoals.reduce(0) { $0 + $1.balance })
-                        .pageRow(top: 12, bottom: 12)
+                    let all: Int = model.ledger.savingsGoals.reduce(0) { $0 + $1.balance }
+                    DetailCard(tool: .savings, title: tr("一共存了", "Set aside in all", "Jumlah disimpan"), figure: .cents(all)) { _ in EmptyView() }
+                        .cardRow()
                 }.listSectionSpacing(8)
             }
             ForEach(model.ledger.savingsGoals) { goal in
@@ -86,8 +87,8 @@ struct SavingsGoalsView: View {
                 .accessibilityIdentifier("savings.budgetSavings")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat."))
-                    Text(tr("只在这里记录：不会移动资金，也不影响收支。", "Only tracked here: no money moves, and your totals stay the same.", "Hanya dijejak di sini: tiada wang dipindahkan, dan jumlah anda tidak berubah."))
+                    Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat.")).foregroundStyle(IslandTheme.quiet)
+                    Text(tr("只在这里记录：不会移动资金，也不影响收支。", "Only tracked here: no money moves, and your totals stay the same.", "Hanya dijejak di sini: tiada wang dipindahkan, dan jumlah anda tidak berubah.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -145,7 +146,7 @@ private struct SavingsGoalRow: View {
         let sums: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         let whole: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
         whole {
-            GoalRing(share: share, size: 54)
+            MiniJar(share: share)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(goal.name).font(.headline)
@@ -154,15 +155,16 @@ private struct SavingsGoalRow: View {
                 }
                 sums {
                     (Text(money(goal.balance).unbrokenAmounts).font(.title3.weight(.semibold))
-                     + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(.secondary))
+                     + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(IslandTheme.quiet))
                         .monospacedDigit().ledgerAmountMotion(goal.balance)
                         .lineLimit(large ? 3 : 1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: large)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     // Rounded down, so it says 100% only when it is.
-                    Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                    Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
+                ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
                 last {
-                    Text(goalLine).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    Text(goalLine).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !reached { Self.pill.rowActionSpot() }
                 }
@@ -238,19 +240,24 @@ private struct GoalIdea: Identifiable {
 private struct GoalIdeaChips: View {
     let pick: (GoalIdea) -> Void
     var body: some View {
-        FieldChips {
-            ForEach(GoalIdea.all) { idea in
-                Button { pick(idea) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
-                        Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(GoalIdea.all) { idea in
+                    Button { pick(idea) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
+                            Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(TilePressStyle())
+                    .accessibilityIdentifier("goal.idea")
                 }
-                .accessibilityIdentifier("goal.idea")
             }
         }
+        .scrollClipDisabled()
     }
 }
 
@@ -286,6 +293,7 @@ struct SavingsGoalEditor: View {
         return Calendar.app.date(byAdding: .month, value: months, to: Date())
     }
     @FocusState private var typingAmount: Bool
+    @State private var sum = AmountSum()
     @State private var describing = false
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     init(original: SavingsGoal? = nil) { self.original = original }
@@ -315,9 +323,9 @@ struct SavingsGoalEditor: View {
     private var amountSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
-                Text(tr("要存多少？", "How much do you need?", "Berapa yang diperlukan?")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                EntryAmountRow(amount: amount, currency: "MYR") {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typingAmount)
+                Text(tr("要存多少？", "How much do you need?", "Berapa yang diperlukan?")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
+                EntryAmountRow(amount: amount, sum: sum, currency: "MYR") {
+                    AmountField(amount: $amount, sum: $sum, typing: typingAmount).focused($typingAmount)
                         .accessibilityLabel(tr("目标金额", "Target amount", "Amaun sasaran")).accessibilityIdentifier("goal.amount")
                 }
             }
@@ -334,12 +342,12 @@ struct SavingsGoalEditor: View {
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityIdentifier("goal.monthly")
             }
             if hasDeadline && needed > 0 && contribution != needed {
-                ActionRow(title: tr("每月存 \(money(needed))", LocalizedPhrase("Set aside \(money(needed)) a month"), "Simpan \(money(needed)) sebulan"), symbol: "calendar", color: IslandPalette.sky) { monthly = Currency.input(needed, "MYR") }
+                Button(tr("每月存 \(money(needed))", LocalizedPhrase("Set aside \(money(needed)) a month"), "Simpan \(money(needed)) sebulan")) { monthly = Currency.input(needed, "MYR") }
             }
             if let projected, hasDeadline && projected > deadline {
-                ActionRow(title: tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini"), symbol: "calendar.badge.clock", color: IslandPalette.lavender) { deadline = projected }
+                Button(tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini")) { deadline = projected }
             }
-        } header: { Text(tr("计划", "Plan", "Pelan")) } footer: { Text(planLine) }
+        } header: { DashboardSectionHeader(title: tr("计划", "Plan", "Pelan")) } footer: { Text(planLine).foregroundStyle(IslandTheme.quiet) }
     }
     /// For those who would rather say it in a sentence.
     private var sentenceSection: some View {
@@ -351,7 +359,7 @@ struct SavingsGoalEditor: View {
                     HStack { Image(systemName: "sparkles"); Text(SavingsAIStatus.available ? tr("AI 整理成草稿", "Create AI draft", "Cipta draf AI") : tr("本地规则整理", "Create local draft", "Cipta draf tempatan")); if requesting { Spacer(); ProgressView() } }
                 }.disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
                 if SavingsAIStatus.available {
-                    ActionRow(title: tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)"), symbol: "list.bullet.rectangle.fill", color: IslandPalette.leaf) { applyLocalDraft() }
+                    Button(tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)")) { applyLocalDraft() }
                         .disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
                 }
                 if requesting { Button(tr("取消生成", "Cancel generation", "Batal penjanaan")) { requestTask?.cancel() } }
@@ -359,7 +367,7 @@ struct SavingsGoalEditor: View {
                     Text(tr("请缩短至 500 字以内，再生成草稿。", "Shorten your description to 500 characters to create a draft.", "Pendekkan penerangan kepada 500 aksara untuk mencipta draf."))
                         .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 }
-                Text(notice.isEmpty ? SavingsAIStatus.message : notice).id(aiRefresh).font(.footnote).foregroundStyle(.secondary)
+                Text(notice.isEmpty ? SavingsAIStatus.message : notice).id(aiRefresh).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -378,7 +386,7 @@ struct SavingsGoalEditor: View {
                 }.disabled(requesting)
                 sentenceSection
             }
-            .yuejiListSurface().numberPadBar(saves: readyCents) { save() }.entryFormSpacing().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar(saves: readyCents, sum: typingAmount ? SumKeys(sum: $sum, amount: $amount) : nil) { save() }.entryFormSpacing().yuejiSheetSurface()
             .startsTyping($typingAmount) { original == nil && amount.isEmpty }
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -495,11 +503,11 @@ struct SavingsGoalDetail: View {
                 Section {
                     let reached = goal.balance >= goal.target
                     VStack(spacing: 6) {
-                        GoalRing(share: Double(goal.balance) / Double(max(1, goal.target)), size: 132).padding(.bottom, 8)
+                        StarJar(share: Double(goal.balance) / Double(max(1, goal.target)), celebrate: celebrate, shone: showCard)
                         VStack(spacing: 2) {
                             HeroAmount(cents: goal.balance, size: figure).lineLimit(1).minimumScaleFactor(0.5)
                             Text((String(goal.percent) + "% · " + tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).unbrokenAmounts)
-                                .monospacedDigit().foregroundStyle(.secondary)
+                                .monospacedDigit().foregroundStyle(IslandTheme.quiet)
                                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(goal.percent)))
                             Text(reached ? tr("已达成", "Reached", "Tercapai") : (tr("还差 ", "Remaining ", "Baki ") + money(goal.target - goal.balance)).unbrokenAmounts)
                                 .font(.subheadline).monospacedDigit()
@@ -515,7 +523,7 @@ struct SavingsGoalDetail: View {
                         .padding(.top, 12)
                     }.frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
-                Section(tr("储蓄计划", "Savings plan", "Pelan simpanan")) {
+                Section(titled: tr("储蓄计划", "Savings plan", "Pelan simpanan")) {
                     if let date = goal.deadline {
                         LabeledContent(tr("目标日期", "Deadline", "Tarikh sasaran"), value: dateLabel(date))
                         let count = SavingsPlanMath.installments(until: date, from: Date())
@@ -526,11 +534,9 @@ struct SavingsGoalDetail: View {
                         }
                     }
                     if let monthly = goal.monthlyContribution { LabeledContent(tr("计划每月存入", "Planned monthly", "Simpanan bulanan"), value: money(monthly)) }
-                    Button { editing = true } label: {
-                        IslandRowLabel(title: tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan"), symbol: "slider.horizontal.3", color: IslandPalette.lavender)
-                    }
+                    Button(tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan")) { editing = true }
                 }
-                Section(tr("储蓄记录", "Savings history", "Sejarah simpanan")) {
+                Section(titled: tr("储蓄记录", "Savings history", "Sejarah simpanan")) {
                     if goal.entries.isEmpty { Text(tr("记录第一笔存入吧。", "Record your first contribution.", "Rekod simpanan pertama anda.")) }
                     ForEach(goal.entries.reversed()) { entry in
                         HStack {
@@ -572,8 +578,8 @@ struct SavingsGoalDetail: View {
                 cardWaits = true
                 celebrate += 1
                 Task { @MainActor in
-                    // The ring closes first.
-                    try? await Task.sleep(for: .seconds(0.8))
+                    // In case the jar isn't on the screen to tell when it has shone.
+                    try? await Task.sleep(for: .seconds(8))
                     showCard()
                 }
             }

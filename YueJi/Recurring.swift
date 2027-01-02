@@ -67,6 +67,8 @@ struct RecurringExpense: Codable, Identifiable, Equatable {
     var generation: Int? = nil
     /// Payments the user said aren't this schedule's.
     var ignoredPaymentIDs: [String]? = nil
+    /// The account it is paid from, for the entries added when it is due.
+    var bankAccountID: String? = nil
     var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: timeZoneID) ?? .current; return c }
     func occurrence(_ index: Int) -> Date? {
         guard index >= 0, index < 10_000 else { return nil }
@@ -108,7 +110,7 @@ struct RecurringExpense: Codable, Identifiable, Equatable {
               billingDay.map({ (1...31).contains($0) }) ?? true,
               reminderDays.map({ ReminderLead.options.contains($0) }) ?? true,
               (merchantKey?.count ?? 0) <= 200, (generation ?? 0) >= 0, (generation ?? 0) < 10_000,
-              (ignoredPaymentIDs?.count ?? 0) <= 200,
+              (ignoredPaymentIDs?.count ?? 0) <= 200, (bankAccountID?.count ?? 0) <= 200,
               cancelledAt.map({ $0.timeIntervalSince1970 >= 0 && $0.timeIntervalSince1970 < 4_102_444_800 }) ?? true else {
             throw LedgerError.invalid("固定消费资料无效。")
         }
@@ -123,8 +125,13 @@ extension Ledger {
         _ = try fx.myrCents()
         return fx
     }
+    /// Where a bill is paid from, as long as that account is still there.
+    func payingAccount(of rule: RecurringExpense) -> String? {
+        rule.bankAccountID.flatMap { id in bankAccounts.contains { $0.id == id } ? id : nil }
+    }
     // Called on app activation or the explicit Shortcuts action. Never claims an exact background timer.
     mutating func postDue(now: Date = Date(), only ruleID: String? = nil, force: Bool = false) throws {
+        if ruleID == nil { carryBudget(now: now); growSavings(now: now) }
         for i in recurring.indices {
             guard recurring[i].isTracking, ruleID == nil || recurring[i].id == ruleID,
                   recurring[i].autoPost || force else { continue }
@@ -142,7 +149,7 @@ extension Ledger {
                     } else {
                         let fx = try foreignAmount(minor: rule.minor, code: rule.currency)
                         let cents = try fx?.myrCents() ?? rule.minor
-                        expenses.append(Expense(merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
+                        expenses.append(Expense(bankAccountID: payingAccount(of: rule), merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
                     }
                     postedRecurring.insert(key)
                 }
@@ -238,7 +245,7 @@ extension Ledger {
                 return tr("已替换 \(name) 在 \(day) 的预计账目，只记一笔。", LocalizedPhrase("Replaced the scheduled \(name) entry for \(day), so it's recorded once."), "Menggantikan rekod berjadual \(name) untuk \(day), jadi ia direkod sekali.")
             case .uncertain(let name, let expected, let amount):
                 let day = dateLabel(expected)
-                return tr("可能是 \(name) 的续费（预计 \(day)，\(amount)），请在“固定”中确认。", LocalizedPhrase("May be your \(name) renewal (expected \(day), \(amount)). Confirm it in Recurring."), "Mungkin pembaharuan \(name) (dijangka \(day), \(amount)). Sahkan dalam Berulang.")
+                return tr("可能是 \(name) 的续费（预计 \(day)，\(amount)），请在「账单与订阅」中确认。", LocalizedPhrase("May be your \(name) renewal (expected \(day), \(amount)). Confirm it in Bills & subscriptions."), "Mungkin pembaharuan \(name) (dijangka \(day), \(amount)). Sahkan dalam Bil & langganan.")
             }
         }
     }
@@ -291,7 +298,11 @@ extension Ledger {
             guard canReplaceScheduled(expenses[s]) else { return unsureOutcome(rule: r, index: index) }
             let scheduled = expenses.remove(at: s)
             link(expenseID, to: key)
-            if let e = expenses.firstIndex(where: { $0.id == expenseID }) { expenses[e].category = scheduled.category }
+            if let e = expenses.firstIndex(where: { $0.id == expenseID }) {
+                expenses[e].category = scheduled.category
+                // The real payment often doesn't say where it was paid from; the bill does.
+                if expenses[e].lacksAccount { expenses[e].bankAccountID = scheduled.bankAccountID }
+            }
             return .replacedScheduled(name: rule.name, date: scheduled.date)
         }
         // The entry for that date was deleted earlier; the payment renews it.
@@ -377,7 +388,7 @@ extension Ledger {
         if !postedRecurring.contains(key) {
             let fx = try foreignAmount(minor: rule.minor, code: rule.currency)
             let cents = try fx?.myrCents() ?? rule.minor
-            expenses.append(Expense(merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
+            expenses.append(Expense(bankAccountID: payingAccount(of: rule), merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
             postedRecurring.insert(key)
         }
         recurring[r].nextIndex += 1
@@ -464,7 +475,7 @@ struct SubscriptionCandidate: Identifiable, Equatable {
     }
     /// A line for the notification of a payment that looks like part of one.
     var notificationHint: String {
-        kind.label + tr("，可在“固定”中确认。", ". Confirm it in Recurring if it is one.", ". Sahkan dalam Berulang jika ya.")
+        kind.label + tr("，可在「账单与订阅」中确认。", ". Confirm it in Bills & subscriptions if it is one.", ". Sahkan dalam Bil & langganan jika ya.")
     }
 }
 
@@ -676,7 +687,7 @@ struct SubscriptionChangeAlert: Identifiable {
             return name + ": " + Currency.display(previous, currency) + " → " + value +
                 tr("。请核对是否涨价或更换套餐，原固定金额未修改。", ". Check for a price or plan change; the saved amount is unchanged.", ". Semak perubahan harga atau pelan; amaun asal tidak berubah.")
         }
-        return name + " · " + value + tr("，可在固定消费中确认并添加。", ". Review and add it in Recurring expenses.", ". Semak dan tambah dalam Belanja berulang.")
+        return name + " · " + value + tr("，可在「账单与订阅」中确认并添加。", ". Review and add it in Bills & subscriptions.", ". Semak dan tambah dalam Bil & langganan.")
     }
 }
 
@@ -733,7 +744,7 @@ actor SubscriptionChangeNotifier {
             let content = UNMutableNotificationContent()
             let hidden = defaults.bool(forKey: "hideNotificationDetails")
             content.title = alert.title
-            content.body = hidden ? tr("打开 MoneyTrack 的固定消费查看。", "Open Recurring expenses in MoneyTrack.", "Buka Belanja berulang dalam MoneyTrack.") : alert.detail
+            content.body = hidden ? tr("打开月记的固定消费查看。", "Open Recurring expenses in YueJi.", "Buka Belanja berulang dalam YueJi.") : alert.detail
             content.sound = LedgerNotifications.automationSound
             content.userInfo = ["recordID": alert.ruleID ?? alert.expenseID, "recordKind": alert.ruleID == nil ? "expense" : "recurring"]
             do {
@@ -789,10 +800,51 @@ enum RenewalReminders {
         let components: DateComponents
         let title: String
         let body: String
+        /// What a tap opens.
+        var kind = "recurring"
+    }
+
+    /// A fixed deposit that matures or renews and an insurance premium that falls due: a week before, and the day before. The
+    /// time to end a deposit that renews by itself is before that day.
+    static func worthPlan(_ ledger: Ledger, now: Date = Date()) -> [Planned] {
+        var result: [Planned] = []
+        let calendar: Calendar = .app
+        // EPF has paid its dividend by 1 March in recent years. Its rate is new each time, so the person gives the new balance.
+        for item in ledger.netWorthItems where item.yearlyDividend != nil {
+            guard let fire = calendar.nextDate(after: now, matching: DateComponents(month: 3, day: 3, hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime) else { continue }
+            let name: String = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? item.group.label : item.name
+            result.append(Planned(identifier: prefix + "worth." + item.id + ".dividend", ruleID: item.id, fire: fire, components: calendar.triggerComponents(for: fire),
+                                  title: tr("月记 · 年度派息", "YueJi · Yearly dividend", "YueJi · Dividen tahunan"),
+                                  body: tr("\(name) 的派息通常这时已到账。查看余额（EPF 用 i-Akaun），再更新金额和派息率。", LocalizedPhrase("The dividend for \(name) is usually in by now. Check the balance (EPF: i-Akaun), then update it and the rate."), "Dividen \(name) biasanya sudah masuk sekarang. Semak baki (KWSP: i-Akaun), kemudian kemas kini amaun dan kadarnya."),
+                                  kind: "worth"))
+        }
+        for item in ledger.netWorthItems where item.group.hasDueDate {
+            guard let due = item.dueDate else { continue }
+            for lead in [7, 1] {
+                guard let day = calendar.date(byAdding: .day, value: -lead, to: calendar.startOfDay(for: due)),
+                      let fire = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day), fire > now else { continue }
+                let date: String = dateLabel(due)
+                let deposit: Bool = item.group == .fixedDeposit
+                let again: Bool = item.renewsItself
+                let name: String = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? item.group.label : item.name
+                let matures: String = again
+                    ? tr("\(name) 将在 \(date) 自动续存。想取出的话，请在那之前告诉银行。", LocalizedPhrase("\(name) renews by itself on \(date). To take it out, tell your bank before then."), "\(name) diperbaharui sendiri pada \(date). Untuk mengeluarkannya, beritahu bank sebelum itu.")
+                    : tr("\(name) 将在 \(date) 到期。", LocalizedPhrase("\(name) matures on \(date)."), "\(name) matang pada \(date).")
+                result.append(Planned(identifier: prefix + "worth." + item.id + "." + String(lead), ruleID: item.id, fire: fire,
+                                      components: calendar.triggerComponents(for: fire),
+                                      title: deposit && again ? tr("月记 · 定期存款续存", "YueJi · Fixed deposit renews", "YueJi · Deposit tetap diperbaharui")
+                                          : deposit ? tr("月记 · 定期存款到期", "YueJi · Fixed deposit matures", "YueJi · Deposit tetap matang")
+                                          : tr("月记 · 保费提醒", "YueJi · Insurance premium", "YueJi · Premium insurans"),
+                                      body: deposit ? matures
+                                          : tr("\(name) 的保费应在 \(date) 缴付。", LocalizedPhrase("The premium for \(name) is due on \(date)."), "Premium \(name) perlu dibayar pada \(date)."),
+                                      kind: "worth"))
+            }
+        }
+        return result
     }
 
     static func plan(_ ledger: Ledger, now: Date = Date()) -> [Planned] {
-        var result: [Planned] = []
+        var result: [Planned] = worthPlan(ledger, now: now)
         for rule in ledger.recurring where rule.isTracking {
             guard let lead = rule.reminderDays, let first = rule.upcomingIndex(now: now) else { continue }
             let c = rule.calendar
@@ -812,8 +864,8 @@ enum RenewalReminders {
     }
     static func title(_ rule: RecurringExpense) -> String {
         rule.displayKind == .subscription
-            ? tr("MoneyTrack · 续费提醒", "MoneyTrack · Renewal reminder", "MoneyTrack · Peringatan pembaharuan")
-            : tr("MoneyTrack · 账单提醒", "MoneyTrack · Bill reminder", "MoneyTrack · Peringatan bil")
+            ? tr("月记 · 续费提醒", "YueJi · Renewal reminder", "YueJi · Peringatan pembaharuan")
+            : tr("月记 · 账单提醒", "YueJi · Bill reminder", "YueJi · Peringatan bil")
     }
     /// "Spotify is expected to renew in 3 days (3 Nov 2026) for RM 15.90." The date is always
     /// an expectation, and a bill's amount is "about". With notification details hidden, the
@@ -822,8 +874,8 @@ enum RenewalReminders {
         let date = dateLabel(expected)
         if UserDefaults.standard.bool(forKey: "hideNotificationDetails") {
             return rule.displayKind == .subscription
-                ? tr("有一项订阅预计在 \(date) 续费。打开 MoneyTrack 查看。", LocalizedPhrase("A subscription is expected to renew on \(date). Open MoneyTrack for details."), "Satu langganan dijangka diperbaharui pada \(date). Buka MoneyTrack untuk butiran.")
-                : tr("有一项账单预计在 \(date) 到期。打开 MoneyTrack 查看。", LocalizedPhrase("A bill is expected to be due on \(date). Open MoneyTrack for details."), "Satu bil dijangka perlu dibayar pada \(date). Buka MoneyTrack untuk butiran.")
+                ? tr("有一项订阅预计在 \(date) 续费。打开月记查看。", LocalizedPhrase("A subscription is expected to renew on \(date). Open YueJi for details."), "Satu langganan dijangka diperbaharui pada \(date). Buka YueJi untuk butiran.")
+                : tr("有一项账单预计在 \(date) 到期。打开月记查看。", LocalizedPhrase("A bill is expected to be due on \(date). Open YueJi for details."), "Satu bil dijangka perlu dibayar pada \(date). Buka YueJi untuk butiran.")
         }
         let name = rule.name, amount = Currency.display(rule.minor, rule.currency)
         if rule.displayKind == .subscription {
@@ -849,7 +901,7 @@ enum RenewalReminders {
         let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix) }
         let stale = pending.map(\.identifier).filter { !wantedIDs.contains($0) }
         if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
-        let followed = Set(ledger.recurring.filter { $0.isTracking && $0.reminderDays != nil }.map(\.id))
+        let followed = Set(ledger.recurring.filter { $0.isTracking && $0.reminderDays != nil }.map(\.id) + ledger.netWorthItems.map(\.id))
         let delivered = await center.deliveredNotifications().map(\.request).filter {
             $0.identifier.hasPrefix(prefix) && !followed.contains($0.content.userInfo["recordID"] as? String ?? "")
         }
@@ -873,7 +925,7 @@ enum RenewalReminders {
         content.body = item.body
         content.sound = LedgerNotifications.automationSound
         content.threadIdentifier = "yueji.renewal"
-        content.userInfo = ["recordID": item.ruleID, "recordKind": "recurring"]
+        content.userInfo = ["recordID": item.ruleID, "recordKind": item.kind]
         return UNNotificationRequest(identifier: item.identifier, content: content,
                                      trigger: UNCalendarNotificationTrigger(dateMatching: item.components, repeats: false))
     }

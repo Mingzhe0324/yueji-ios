@@ -83,8 +83,27 @@ import CoreMotion
     }
 
     /// An entry was saved while `tab` is in view. Returns whether a star takes it to that tab's total.
-    /// Nothing flies since 3.0.0: the total simply counts up.
-    @discardableResult func carrySaved(to tab: Int) -> Bool { false }
+    @discardableResult func carrySaved(to tab: Int) -> Bool {
+        guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: Self.screen) else { return false }
+        takeUp()
+        starGoal = Self.beside(goal, screen: Self.screen)
+        // The chime waits for the star.
+        let told: Bool = ArrivalCue.shared.carry()
+        star?.cancel()
+        star = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.starWait))
+            FeedbackSounds.shared.play(.flight)
+            await fly(seconds: Self.starFlight)
+            // The total may have moved a little since it set out.
+            landed = Self.beside(frame(of: .total(tab)) ?? goal, screen: Self.screen)
+            starGoal = nil
+            starFlies = false
+            starLandings += 1
+            if tab == 0 { MoonHeart.shared.cheer() }
+            if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
+        }
+        return true
+    }
     /// The next star sets out where a form's moon let go of its own, if one just did.
     private func takeUp() {
         starFlies = false
@@ -105,12 +124,42 @@ import CoreMotion
     }
 
     /// Money is about to be moved between two accounts. When both cards can be seen, their balances wait for the star.
-    func expectMove(from first: String, to second: String) {}
+    func expectMove(from first: String, to second: String) {
+        guard starGoal == nil, !moonFlying, first != second, card(first) != nil, card(second) != nil else { return }
+        waiting = [first, second]
+    }
     /// It came to nothing.
     func forgetMove() { if !waiting.isEmpty { waiting = [] } }
     /// It has been moved: a star fetches it from the first card, whose balance falls, and takes it to the second, whose
     /// balance rises.
-    func carryMove(from first: String, to second: String) { forgetMove() }
+    func carryMove(from first: String, to second: String) {
+        guard waiting.contains(first), waiting.contains(second), starGoal == nil, !moonFlying,
+              let here = card(first), let there = card(second) else { forgetMove(); return }
+        takeUp()
+        starGoal = Self.beside(here, screen: Self.screen)
+        // Two flights: what follows from it waits for the second to end, also on a busy phone.
+        let told: Bool = ArrivalCue.shared.carry(atMost: ArrivalCue.longest * 2)
+        star?.cancel()
+        star = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.starWait))
+            FeedbackSounds.shared.play(.flight)
+            await fly(seconds: Self.starFlight * 0.85)
+            let one: CGRect = frame(of: .card(first)) ?? here
+            touch(first, at: one)
+            FeedbackSounds.shared.play(.pluck2, volume: 0.5); FeedbackHaptics.play(.tick(0.45))
+            // On at once: it only dips into the first card.
+            let dip: CGRect = Self.beside(one, screen: Self.screen)
+            starFrom = CGPoint(x: dip.midX, y: dip.midY)
+            starHops = true
+            starGoal = Self.beside(frame(of: .card(second)) ?? there, screen: Self.screen)
+            await fly(seconds: Self.starFlight)
+            starGoal = nil
+            starFlies = false
+            starHops = false
+            touch(second, at: frame(of: .card(second)) ?? there)
+            if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
+        }
+    }
     private func touch(_ account: String, at place: CGRect) {
         landed = Self.beside(place, screen: Self.screen)
         starLandings += 1

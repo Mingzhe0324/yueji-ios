@@ -15,6 +15,54 @@ enum IslandTheme {
     static let paper = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
     static let line = Color(uiColor: .separator)
+    /// Small words beside the main ones: names of figures, dates, notes. The system's grey is too pale on white for their
+    /// size, so this one is a step darker, and darker still with Increase Contrast.
+    static let quiet = Color(uiColor: UIColor { traits in
+        let strong: Bool = traits.accessibilityContrast == .high
+        if traits.userInterfaceStyle == .dark { return UIColor(red: 235 / 255, green: 235 / 255, blue: 245 / 255, alpha: strong ? 0.86 : 0.7) }
+        return UIColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: strong ? 0.94 : 0.8)
+    })
+}
+/// A card's title and a row's figure written as plain text take the quiet grey, like the titles and figures the app
+/// draws itself. SwiftUI's own are paler.
+extension Section where Parent == Text, Content: View, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { Text(title).foregroundStyle(IslandTheme.quiet) })
+    }
+}
+extension LabeledContent where Label == Text, Content == Text {
+    init(_ title: String, value: String) {
+        self.init(content: { Text(value).foregroundStyle(IslandTheme.quiet) }, label: { Text(title) })
+    }
+}
+/// Rows fade out before they reach the tab bar or the buttons at a page's foot, so nothing is read through them. The page
+/// is plain again just above a bar: glass turns grey, with pale letters, as soon as something dark lies under it.
+private struct FootFade: View {
+    /// How far above the foot the fade begins, and how tall its see-through part is.
+    static func reach(foot: CGFloat) -> (rise: CGFloat, clear: CGFloat) {
+        // Without a home indicator or a bar there is nothing to keep clear.
+        if foot < 1 { return (0, 0) }
+        // The home indicator alone, or the keyboard, which hides the page itself.
+        if foot < 44 || foot > 200 { return (8, 24) }
+        return (32, 28)
+    }
+    var body: some View {
+        GeometryReader { proxy in
+            let foot: CGFloat = proxy.safeAreaInsets.bottom
+            let reach = Self.reach(foot: foot)
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: IslandTheme.paper.opacity(0), location: 0),
+                                       .init(color: IslandTheme.paper.opacity(0.7), location: 0.6),
+                                       .init(color: IslandTheme.paper, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: reach.clear)
+                IslandTheme.paper.frame(height: max(0, foot + reach.rise - reach.clear))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .offset(y: foot)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
 }
 
 /// Icon and category colours: the system palette, as in Settings and Apple Card.
@@ -54,8 +102,7 @@ extension EnvironmentValues {
 }
 
 /// The page behind every tab: the system's grouped background, lit by the sky of the moment (`LivingSky`) or by a
-/// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours, and what else is in the
-/// sky stays beside the words (`SkySceneLayer`).
+/// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours.
 struct AmbientGlowBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -109,18 +156,47 @@ struct AmbientGlowBackdrop: View {
         }
     }
     private func surface(date: Date) -> some View {
+        let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.palette : nil
         let dark: Bool = scheme == .dark
-        let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.light(dark: dark) : nil
-        let strength: Double = festive == nil ? (dark ? 0.5 : 0.3) : Festival.strength(dark: dark)
+        // Stars belong to a night sky; a festival brings its own.
+        let stars: Bool = dark && festive == nil && daylight && DaylightPalette.isNight(hour: hour(date))
         return IslandTheme.paper
             .overlay {
                 if !plain {
-                    LivingSky(colors: colors(at: date, festive: festive), strength: strength, moving: moving)
+                    LivingSky(colors: colors(at: date, festive: festive), strength: dark ? 0.5 : 0.3, stars: stars, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
+                    if stars && moving { FallingStar() }
                 }
             }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// During a festival (or one previewed in Settings), its gentle motion over a tab's page: snow falling at Christmas,
+/// lanterns rising at Mid-Autumn. It takes no touches and runs only on the tab in view; never with Reduce Motion,
+/// Low Power Mode, or Animations or Festival themes off.
+struct FestivalMotionLayer: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.ambientActive) private var active
+    @AppStorage("playfulAnimations") private var animateChanges = true
+    @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(Festival.previewKey) private var festivalPreview = ""
+    var body: some View {
+        if festivals && animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled,
+           let festival = Festival.showing(on: Date(), preview: festivalPreview) {
+            FestivalParticles(effect: festival.effect)
+                .ignoresSafeArea()
+        }
+    }
+}
+
+/// The page of the five tabs: its light, then the festival's motion. Snow and lanterns drift behind the cards and the
+/// words, so nothing ever crosses a figure.
+private struct FestivePage: View {
+    var body: some View {
+        AmbientGlowBackdrop().overlay { FestivalMotionLayer() }
     }
 }
 
@@ -212,7 +288,8 @@ struct YueJiBarAppearance: ViewModifier {
             // Liquid Glass: the system draws floating glass bars over the content with
             // its own scroll-edge effect, exactly as in iOS 26/27. MainView also sets the
             // app's light/dark choice on the window, so the bars always follow it.
-            content.toolbarColorScheme(scheme, for: .navigationBar, .tabBar)
+            // Not for the tab bar: a scheme of its own takes the tint away, and the chosen tab looked like the others.
+            content.toolbarColorScheme(scheme, for: .navigationBar)
         } else {
             content
                 // Keep native chrome in the same resolved theme as the page. A
@@ -223,21 +300,13 @@ struct YueJiBarAppearance: ViewModifier {
         }
     }
 }
-/// The line under a large title, as in iOS 26/27 and Apple's iOS 27 UI kit. The system's own subtitle is lettered in two other
-/// ways, small under the large title and in Helvetica in the small bar, where it is also cut off. This one has the app's
-/// lettering, and the small bar shows the title alone, as on the other tabs. Earlier systems show the title alone.
+/// The subtitle under a large title, as in iOS 26/27 and Apple's iOS 27 UI kit.
+/// Earlier systems show the title alone.
 private struct YueJiNavigationSubtitle: ViewModifier {
     let text: String
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.toolbar {
-                ToolbarItem(placement: .largeSubtitle) {
-                    Text(text).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                        // The bar offers less height than the words need; they would shrink.
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
+            content.navigationSubtitle(Text(text).foregroundStyle(IslandTheme.quiet))
         } else { content }
     }
 }
@@ -245,13 +314,11 @@ extension View {
     func yuejiSubtitle(_ text: String) -> some View { modifier(YueJiNavigationSubtitle(text: text)) }
 }
 private struct YueJiListSurface: ViewModifier {
-    /// The tabs' root pages get the kit's softly lit page and a large title. Every other page is as
-    /// plain as the entry form: a small title, the first card close under it, and as much room between the cards.
-    var head: SkyHead?
+    /// The tabs' root pages get the kit's softly lit page and a large title. Every other page is as plain as the entry
+    /// form: a small title, the first card close under it, and as much room between the cards.
+    var glow = false
     @ViewBuilder func body(content: Content) -> some View {
-        if head != nil {
-            surface(content)
-        } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
+        if glow { surface(content) } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
     }
     private func surface(_ content: Content) -> some View {
         content.listStyle(.insetGrouped)
@@ -259,9 +326,8 @@ private struct YueJiListSurface: ViewModifier {
             .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background {
-                if head != nil { AmbientGlowBackdrop() } else { IslandBackdrop() }
-            }
+            .overlay { FootFade() }
+            .background { if glow { FestivePage() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -282,13 +348,14 @@ private struct YueJiScrollEdge: ViewModifier {
 extension View {
     func yuejiListSurface() -> some View { modifier(YueJiListSurface()) }
     /// A tab's root list: the grouped list over the kit's softly lit page.
-    func yuejiDashboardSurface(_ head: SkyHead) -> some View { modifier(YueJiListSurface(head: head)) }
+    func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
             .disclosureGroupStyle(QuietDisclosureStyle())
+            .overlay { FootFade() }
             .modifier(YueJiScrollEdge(softTop: softTop))
-            .background { if glow { AmbientGlowBackdrop().ignoresSafeArea() } else { IslandBackdrop() } }
+            .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge(softTop: softTop))
@@ -345,42 +412,6 @@ private struct YueJiTabBarMotion: ViewModifier {
     }
 }
 
-extension View {
-    /// The buttons at the foot of a page. What scrolls beneath them dissolves, as it does under the tab bar, instead of being
-    /// read between and behind them.
-    @ViewBuilder func footBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
-        let foot = bar().background { FootVeil() }
-        if #available(iOS 26.0, *) {
-            safeAreaBar(edge: .bottom, spacing: 0) { foot }
-        } else {
-            safeAreaInset(edge: .bottom, spacing: 0) { foot }
-        }
-    }
-}
-
-/// The page's own colour rising behind the buttons at its foot, so no pale half-words stand between them.
-private struct FootVeil: View {
-    var body: some View {
-        LinearGradient(stops: [Gradient.Stop(color: IslandTheme.paper.opacity(0), location: 0),
-                               Gradient.Stop(color: IslandTheme.paper.opacity(0.94), location: 0.28),
-                               Gradient.Stop(color: IslandTheme.paper, location: 0.42)], startPoint: .top, endPoint: .bottom)
-            .padding(.top, -34)
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
-struct YueJiActionBarSurface: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    func body(content: Content) -> some View {
-        content.background {
-            if reduceTransparency { IslandTheme.paper }
-            // The capsule buttons already provide their own native material.
-            // Keep this safe-area spacer clear during normal scrolling.
-        }
-    }
-}
-
 /// Opens Ledger on a month, as the Overview's "View all" does for its recent entries.
 struct LedgerMonthRequest: Equatable {
     let month: Date
@@ -410,7 +441,7 @@ struct MainView: View {
     /// A new entry from the quick-add bar above the tab bar (iOS 26).
     /// The app appears through the opening's moon; a plain fade without animations.
     private var openingExit: AnyTransition {
-        .opacity.animation(.easeOut(duration: 0.24))
+        reduceMotion || !playful ? .opacity : .openingIris
     }
     /// The Overview's sky and the bank cards answer to the phone in the hand while they are in view.
     private var followsPhone: Bool {
@@ -418,9 +449,13 @@ struct MainView: View {
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
     private func finishLaunchIfReady() {
+        let opening: Bool = openingEnabled && !model.didFinishLaunch
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) {
             _ = model.finishLaunchIfReady(openingEnabled: openingEnabled, openingFinished: logoFinished)
         }
+        // The opening's moon goes on to its place on the Overview.
+        guard opening, model.didFinishLaunch, playful, !reduceMotion else { return }
+        MoonStage.shared.leaveOpening()
     }
     /// Apply the app's light/dark choice to the app window as well, so chrome UIKit draws
     /// (the glass bars, the status bar, alerts) always follows it, not only SwiftUI views.
@@ -527,7 +562,7 @@ struct MainView: View {
             ExpensesView(isActive: selectedTab == 1, monthRequest: $ledgerMonthRequest).ledgerFeedback().modifier(YueJiBarAppearance()).environment(\.ambientTab, 1).environment(\.ambientActive, selectedTab == 1).tag(1).tabItem { Label(tr("账本", "Ledger", "Lejar"), systemImage: "list.bullet.rectangle.fill") }
             NavigationStack { OverviewToolsView() }.ledgerFeedback().modifier(YueJiBarAppearance()).environment(\.ambientTab, 2).environment(\.ambientActive, selectedTab == 6).tag(6).tabItem { Label(tr("工具", "Tools", "Alat"), systemImage: "square.grid.2x2.fill") }
             BankAccountsView().ledgerFeedback().modifier(YueJiBarAppearance()).environment(\.ambientTab, 3).environment(\.ambientActive, selectedTab == 5).tag(5).tabItem { Label(tr("账户", "Accounts", "Akaun"), systemImage: "building.columns.fill") }
-            FriendsView().ledgerFeedback().modifier(YueJiBarAppearance()).environment(\.ambientTab, 4).environment(\.ambientActive, selectedTab == 3).tag(3).tabItem { Label(tr("分账", "Friends", "Rakan"), systemImage: "person.2.fill") }
+            FriendsView().ledgerFeedback().modifier(YueJiBarAppearance()).environment(\.ambientTab, 4).environment(\.ambientActive, selectedTab == 3).tag(3).tabItem { Label(tr("分账", "People", "Orang"), systemImage: "person.2.fill") }
         }.tint(ink).modifier(YueJiTabBarMotion())
             .task(id: model.ledgerRevision) {
                 // Prepare the saved month while Overview is visible, before the
@@ -554,10 +589,11 @@ struct MainView: View {
                     .accessibilityIdentifier("launch.loading")
             }
             if !model.didFinishLaunch && openingEnabled {
-                BrandOpeningView(ready: model.loaded) {
+                OpeningAnimationView(sound: !model.isPreview, ready: model.loaded, handsOver: playful && !reduceMotion, skipped: logoFinished) {
                     logoFinished = true
                     finishLaunchIfReady()
                 }
+                // Full screen before the reveal, so its iris centres on the moon.
                 .ignoresSafeArea()
                 // The departing visual layer must not intercept the ready toolbar, for
                 // touches or for accessibility hit-testing.
@@ -577,6 +613,10 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
+            if model.didFinishLaunch { MoonWordsLayer().zIndex(3.4) }
+            MoonFlightLayer().zIndex(4)
+            DayCardLayer().zIndex(5)
+            MilestoneLayer().zIndex(6)
             // The ledger wouldn't open: offer a way forward rather than waiting on the loading screen for ever.
             if !model.loaded, let failure = model.launchFailure {
                 LedgerRecoveryView(failure: failure)
@@ -597,6 +637,7 @@ struct MainView: View {
             .onChange(of: model.loaded) { _, loaded in
                 if loaded { finishLaunchIfReady() }
             }
+            .modifier(StarKeeper(front: phase == .active && model.didFinishLaunch))
             .modifier(WidgetsFollowSettings())
             .onChange(of: appearance, initial: true) { _, value in applyWindowAppearance(value) }
             .task(id: model.didFinishLaunch && phase == .active) {
@@ -610,11 +651,18 @@ struct MainView: View {
                 guard !Task.isCancelled else { return }
                 if let error = await AutomationRecovery.shared.retryPending() { model.error = error }
                 guard !Task.isCancelled else { return }
+                // Notices an older version couldn't read may be clear now; only then is anything written.
+                var trial: Ledger = model.ledger
+                if trial.readUnclearNotices() > 0 { _ = try? await model.mutate({ $0.readUnclearNotices() }, postRecurring: false) }
+                guard !Task.isCancelled else { return }
                 await model.refresh(postRecurring: false)
                 openPendingNotification()
                 // A slow exchange-rate service must not delay the local backup.
                 await AutoBackup.run()
                 await AutomaticRates.shared.refreshSaved()
+                let answers: [String: BankNotificationAnalysis] = await BankNotificationAI.readWaiting(model.ledger, store: .shared)
+                var tried: Ledger = model.ledger
+                if !answers.isEmpty, tried.takeAnalyses(answers) > 0 { _ = try? await model.mutate({ $0.takeAnalyses(answers) }, postRecurring: false) }
                 guard !Task.isCancelled else { return }
                 await model.refresh(postRecurring: false)
                 openPendingNotification()
@@ -704,7 +752,7 @@ struct MainView: View {
             .sheet(item: rootAllocation, onDismiss: { openPendingNotification(); openPendingInbox() }) { request in
                 IncomeAllocationSheet(request: request).environmentObject(model)
             }
-            .alert(tr("MoneyTrack", "MoneyTrack", "MoneyTrack"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            .alert(tr("月记", "YueJi", "YueJi"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
                 if !model.loaded {
                     Button(tr("重试", "Retry", "Cuba lagi")) {
                         model.error = nil
@@ -792,16 +840,13 @@ struct YueJiSolidButtonStyle: ButtonStyle {
 
 private struct YueJiSolidButtonBody: View {
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let configuration: ButtonStyleConfiguration
     let color: Color?
     var body: some View {
         let base: Color = color ?? Color.primary
-        let ink: Color = enabled ? base : Color.secondary
+        let ink: Color = enabled ? base : IslandTheme.quiet
         let wash: Double = color == nil ? 0.05 : 0.13
         configuration.label
-            // In a list a label keeps its symbol a row's icon column away from the words; in a button they stand together.
-            .labelStyle(TightLabelStyle(spacing: 8))
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
             .foregroundStyle(ink)
@@ -813,10 +858,8 @@ private struct YueJiSolidButtonBody: View {
                     .overlay(Capsule().fill(base.opacity(enabled ? wash : 0.04)))
                     .overlay(Capsule().strokeBorder(ink.opacity(0.3), lineWidth: 1))
             }
+            .opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.88 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.97 : 1)
-            .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press, value: configuration.isPressed)
     }
 }
 
@@ -918,7 +961,7 @@ private struct NotificationBannerCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 if !message.isEmpty && message != title {
-                    Text(message).font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(message).font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.foregroundStyle(.primary).frame(minHeight: 44)
@@ -928,14 +971,14 @@ private struct NotificationBannerCard: View {
         HStack(spacing: 4) {
             if let action, actionTitle == nil {
                 Button { if interaction.canActivate { action() } } label: { label.contentShape(Rectangle()) }
-                    .buttonStyle(ElegantPressStyle()).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message))
+                    .buttonStyle(.plain).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message))
                     .accessibilityAction { if !interaction.exiting { action() } }
             } else { label.accessibilityElement(children: .ignore).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message)) }
             if !typeSize.isAccessibilitySize { explicitAction }
             Button { if interaction.canActivate { interaction.dismiss?() } } label: {
-                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(TilePressStyle()).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
+            }.buttonStyle(.plain).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
                 .accessibilityAction { interaction.dismiss?() }
         }
         if typeSize.isAccessibilitySize { explicitAction.padding(.leading, 40) }
@@ -950,8 +993,8 @@ private struct NotificationBannerCard: View {
         if let actionTitle, let action {
             Button { if interaction.canActivate { action() } } label: {
                 Text(actionTitle).font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).faintWhenDisabled()
-            }.buttonStyle(TilePressStyle()).foregroundStyle(IslandTheme.accent).disabled(!actionEnabled)
+                    .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44)
+            }.buttonStyle(.plain).foregroundStyle(IslandTheme.accent).disabled(!actionEnabled)
                 .accessibilityAction { if actionEnabled && !interaction.exiting { action() } }
         }
     }
@@ -963,6 +1006,7 @@ private struct LedgerFeedbackHost: ViewModifier {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var owner = UUID()
     @State private var splitting: Expense?
+    @State private var editing: Expense?
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     var modal = false
     private var visible: Bool { model.feedbackOwners.isVisible(modal ? owner : nil) }
@@ -1001,6 +1045,12 @@ private struct LedgerFeedbackHost: ViewModifier {
             // The income amount sheet opens over the modal screen whose prompt asked for it.
             .sheet(item: modalAllocation) { request in IncomeAllocationSheet(request: request).environmentObject(model) }
             .sheet(item: $splitting) { entry in ExpenseEditor(original: entry, startWithSplit: true).environmentObject(model) }
+            .sheet(item: $editing) { entry in ExpenseEditor(original: entry).environmentObject(model) }
+    }
+    private func edit(_ entry: Expense?, token: UUID) {
+        guard let entry, let current = model.expense(id: entry.id) else { return }
+        model.dismissSavedNotice(id: token)
+        editing = current
     }
     private func split(_ entry: Expense?, token: UUID) {
         guard let entry, let current = model.expense(id: entry.id) else { return }
@@ -1047,7 +1097,7 @@ private struct LedgerFeedbackHost: ViewModifier {
                                   } catch { model.error = error.localizedDescription }
                               }
                           }.disabled(model.deletionInFlight)
-                            .yuejiSecondaryButton().accessibilityIdentifier("automation.undoEntry")
+                            .buttonStyle(.bordered).accessibilityIdentifier("automation.undoEntry")
                       }
                     }
                 }.id(notice.id).transition(bannerTransition)
@@ -1074,9 +1124,10 @@ private struct LedgerFeedbackHost: ViewModifier {
                 SwipeDismissBanner(onDismiss: { model.dismissSavedNotice(id: token) },
                     onInteraction: { model.setBannerInteraction(id: token.uuidString, active: $0) }) { interaction in
                     let shared: Expense? = model.feedbackSplit
+                    let saved: Expense? = model.feedbackEdit
                     NotificationBannerCard(title: model.feedbackMessage, message: model.feedbackDetail, interaction: interaction,
-                                           actionTitle: shared == nil ? nil : tr("分账", "Split", "Bahagi"),
-                                           action: shared == nil ? nil : { split(shared, token: token) })
+                                           actionTitle: shared != nil ? tr("分账", "Split", "Bahagi") : saved != nil ? tr("编辑", "Edit", "Edit") : nil,
+                                           action: shared != nil ? { split(shared, token: token) } : saved != nil ? { edit(saved, token: token) } : nil)
                 }.id(token).transition(bannerTransition)
             }
         }
@@ -1097,7 +1148,11 @@ struct AutomaticRecordDeletion: ViewModifier {
     private var deleteButton: some View {
         Button(role: .destructive) { confirming = true } label: {
             Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
-        }.tint(IslandPalette.coral).disabled(notice == nil)
+        }.disabled(notice == nil)
+    }
+    func body(content: Content) -> some View {
+        content
+            .toolbar { if detail { ToolbarItem(placement: .topBarTrailing) { deleteButton } } }
             .confirmationDialog(tr("删除这笔自动记录？", "Delete this automatic record?", "Padam rekod automatik ini?"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                     guard let notice else { return }
@@ -1108,14 +1163,11 @@ struct AutomaticRecordDeletion: ViewModifier {
                 }
                 Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
             } message: {
-                Text(tr("关联消费及其分账、退款会一并删除；此收款生成的还款也会撤销。其他银行的记录不受影响。删除后可撤销。", "Linked expenses, splits and refunds are deleted; repayments created by this receipt are reversed. Other bank records stay. You can undo this deletion.", "Belanja, bahagian dan pulangan berkaitan dipadam; bayaran rakan daripada penerimaan ini dibatalkan. Rekod bank lain kekal. Pemadaman boleh dibatalkan."))
+                Text(tr("关联消费及其分账、退款会一并删除；此收款生成的还款也会撤销。其他银行的记录不受影响。删除后可撤销。", "Linked expenses, splits and refunds are deleted; repayments created by this receipt are reversed. Other bank records stay. You can undo this deletion.", "Belanja, bahagian dan pulangan berkaitan dipadam; bayaran hutang daripada penerimaan ini dibatalkan. Rekod bank lain kekal. Pemadaman boleh dibatalkan."))
             }
             .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
                 Button("OK", role: .cancel) { failure = nil }
             } message: { Text(failure ?? "") }
-    }
-    func body(content: Content) -> some View {
-        content.toolbar { if detail { ToolbarItem(placement: .topBarTrailing) { deleteButton } } }
     }
 }
 
@@ -1191,26 +1243,13 @@ struct NotificationDestinationView: View {
             if target.kind == "summary" {
                 NavigationStack {
                     List {
-                        let waiting: Int = model.readIndex.reviewItems.count
-                        if waiting > 0 {
-                            Section {
-                                NavigationLink { LedgerReviewQueue() } label: {
-                                    IslandRowLabel(title: tr("待核对", "To review", "Untuk disemak"), symbol: "checklist", color: IslandPalette.pumpkin,
-                                                   value: String(waiting), alert: true)
-                                }
+                        NavigationLink { LedgerReviewQueue() } label: { Label(tr("待核对", "To review", "Untuk disemak"), systemImage: "checklist") }
+                        ForEach(model.ledger.expenses.sorted { $0.date > $1.date }.prefix(30)) { entry in
+                            NavigationLink { ExpenseEditor(original: entry) } label: {
+                                Text(entry.displayName + " · " + money(entry.cents))
                             }
                         }
-                        if model.ledger.expenses.isEmpty {
-                            IslandEmptyState(title: tr("暂无账目", "No entries", "Tiada rekod"),
-                                             message: tr("记下的消费会出现在这里。", "What you write down appears here.", "Apa yang anda catat muncul di sini."))
-                                .listRowBackground(Color.clear)
-                        }
-                        Section {
-                            ForEach(model.ledger.expenses.sorted { $0.date > $1.date }.prefix(30)) { entry in
-                                NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }
-                            }
-                        }
-                    }.yuejiListSurface().navigationTitle(tr("最近账目", "Recent entries", "Rekod terkini"))
+                    }.navigationTitle(tr("最近账目", "Recent entries", "Rekod terkini"))
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "add" {
@@ -1245,18 +1284,27 @@ struct NotificationDestinationView: View {
                     }
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
-            } else if target.kind == HomeShortcut.destination, let shortcut = HomeShortcut(id: target.recordID) {
-                // One of the user's own shortcuts, from the app's icon. The bills bring their own bar.
-                if shortcut == .tool(.recurring) { RecurringView() } else {
-                    NavigationStack {
-                        shortcut.page
-                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
-                    }
-                }
             } else if target.kind == "shopping" {
                 // The weekly cheaper-nearby note opens the shopping list.
                 NavigationStack {
                     ShoppingListView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
+            } else if target.kind == "worth" {
+                // A deposit that matures or a premium that falls due stands on the Net worth page.
+                NavigationStack {
+                    NetWorthView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
+            } else if target.kind == "bodyHealth" {
+                // A body check reminder opens the page its report goes into.
+                NavigationStack {
+                    BodyHealthView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
+            } else if target.kind == "signing" {
+                NavigationStack {
+                    SigningView()
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "recurring" {
@@ -1270,11 +1318,7 @@ struct NotificationDestinationView: View {
             } else {
                 NavigationStack {
                     Group {
-                        if let notice = model.notice(id: target.recordID) {
-                            if notice.kind == "incoming" { TNGIncomingView(id: notice.id) }
-                            else if ["pending", "transfer"].contains(notice.status) { FinancialNoticeReviewView(id: notice.id) }
-                            else { TNGNoticeView(id: notice.id) }
-                        } else { Text(tr("这笔记录已删除或清理。", "This record has been deleted or cleared.", "Rekod ini telah dipadam atau dikosongkan.")) }
+                        if let notice = model.notice(id: target.recordID) { NoticePage(id: notice.id) } else { Text(tr("这笔记录已删除或清理。", "This record has been deleted or cleared.", "Rekod ini telah dipadam atau dikosongkan.")) }
                     }.toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             }

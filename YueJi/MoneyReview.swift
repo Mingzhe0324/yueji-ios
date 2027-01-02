@@ -52,7 +52,7 @@ struct WidgetsFollowSettings: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @AppStorage("appLanguage") private var language = "system"
-    @AppStorage(DailyStars.settingKey) private var starred = false
+    @AppStorage(DailyStars.settingKey) private var starred = true
     private struct Choice: Equatable { let hidden: Bool; let language: String; let starred: Bool }
     func body(content: Content) -> some View {
         content.onChange(of: Choice(hidden: hidden, language: language, starred: starred)) { _, _ in
@@ -227,7 +227,7 @@ actor ChargeWatchNotifier {
             guard Self.enabled, store.isActive else { break }
             let content = UNMutableNotificationContent()
             content.title = finding.title
-            content.body = defaults.bool(forKey: "hideNotificationDetails") ? tr("打开 MoneyTrack 查看这笔扣款。", "Open MoneyTrack to check this charge.", "Buka MoneyTrack untuk menyemak caj ini.") : finding.detail
+            content.body = defaults.bool(forKey: "hideNotificationDetails") ? tr("打开月记查看这笔扣款。", "Open YueJi to check this charge.", "Buka YueJi untuk menyemak caj ini.") : finding.detail
             content.sound = LedgerNotifications.automationSound
             content.userInfo = ["recordID": finding.expenseID, "recordKind": "expense"]
             do {
@@ -248,6 +248,8 @@ struct MonthlyReview: Equatable {
         let cents: Int
         var previous = 0
         var count = 0
+        /// A shop's: what was last bought there.
+        var category = ""
         var growth: Int { cents - previous }
         /// Larger amounts first; equal amounts in a stable order.
         static func larger(_ a: Part, _ b: Part) -> Bool { a.cents != b.cents ? a.cents > b.cents : a.id < b.id }
@@ -255,6 +257,7 @@ struct MonthlyReview: Equatable {
     /// The first moment of the month.
     let month: Date
     let spent: Int
+    /// The month before: all of it, or its first days while this month is still running.
     let previous: Int
     /// The average of the up to three months before that had spending.
     let usual: Int
@@ -269,6 +272,8 @@ struct MonthlyReview: Equatable {
     let days: Int
     let entries: Int
     let findings: Int
+    /// Not over yet: it is compared with the same days of the month before.
+    var running = false
     /// The category that grew most against the month before, from RM10.
     var biggestRise: Part? {
         var best: Part?
@@ -279,11 +284,12 @@ struct MonthlyReview: Equatable {
     var facts: String {
         let monthName: String = month.appFormatted(.dateTime.year().month(.wide))
         var lines: [String] = ["Month: \(monthName)"]
-        lines.append("Spent: \(money(spent)); month before: \(money(previous)); usual month: \(money(usual))")
+        let before: String = running ? "same days of the month before" : "month before"
+        lines.append("Spent\(running ? " so far" : ""): \(money(spent)); \(before): \(money(previous)); usual month: \(money(usual))")
         if budget > 0 { lines.append("Budget: \(money(budget)); spending counted toward it: \(money(budgetSpent))") }
         if income > 0 { lines.append("Income recorded: \(money(income))") }
         if !categories.isEmpty {
-            let parts: [String] = categories.map { (part: Part) -> String in "\(part.name) \(money(part.cents)) (month before \(money(part.previous)))" }
+            let parts: [String] = categories.map { (part: Part) -> String in "\(part.name) \(money(part.cents)) (\(before) \(money(part.previous)))" }
             lines.append("Top categories: \(parts.joined(separator: "; "))")
         }
         if let rise = biggestRise { lines.append("Biggest rise: \(rise.name) up \(money(rise.growth))") }
@@ -318,7 +324,14 @@ extension Ledger {
             return result
         }
         let current = payments(from: start, to: end)
-        let before = payments(from: monthStart(-1), to: start)
+        let counted: Int
+        if now >= end { counted = calendar.range(of: .day, in: .month, for: start)?.count ?? 30 }
+        else if now < start { counted = 0 }
+        else { counted = (calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: now)).day ?? 0) + 1 }
+        // One day of January against the whole of December would always look like saving.
+        let running: Bool = now >= start && now < end
+        let sameDays: Date = calendar.date(byAdding: .day, value: counted, to: monthStart(-1)) ?? start
+        let before = payments(from: monthStart(-1), to: running ? min(sameDays, start) : start)
         var earlier: [Int] = []
         for offset in 1...3 {
             let spent = total(payments(from: monthStart(-offset), to: monthStart(1 - offset)))
@@ -337,17 +350,14 @@ extension Ledger {
             guard !key.isEmpty else { continue }
             let oldCents: Int = shops[key]?.cents ?? 0
             let oldCount: Int = shops[key]?.count ?? 0
-            shops[key] = MonthlyReview.Part(id: key, name: entry.displayName, cents: oldCents + entry.personalSpending, count: oldCount + 1)
+            shops[key] = MonthlyReview.Part(id: key, name: entry.displayName, cents: oldCents + entry.personalSpending, count: oldCount + 1,
+                                                 category: entry.category)
         }
         let merchants: [MonthlyReview.Part] = shops.values.sorted(by: MonthlyReview.Part.larger)
         let largest: [Expense] = current.sorted { (a: Expense, b: Expense) -> Bool in
             if a.personalSpending != b.personalSpending { return a.personalSpending > b.personalSpending }
             return a.id < b.id
         }
-        let counted: Int
-        if now >= end { counted = calendar.range(of: .day, in: .month, for: start)?.count ?? 30 }
-        else if now < start { counted = 0 }
-        else { counted = (calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: now)).day ?? 0) + 1 }
         var spendingDays = Set<Date>()
         for entry in current where entry.date <= now { spendingDays.insert(calendar.startOfDay(for: entry.date)) }
         var income = 0
@@ -360,7 +370,7 @@ extension Ledger {
                              usual: usual,
                              budget: monthlyBudget(monthKey(start)).total, budgetSpent: dailyBudgetSpending(in: start), income: income,
                              categories: Array(categories.prefix(5)), merchants: Array(merchants.prefix(3)), largest: Array(largest.prefix(3)),
-                             quietDays: max(0, counted - spendingDays.count), days: counted, entries: current.count, findings: findings)
+                             quietDays: max(0, counted - spendingDays.count), days: counted, entries: current.count, findings: findings, running: running)
     }
 }
 
@@ -466,9 +476,9 @@ struct ChargeWatchView: View {
                                 }
                         }
                     } header: {
-                        Text(kind.title)
+                        DashboardSectionHeader(title: kind.title)
                     } footer: {
-                        Text(kind.explanation)
+                        Text(kind.explanation).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -510,7 +520,7 @@ private struct ChargeFindingRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(finding.detail).foregroundStyle(.primary).lineLimit(3)
                 HStack(spacing: 8) {
-                    Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+                    Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     Spacer(minLength: 0)
                     RowPill(title: Self.fine).rowActionSpot()
                 }
@@ -529,8 +539,6 @@ struct MonthlyReviewView: View {
     @State private var summary: String?
     @State private var writing = false
     @State private var report: MonthlyReportFile?
-    @State private var story: StoryOpening?
-    @Namespace private var growth
     @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     var body: some View {
         let _ = uiLocale.identifier
@@ -540,20 +548,11 @@ struct MonthlyReviewView: View {
                 MonthPicker(month: $month, latest: Date()).pageRow()
                 if review.entries > 0 {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         HeroAmount(cents: review.spent, size: totalSize)
                             .minimumScaleFactor(0.5).lineLimit(1)
-                        // On one line where they fit, or each on its own: never broken in the middle of an amount.
-                        let facts: [String] = comparison(review)
-                        if !facts.isEmpty {
-                            ViewThatFits(in: .horizontal) {
-                                Text(facts.joined(separator: " · ")).lineLimit(1).fixedSize()
-                                VStack(alignment: .leading, spacing: 2) {
-                                    ForEach(facts, id: \.self) { fact in Text(fact).fixedSize(horizontal: false, vertical: true) }
-                                }
-                            }
-                            .font(.footnote).foregroundStyle(.secondary)
-                        }
+                        let line = comparison(review)
+                        if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
@@ -561,7 +560,7 @@ struct MonthlyReviewView: View {
                 }
             }.listSectionSpacing(8)
             if review.entries == 0 {
-                IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy, symbol: "chart.bar")
+                IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy)
                     .listRowBackground(Color.clear)
             } else {
                 if summary != nil || writing {
@@ -572,45 +571,61 @@ struct MonthlyReviewView: View {
                             ReadingRow(label: tr("本机 AI 正在写小结…", "On-device AI is writing a summary…", "AI pada peranti sedang menulis ringkasan…"), size: 56)
                         }
                     } header: {
-                        Text(tr("小结", "Summary", "Ringkasan"))
+                        DashboardSectionHeader(title: tr("小结", "Summary", "Ringkasan"))
                     } footer: {
-                        FootNote(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik."))
+                        Text(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 Section {
-                    if review.budget > 0 { budget(review) }
+                    if review.budget > 0 {
+                        let within: Bool = review.budgetSpent <= review.budget
+                        let ink: Color = within ? IslandPalette.mint : IslandPalette.pumpkin
+                        VStack(alignment: .leading, spacing: 8) {
+                            LabeledContent(tr("预算", "Budget", "Bajet"), value: "\(money(review.budgetSpent)) / \(money(review.budget))")
+                            ThinMeter(value: Double(review.budgetSpent) / Double(review.budget), tint: ink, height: 8)
+                            Text(budgetResult(review)).font(.footnote.weight(.medium)).foregroundStyle(ink)
+                        }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .combine)
+                    }
                     if review.income > 0 {
                         LabeledContent(tr("收入", "Income", "Pendapatan"), value: money(review.income))
                         LabeledContent(tr("收入减消费", "Income minus spending", "Pendapatan tolak belanja"), value: signed(review.income - review.spent))
                     }
                     LabeledContent(tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"), value: "\(review.quietDays) / \(review.days)")
                 } header: {
-                    if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
+                    if review.budget > 0 || review.income > 0 { DashboardSectionHeader(title: tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
                 }
-                Section(tr("分类", "Categories", "Kategori")) {
+                Section(titled: tr("分类", "Categories", "Kategori")) {
                     let largest: Int = review.categories.map(\.cents).max() ?? 1
                     ForEach(review.categories) { part in
                         ShareRow(symbol: model.ledger.categorySymbol(part.id), color: model.ledger.categoryTint(part.id), title: part.name,
-                                 cents: part.cents, largest: largest, total: review.spent, note: change(part),
-                                 noteColor: part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary) {
+                                 cents: part.cents, largest: largest, total: review.spent, note: change(part, running: review.running),
+                                 noteColor: part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : IslandTheme.quiet) {
                             Text(money(part.cents))
                         }
                     }
                 }
                 if !review.merchants.isEmpty {
-                    Section(ShopRow.heading) {
-                        ForEach(Array(review.merchants.enumerated()), id: \.element.id) { index, part in
-                            ShopRow(place: index + 1, name: part.name, payments: part.count, amount: money(part.cents))
+                    Section(titled: tr("花得最多的商家", "Top shops", "Kedai utama")) {
+                        ForEach(review.merchants) { part in
+                            RecordRow(symbol: model.ledger.categorySymbol(part.category), color: model.ledger.categoryTint(part.category), title: part.name) {
+                                Text(money(part.cents))
+                            } details: {
+                                Text(part.count == 1 ? tr("1 笔付款", "1 payment", "1 bayaran") : String(part.count) + tr(" 笔付款", " payments", " bayaran"))
+                                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
-                Section(tr("最大的几笔", "Largest purchases", "Pembelian terbesar")) {
+                Section(titled: tr("最大的几笔", "Largest purchases", "Pembelian terbesar")) {
                     ForEach(review.largest) { entry in
                         NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
                             RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
-                                TransactionAmount(cents: entry.personalSpending, direction: .outgoing)
+                                Text(money(entry.personalSpending))
                             } details: {
-                                Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                                Text(dateLabel(entry.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                             }
                         }
                     }
@@ -618,8 +633,8 @@ struct MonthlyReviewView: View {
                 if review.findings > 0 {
                     Section {
                         NavigationLink { ChargeWatchView() } label: {
-                            IslandRowLabel(title: tr("值得检查的扣款", "Charges worth checking", "Caj perlu disemak"), symbol: "exclamationmark.shield.fill",
-                                           color: IslandPalette.pumpkin, value: String(review.findings), alert: true)
+                            Label(tr("有 \(review.findings) 笔扣款值得检查", LocalizedPhrase("\(review.findings) charges worth checking"), "\(review.findings) caj perlu disemak"),
+                                  systemImage: "exclamationmark.shield.fill")
                         }
                     }
                 }
@@ -637,7 +652,6 @@ struct MonthlyReviewView: View {
             }
         }
         .sheet(item: $report) { file in ActivityShareSheet(items: [file.url]) }
-        .modifier(StoryDoor(opening: $story, growth: growth))
         .task(id: review.facts) { await write(review) }
     }
     private func share(_ review: MonthlyReview) {
@@ -648,42 +662,28 @@ struct MonthlyReviewView: View {
         }
         report = MonthlyReportFile(url: url)
     }
-    private func comparison(_ review: MonthlyReview) -> [String] {
+    private func comparison(_ review: MonthlyReview) -> String {
         var parts: [String] = []
         if review.previous > 0 {
-            let ratio: Double = Double(review.spent - review.previous) / Double(review.previous)
-            let change: Int = Int((ratio * 100).rounded())
-            let less = -change
-            parts.append(change >= 0
-                         ? tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya")
-                         : tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya"))
+            parts.append(MonthComparison.words(spent: review.spent, previous: review.previous, running: review.running))
         }
-        if review.usual > 0 { parts.append(tr("平常约 ", "Usually about ", "Biasanya kira-kira ") + money(review.usual)) }
-        return parts
+        if review.usual > 0 {
+            parts.append((review.running ? tr("平常一个月约 ", "A usual month is about ", "Sebulan biasanya kira-kira ") : tr("平常约 ", "Usually about ", "Biasanya kira-kira ")) + money(review.usual))
+        }
+        return parts.joined(separator: "\n")
     }
-    private func change(_ part: MonthlyReview.Part) -> String {
-        if part.previous == 0 { return tr("上月没有", "None the month before", "Tiada bulan sebelumnya") }
+    private func change(_ part: MonthlyReview.Part, running: Bool) -> String {
+        if part.previous == 0 { return running ? "" : tr("上月没有", "None the month before", "Tiada bulan sebelumnya") }
         return signed(part.growth)
     }
     private func signed(_ cents: Int) -> String {
         let sign: String = cents >= 0 ? "+" : "−"
         return sign + money(abs(cents))
     }
-    /// How much of the budget it took, as a bar, and what that came to.
-    private func budget(_ review: MonthlyReview) -> some View {
-        let tint: Color = review.budgetSpent <= review.budget ? IslandPalette.mint : IslandPalette.pumpkin
-        return VStack(alignment: .leading, spacing: 9) {
-            LabeledContent(tr("预算", "Budget", "Bajet")) {
-                Text("\(money(review.budgetSpent)) / \(money(review.budget))").monospacedDigit()
-            }
-            ThinMeter(value: Double(review.budgetSpent) / Double(max(1, review.budget)), tint: tint)
-            Text(budgetResult(review)).font(.footnote.weight(.medium)).foregroundStyle(tint)
-        }
-        .padding(.vertical, 5)
-        .accessibilityElement(children: .combine)
-    }
     private func budgetResult(_ review: MonthlyReview) -> String {
         if review.budgetSpent <= review.budget {
+            // While the month goes on it is money still to spend, not money saved.
+            if review.running { return tr("还剩 ", "Left: ", "Baki: ") + money(review.budget - review.budgetSpent) }
             return tr("比预算少花 ", "Under budget by ", "Bawah bajet sebanyak ") + money(review.budget - review.budgetSpent)
         }
         return tr("超出预算 ", "Over budget by ", "Melebihi bajet sebanyak ") + money(review.budgetSpent - review.budget)
@@ -707,5 +707,27 @@ struct MonthlyReviewView: View {
         guard let text = written else { return }
         summary = text
         UserDefaults.standard.set(["facts": facts, "text": text], forKey: key)
+    }
+}
+
+/// A month's spending beside the month before. Once it has doubled, a percentage says little ("1275% more"), so the
+/// amount is named instead.
+enum MonthComparison {
+    /// `running`: the month isn't over, and `previous` is only its same days.
+    static func words(spent: Int, previous: Int, running: Bool = false) -> String {
+        if running {
+            let apart: String = money(abs(spent - previous))
+            if spent == previous { return tr("和上月同期一样", "The same as by this day last month", "Sama seperti pada hari ini bulan lepas") }
+            if spent > previous { return tr("比上月同期多 \(apart)", LocalizedPhrase("\(apart) more than by this day last month"), "\(apart) lebih daripada hari ini bulan lepas") }
+            return tr("比上月同期少 \(apart)", LocalizedPhrase("\(apart) less than by this day last month"), "\(apart) kurang daripada hari ini bulan lepas")
+        }
+        let change: Int = Int((Double(spent - previous) / Double(max(1, previous)) * 100).rounded())
+        if change > 100 {
+            let more: String = money(spent - previous)
+            return tr("比上月多 \(more)", LocalizedPhrase("\(more) more than the month before"), "\(more) lebih daripada bulan sebelumnya")
+        }
+        if change >= 0 { return tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya") }
+        let less: Int = -change
+        return tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya")
     }
 }

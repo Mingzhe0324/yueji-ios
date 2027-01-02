@@ -77,7 +77,7 @@ struct MonthPicker: View {
                         .contentTransition(reduceMotion ? .identity : .numericText(countsDown: direction < 0))
                         .animation(reduceMotion ? nil : YueJiMotion.month, value: monthKey(month))
                 }
-            Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.secondary)
+            Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(IslandTheme.quiet)
         }
         .foregroundStyle(Color.primary)
         .lineLimit(1).minimumScaleFactor(0.7)
@@ -221,9 +221,7 @@ private struct MonthSheet: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .background {
-                        // White like the year above them; what a month cost lies over it as a wash.
-                        shape.fill(IslandTheme.card)
-                            .overlay { shape.fill(IslandTheme.accent.opacity(tint)) }
+                        shape.fill(tint > 0 ? IslandTheme.accent.opacity(tint) : Color(uiColor: .tertiarySystemFill))
                             .overlay {
                                 // It blooms from the middle, as the tiles of the entry form do.
                                 shape.fill(IslandTheme.accent.gradient)
@@ -233,7 +231,7 @@ private struct MonthSheet: View {
                 if figures {
                     Text(cents == 0 ? " " : MonthTotals.short(cents))
                         .font(.caption.weight(chosen ? .semibold : .medium)).monospacedDigit()
-                        .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                        .foregroundStyle(chosen ? Color.primary : IslandTheme.quiet)
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }

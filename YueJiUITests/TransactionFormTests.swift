@@ -61,17 +61,50 @@ final class TransactionFormTests: XCTestCase {
         XCTAssertTrue(accounts.waitForExistence(timeout: 20))
         for _ in 0..<3 {
             accounts.tap()
-            // The tiles stand under the bank cards.
-            let parking = app.buttons["bankAccount.parking"].firstMatch
-            XCTAssertTrue(parking.waitForExistence(timeout: 5))
-            reveal(parking, in: app)
-            parking.tap()
-            let page = app.navigationBars["Parking assistant"]
+            let tool = app.buttons["bankAccount.investments"].firstMatch
+            XCTAssertTrue(tool.waitForExistence(timeout: 5))
+            reveal(tool, in: app)
+            tool.tap()
+            let page = app.navigationBars["Investments"]
             XCTAssertTrue(page.waitForExistence(timeout: 5))
             page.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 5))
             app.tabBars.buttons["Ledger"].tap()
         }
+    }
+
+    /// A missing day is filled in on the star path, and taken back again.
+    func testAMissingDayIsFilledInOnTheStarPath() {
+        let app = XCUIApplication()
+        runningApp = app
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
+                               "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO",
+                               "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]
+        app.launch()
+        let chip = app.buttons["overview.stars"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 20))
+        chip.tap()
+        XCTAssertTrue(app.navigationBars["Star path"].waitForExistence(timeout: 10))
+        // A day of last month: no other test writes anything down there.
+        app.buttons["Previous month"].firstMatch.tap()
+        let day = app.buttons["stars.day.10"].firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10))
+        reveal(day, in: app)
+        XCTAssertEqual(day.value as? String, "Missing")
+        day.tap()
+        let nothing = app.buttons["stars.card.nothing"].firstMatch
+        XCTAssertTrue(nothing.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["stars.card.add"].firstMatch.exists)
+        nothing.tap()
+        waitUntilGone(nothing)
+        let filled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Nothing spent"), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [filled], timeout: 10), .completed, "The day keeps no star: \(day.debugDescription)")
+        day.tap()
+        let undo = app.buttons["stars.card.undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        let missing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Missing"), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [missing], timeout: 10), .completed, "It can't be taken back: \(day.debugDescription)")
     }
 
     func testBankInterestFirstPresentationAfterColdLaunch() {
@@ -260,8 +293,7 @@ final class TransactionFormTests: XCTestCase {
         XCTAssertFalse(app.buttons["transaction.quickEdit"].exists,
                        "Do not duplicate Edit with a second amount/category shortcut")
         let dock = app.tabBars.firstMatch
-        XCTAssertLessThanOrEqual(detailEdit.frame.maxY, dock.frame.minY,
-                                 "Detail actions must have their own space above navigation")
+        XCTAssertLessThan(detailEdit.frame.maxY, dock.frame.minY)
         back.tap()
         waitUntilGone(app.navigationBars["Entry details"])
         XCTAssertTrue(addEntry.waitForExistence(timeout: 5), "One Back tap must return to Overview")
@@ -337,7 +369,9 @@ final class TransactionFormTests: XCTestCase {
         // Remove only the unique record this test created and verify the return.
         purchase.tap()
         let delete = app.buttons["transaction.delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5)); delete.tap()
+        // The last row of the page, as on every other details page.
+        XCTAssertTrue(app.navigationBars["Entry details"].waitForExistence(timeout: 5))
+        reveal(delete, in: app); delete.tap()
         let confirmDelete = app.sheets.buttons["Delete"].firstMatch
         XCTAssertTrue(confirmDelete.waitForExistence(timeout: 5)); confirmDelete.tap()
         waitUntilGone(app.navigationBars["Entry details"])
@@ -633,12 +667,6 @@ final class TransactionFormTests: XCTestCase {
         }
         let tabBar = app.tabBars.firstMatch
         if tabBar.exists && tabBar.isHittable { bottom = min(bottom, tabBar.frame.minY) }
-        // Overview Add Entry belongs to the top toolbar. Its frame must not
-        // reduce the content viewport as a bottom floating action would.
-        for id in ["transaction.edit", "transaction.delete"] {
-            let control = app.buttons[id].firstMatch
-            if control.exists && control.isHittable { bottom = min(bottom, control.frame.minY - 12) }
-        }
         return CGRect(x: screen.minX, y: top, width: screen.width, height: max(0, bottom - top))
     }
 

@@ -1,32 +1,6 @@
-# MoneyTrack's design
-
-## A plain budget app (3.0.0)
-
-Since 3.0.0 the app is called **MoneyTrack** and is a plain budget tracker. Where this section and an older one below
-disagree, this one counts. The sections on the moon, the stars for each day, the year's story, the jar of stars, the sky and
-the festivals describe 1.95.0 to 2.5.2 and are kept as history until their unused code is removed.
-
-- **No mascot and no decoration.** No face, stars, sky, festival drawings, stories or things that fly. What moves says
-  something: a ring fills to its share, a meter grows, a figure counts.
-- **The budget is a ring** (`MonthRing`): the share used around it and in its middle, the days left under it. Green while
-  there is room, orange from 80 %, red once it is over; without a budget it shows in blue how much of the month has passed.
-  One tap opens the budget; in another month it leads back to this one. Savings goals use the same ring (`GoalRing`), waiting
-  is `RingSpinner`, an empty page shows one pale symbol tile (`EmptyPicture`).
-- **One page, like the ledger's Entry details:** a centred tile, the name, one large amount, one line under it, a row of four
-  action tiles, a few rows, Edit and Delete at the bottom. A new page starts from this order, and an old one moves to it when
-  it is worked on.
-- **Short notes.** A note under a group shows its first sentence and an info mark; a tap opens the rest (`FootNote`).
-- **Charts are silent.** A finger on a chart feels a light tick on each new day or slice. No sound follows a finger, and the
-  opening is silent. Sound belongs to one finished moment: saved, money in, deleted, paid, a goal reached.
-- **Celebrations are one card** with a tick (`CheerCard`) that leaves by itself.
-- **Name and icon:** the icon is a white budget ring with three small bars on blue; Light, Dark and Green are offered in
-  Settings (`scripts/generate_icon.py` draws them all). Unchanged on purpose, because people's data hangs on them: the bundle
-  id, the app group, the URL schemes `yueji` and `yueji-auth`, keychain names, the storage folder `YueJi`, backup file names,
-  notification and widget kinds, and the names of targets and modules.
-
 # Apple-native design
 
-The app is designed to look and behave like an app Apple made. Every screen uses Apple's own
+YueJi is designed to look and behave like an app Apple made. Every screen uses Apple's own
 components with their default appearance and motion — grouped lists, navigation stacks,
 Liquid Glass bars and buttons, sheets, menus, context menus, `Gauge`, `ProgressView`,
 Swift Charts, `ContentUnavailableView` — in Apple's system colours, so the app matches
@@ -82,8 +56,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   review, Upcoming bills, Fuel subsidy, Budget savings and Year in review open the same way.
 - Quick actions (`QuickActionButton` in a `QuickActionBar`): round, flat, softly tinted
   buttons with a caption. Overview: Scan receipt, Automation, Budget, Savings. A friend's
-  page: Settle, Remind, My QR, Split, Statement, and only those that apply. An account's page: Transfer, Interest,
-  Statement, Set balance. At accessibility sizes each takes a line of its own.
+  page: Settle, Remind, My QR, Statement, and only those that apply. An account's page: Transfer, Interest, Statement,
+  Correct balance. At accessibility sizes each takes a line of its own.
 - Section headings as Mobile Banking's "Cards" and "Other" (`DashboardSectionHeader`):
   bold Title 3 in the label colour with a quiet secondary action at the trailing edge.
   Overview: Budget › Edit (with a budget), Recent entries › View all (opens Ledger on the
@@ -155,7 +129,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   much), then an `AccountCard` for each in its bank's own colours (`BankCardLook`); words on
   every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
   quick actions, the balance of the last 90 days, and every movement with the balance it
-  left, as on a bank statement. Set balance changes the opening balance only.
+  left, as on a bank statement. Correct balance changes the opening balance only.
 - Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
   when, and its state), then the question what the money was for, then the account, then the button.
   What the money was for is one tap on a tile (`PurposeTiles`), the usual answers first and the rest
@@ -217,7 +191,6 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Typing: a new income, loan or transfer starts with the number pad up, like an expense (`startsTyping`); a friend's
   repayment doesn't, because a tap on the face brings the amount. Every page with a number pad has `numberPadBar`: Done
   puts the pad away, and in a form "Save RM 50.00" stands beside it as soon as nothing is missing.
-  An amount that may be below zero uses `signedAmount(_:)`: the same number pad, and a ± key in that bar while it is typed.
 - Cards of a form stand 20 pt apart (`entryFormSpacing`), so the shop's field shows above the number pad.
 - The category of a form without tiles is one row (`CategoryField`): its name beside its symbol in its own colour, and
   the others in a menu.
@@ -270,13 +243,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Dates under a chart are three (`DayAxisMarks`): four ran into each other in Chinese on a short stretch of days.
 - A headline on the page and the first card stand close: its section has `.listSectionSpacing(8)`.
 - Amounts never break across lines: `unbrokenAmounts` keeps "RM" and its number together in a sentence that may wrap.
-- Holding the app's icon offers four starts (`IconShortcut`): a new entry and the first three shortcuts chosen for the
-  Overview, with the same names and signs. They take the road of a tapped notification, so they wait until the app is
-  ready, and never close a form that is open.
-- A photo to read closely stands on the page's own paper as a card (`ZoomPhoto` with `ZoomPhotoHint` under it).
-- A page with nothing in it yet is looked at too (the lanes' `-previewBare YES`): the moon and one sentence (`IslandEmptyState`)
-  instead of an empty chart or a lonely line. Steps for the first time are record rows with their own tiles.
-- A number is said once. What the chips above a list count is not repeated in a card beside them.
+- Holding the app's icon offers four starts (`IconShortcut`): new entry, income, transfer, scan a receipt. They take the
+  road of a tapped notification, so they wait until the app is ready, and never close a form that is open.
 - Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
   still owed to you; Money health lists its parts weakest first, unscored ones last; Year in
   review draws only the months from the first with spending.
@@ -311,9 +279,149 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   sometimes left the picture out and cut the title off at the largest text sizes, so the layout is the app's own.
 - Liquid Glass on iOS 26+: system glass navigation and tab bars (MainView also applies
   the app's light/dark choice to the window so UIKit chrome follows it), `.glassProminent`
-  and `.glass` buttons. In-app notification banners show the app logo with a status
-  badge and are solid since 2.3.0, so nothing shines through their words. Reduce Transparency, Increased Contrast and older systems fall
+  and `.glass` buttons, and glass in-app notification banners that show the app logo
+  with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
+
+## Signature and search (3.12.0)
+
+- **The app says when it stops opening** (`AppSigning`, `SigningTerm`). The end date comes from the provisioning profile inside the app.
+  AltStore's Refresh installs a new profile without touching the app's files, so that date never moves by itself: the user says
+  "I refreshed it today", counted from the start of that day so a reminder comes early rather than late. Once the date has passed and
+  the app still opens, it asks instead of guessing. Without a profile (App Store, TestFlight, simulator) none of it shows.
+- **Search on Tools** finds tools and Settings pages by any name in any of the three languages (`ToolSearch`). `SettingsPage` names each
+  page once for both the Settings list and the search.
+
+## Body health (3.11.0)
+
+- **The report's own range decides** (`HealthReader`, `HealthResult.level`). Only where none is printed does the usual adult range
+  stand in, marked as such, and never where men and women differ. A line that isn't clearly name, value and range is left out.
+- **The score is arithmetic, not an opinion** (`HealthScore`): 100, 70, 40 or 10 a result, averaged within a part of the body and then
+  across the parts, with a cap so an average can't hide a bad result. The page says how it is worked out.
+- **The AI explains, it never judges** (`HealthAI`): it gets test names and figures, no name or identity card number, runs on the iPhone
+  only, and what it writes is dropped when it holds a figure that isn't in the results. Without it the built-in advice stands.
+- **Nobody is frightened by a page**: no illness is named, tumour markers get a calm text of their own, and only a result far outside
+  asks to contact a doctor today.
+- **Health stays out of cloud sync** (`BodyHealthStore`, a file beside the ledger). Backups carry it. The tool's tile shows only that a
+  check is due, never the score.
+- **The next check is counted from the last one** (`HealthPlan`, `HealthReminders`): every 6 months to 3 years, or a day the doctor gave.
+
+## One question, one place (3.10.0)
+
+- **Every list opens a notice through `NoticePage`.** It shows the answers while the notice waits for one and what became
+  of it afterwards, and it keeps the page it opened with: an answer changes the notice, not the page under the finger.
+- **An answer is on a page once.** Money that came in: `IncomingPurposeGrid`. Money that went out, or an unclear notice:
+  `NoticePurposeGrid`. A recorded payment: the tiles under "Was it something else?" (`NoticeOtherUses`). No link below a
+  grid repeats one of its tiles. Chosen on the page before, the answer shows as one row with Change.
+- **The other half of a transfer is offered first** (`TransferMatchSection`, `Ledger.transferMatch`): same amount, another
+  account, and only when there is exactly one it can be. Half an hour comes first, then up to three days if the money left
+  before it arrived and the names don't speak against it. A half already recorded as spending counts too: joining removes it.
+- **Halves join by themselves only when nothing is left to ask**: a notice whose transfer is recorded already
+  (`linkWaitingTransfer`, `joinWaitingNotices`), or two clear notices in one name confirmed as the person's own before
+  (`joinOwnTransfer`). Words no rule reads may say which way money went (`transferDirection`), never what it was for.
+- **Cash is a choice wherever an account is chosen**, before it has an account of its own (`Ledger.addCash`, `newCashID`). Only
+  the cash machine forms leave it out: there the other side is always a bank.
+- **Assets and liabilities stand on the Accounts tab** (`WorthCard`, `WorthSections`), with the same two figures and the same
+  lists as the Net worth page. A fixed deposit counts at the amount placed; an insurance policy only at its cash value, its
+  sum insured is shown and never counted. Both remind a week and a day before their date (`RenewalReminders.worthPlan`).
+- **A settlement waiting for its payment** is listed only when one of exactly this amount exists.
+- **Everyone on the People tab has the same buttons**: Settle, Remind, My QR and Statement, always in that order. One
+  with nothing to do is grey, never gone.
+
+## Every payment has an answer (3.9.0)
+
+- **Cash is an account** (`Ledger.isCash`, `openCash`): drawing or paying in cash at a machine is a transfer between the bank and Cash
+  (`recordCashMove`), never spending or income. Cash is added the first time it is needed and never stands below zero.
+- **Somebody else's money is held, not earned** (`HeldMoney`, receipt purpose `credit`). It raises the balance, counts as a liability in
+  the net worth, and leaves again with `passOn`, or pays for something bought for them (`recordPaidFor(usesHeld:)`).
+- **A receipt for several things needs one amount fewer than it has parts** (`IncomingSplit`): the last part is always the rest, so the
+  parts can't miss the total. `ReceiptSplitSections` is the same on a notice and on the add screen.
+- **An answer looks the same everywhere** (`PurposeAnswer`): on a notice, on the add screen's tiles and inside a split.
+- **The other person is anyone**, not only a friend: family, a colleague, a customer. Texts say "someone", "they", "others" or the name, and
+  the tab is called People (分账, Orang). The word "friend" stays in the code's own names only.
+- **A bank's wording is only trusted when it was seen.** Words about cash machines offer an answer (`cashMachineMove`) and never record
+  by themselves. Notices an older version couldn't read are read again at launch (`readUnclearNotices`) and still wait for the person.
+
+## Plain lists get a face (3.8.0)
+
+- **A row that stands for an account shows its bank's logo**, anything else its own icon tile (`PlanningAmountRow(bank:symbol:note:)`). What
+  explains a figure, such as its day or how it was worked out, is a small second line and never part of the title.
+- **A running month is compared with the same days of the month before** (`MonthlyReview.running`, `OverviewSnapshot.spending(firstDays:of:)`).
+  One day of January beside the whole of December always looked like saving.
+- **A date has its year only when it could be taken for another one** (`dateLabel`): not for the four months around New Year.
+- **Few choices are laid out, not put in a menu**: the colours and icons of a category are tapped directly, with the result above them.
+- A full-width bar never ends a `pageRow`: the row's round corners cut its ends. Its figures go under it.
+
+## Typed once, changed together (3.7.0)
+
+- **A budget goes on into the next month** (`Ledger.carryBudget`, with the bills in `postDue`). It is written down for the new month, so
+  changing it later leaves the months before alone. Taking it away stops it (`budgetStopped`); one unused for more than three months
+  doesn't come back. In the first week the Overview says which month it came from. Always set it through `setBudget`.
+- **Figures add up where they are typed.** + − × stand in the bar above the number pad (`SumKeys`) while the amount is being typed in.
+  `AmountField` shows the figures, the form's own `amount` is the result all along, so nothing else has to know. Leaving the box
+  leaves the total. The box must keep its place in the view while the line with the total comes and goes, or the keyboard closes.
+- **Several entries are changed together** (`LedgerSelectionView`, from the Ledger's ··· menu). It lists what the Ledger shows, so search
+  and filters do the choosing first. What can be done stands at the foot; what can't be changed stays and is counted in the notice.
+  One Undo brings back everything that was deleted.
+
+## Nothing to choose twice, nothing left out (3.6.0)
+
+- **A form starts with the usual account** (`UsualAccount`): the one the shop was last paid from, or else the one most of the
+  newest payments of the category, then of all, came from. Money received starts where it last came in; interest is always asked.
+  "Your usual" stands beside the row's title while the app has chosen. Once somebody taps an account it stays theirs
+  (`accountByHand`), and the first tap on the account the app chose keeps it, because people tap their account out of habit.
+  Payments from a notification or a screenshot are never guessed.
+- **A payment no balance counts is shown, not hidden.** `Expense.lacksAccount` is one typed in, or added for a bill, without an
+  account. The Accounts page lists them (`EntriesWithoutAccountView`) and the entry's own page asks with the same row of
+  accounts. The balance before and after is said before saving; one that was already put right by hand can be kept.
+- **A bill says where it is paid from** (`RecurringExpense.bankAccountID`, asked only when it adds its own entries), so those
+  entries lower a balance like any other. Deleting the account clears it.
+- **"Saved" can be put right at once**: its button is Split when the payment looks shared, and Edit otherwise.
+- **The Ledger filters by account**, or by none; a transfer belongs to both its accounts.
+
+## Clear at a glance, easy to operate (3.5.0)
+
+- **One grey for small words.** `IslandTheme.quiet` is a step darker than the system's secondary label: at least 4.5 to 1 on a
+  card and on the page, in both looks (`testSmallWordsAreDarkEnoughToRead`). Write
+  `IslandTheme.quiet`, never `.secondary`, for words. `Section("title")` and `LabeledContent("name", value:)` with plain texts
+  take it by themselves; a hand-written header or footer needs it on its text.
+- **The name of a function is in the main ink**: tiles on Tools and in the rows of actions. A category in the entry form keeps
+  the grey until it is chosen.
+- **Nothing is read through the foot of a page.** `FootFade` fades the rows out before the tab bar or a page's own buttons.
+  A very dark card also has to end there itself (`AboveTheBar`): the bar's glass takes its colour from the list, faded or not.
+- **The chosen tab is in the accent colour.** The tab bar must not be given a `toolbarColorScheme`: that takes its tint away.
+- **What, then how much.** On the four cards of Tools the name stands above the figure, as everywhere else.
+- **Nothing only behind a swipe.** What a row can do has a `RowPillButton` or a `RowCross` in the row, or stands on the page it
+  opens; the swipe stays as the quick way. At a row that opens something, `rowActionSpot()` keeps the room and `rowAction` lays the
+  button on it.
+- **A box keeps its name once it is filled.** A number or a detail is typed in a `NamedField` (`NamedTextField` for plain text): the name on the left, what is typed
+  on the right. A name that is only the grey hint is gone with the first digit.
+- **A question grows out of what raised it.** A confirmation hangs on its row or button (`asks(about:)`), never on the page.
+- **The largest account comes first** wherever one is chosen (`largestAccountsFirst`), as on the Accounts page.
+
+## What a list shows is what its total counts (3.4.0)
+
+- **A category in the Ledger shows only its spending.** Transfers, repayments, settlements and income have no category, so
+  choosing one hides them. The source and amount filters apply to every kind of record.
+- **A mixed receipt counts only its part.** Narrowed to a category, the month's total, each day and the strip of days add up
+  that category's share, the figure the Overview shows; the row says how much of the receipt it is (`LedgerExpenseRow`).
+- **Search** also finds an amount ("12" is RM12.00 to RM12.99, "12.50" exactly that) and friends, and ignores spaces around it.
+- **No praise for weeks before the first entry** in the weekly challenges, no "312.4 months" of cash (two years at most), no
+  fuel forecast from nothing, and both Hari Raya on Malaysia's dates.
+
+## Nothing over the words (3.3.0)
+
+Made from 2.2.0. Where an older paragraph says something else, this section holds.
+
+- **A celebration keeps to its own window** (`MoonCard`): moon and stars stay inside a piece of sky at the top of the card,
+  the words stand below it on plain card.
+- **The star flies around the words** (`StarWay`, `MoonStage.beside`): it lands beside a figure, and from card to card it goes
+  along their edge. The light of its landing runs through the coloured bar (`RibbonLight`), never through a figure.
+- **A notice is solid** (`NotificationBannerSurface`).
+- **Bank cards are equally high** (`AccountCard.words`): a long name gets smaller, a very long one takes the note's line.
+- **Charts are felt and never heard.** The parking card gives the place the whole width.
+- **One word for one thing:** the month's total is "My spending" on every page. A month that more than doubled is compared by
+  its amount, not by a percentage (`MonthComparison`).
 
 ## Every page on the entry form's standard (2.2.0)
 
@@ -344,86 +452,6 @@ as it is. Where an older paragraph above says something else, this section holds
 - **iOS questions** (location, motion, notifications) come only from the switch that needs them. Even
   `stopActivityUpdates()` makes iOS ask about Motion & Fitness, so `AutomaticParking` calls it only where updates run.
 
-**The second pass (2.3.0)** brought the pages people seldom see onto the same standard.
-- **Account & sync** opens with what is true now in one line of large type (the last sync, "waiting", what went wrong), one
-  button for what helps, and everything else as rows. Signing in, a code and a new password are the entry form's shape.
-- **Refunds** start with the amount and the moon beside it, with a chip for "all of it"; the purchase and the refunds so far
-  stand below. A form's button is always `LedgerPrimaryActionStyle`, never a row of text.
-- An explanation that stands above an empty list belongs into the section's footer: with it inside, the card is cut off flat.
-- **A row that does something at once looks like every other row**: a 34 pt tile and dark words (`ActionRow`), faint while it
-  can't be used (`.faintWhenDisabled()` for rows that share or pick a photo). Blue words are left for something small beside
-  something else ("See all", "Show more"). Deleting stays plain red words without an icon.
-- **A form's main button** (`LedgerPrimaryActionStyle`) has a section of its own at the end, as wide as the cards; a step inside
-  a card has the same button in it.
-- **Notes stand under a card**, as its footer, never as a small grey row in it. Only what concerns one field, such as a date that
-  couldn't be read, stands beside that field.
-- **Edit and Delete at the foot of a page** (`.footBar`): what scrolls beneath them dissolves (iOS 26 `safeAreaBar`), so no words
-  show through.
-- **Nothing there yet** is the moon with one line (`IslandEmptyState` on a clear row), in a picker and for a record that is gone
-  as well, never a grey sentence in a card.
-- **The greeting** is a `.largeSubtitle` toolbar item in the app's own lettering, since iOS sets a `navigationSubtitle` in another
-  font and cuts it off. It leaves with the large title; the small one stands alone, as on the other tabs.
-- **The date under a chart** stands inside its ends (`DayAxisMarks`), so the last one is never cut off.
-- **Every list of records is `RecordRow`**, also prices from shops and open data (`ShopPriceRow`, `MarketItemRow`), people an item
-  belongs to and the checks of a company. Days are said as everywhere else (`recordDay(text:)`, `dateLabel(text:)`), never as
-  "2026-12-01"; names tills print in capitals are eased (`OpenPriceRow.eased`).
-- **What is picked from a few things is a tile or a circle, not a menu**: an asset's or a debt's kind, a category's sign and
-  colour, a car's paint. Several picks in a list end in `ChoiceTick`.
-- **A photo of a receipt** opens in `ZoomPhoto`: pinch, or tap twice. **A place from Google Maps** is shown on the map before it is
-  used.
-- **On paper** (`ReportPaper`) a category's sign stands on a flat tint (`ReportTile`: a gradient loses its transparency in a PDF),
-  and a line shrinks only when it is too long for its place (`ReportLine`).
-- **Decorations and celebrations never touch words, figures or buttons.** The sky measures the words and stays away (`SkyRoom`),
-  the star flies around them (`StarWay`, tested against the measured pages), light runs through bars and cards, never through
-  figures, and no text changes its colour for a celebration. A card that celebrates (`MoonCard`) has a window onto the sky
-  above its words: the moon stands in it, the stars fly in it, and its edge ends their way. Until 2.3.0 the moon looked over
-  the card's edge and its stars flew over the page's words. Notices are solid (`NotificationBannerSurface`): on glass the
-  title and the sky behind them shone through.
-
-**The third pass (2.5.0)** is about the finger: every page is measured on a simulator for what is too small to hit, cut off or
-hard to read.
-- **A small action at a row's end is a pill** (`RowPillButton`): Settle, Split, Repay, Undo, Restore, Look up, Stop. They look,
-  press and reach alike; red where something is taken back, grey while it can't be used.
-- **What the app suggests is one row everywhere** (`SuggestionRow`): what it is, a pill that takes it, a cross that puts it away
-  (`RowCross`): a bill to split, a payment for tax relief, a warranty.
-- **Nothing is only behind a swipe.** What a swipe does can also be done with something that can be seen: "It's fine" and "Seen" in
-  the row (`rowAction`), a page or a sheet the row opens. The swipe stays for those who know it.
-- **Words that do something** in a heading or on a line of their own ("Select all", "Go to month") are `RowWordStyle`: the
-  colour of commands, no shape.
-- **Nothing is smaller than a finger.** What looks small reaches further than it looks (`fingerRoom`): 44 pt at least, without
-  moving anything around it. `.borderless` is only for a whole row that is a button. Two small things side by side share the
-  gap between them by halves. A row reacts across its whole width (`contentShape`), not only on its words.
-- **Everything answers a press:** chips, tiles and pills with `TilePressStyle`, rows, cards and photos with
-  `ElegantPressStyle`. `.plain` is left on the entry form and nowhere else. Pills and crosses also give the light touch of a
-  choice (`FeedbackHaptics.selection()`), in the button itself, so no action has to think of it.
-- **An explanation is two lines, three at most.** What is sent to whom, and what is not, always stays in it.
-- **A question opens where it was raised.** The `confirmationDialog` hangs on the row or the button that was tapped, never on the
-  page, so its arrow points there; in a list the page keeps which row it is about (`$asked.asks(about: id)`), and a menu's
-  question hangs on the menu. The title is the short question, what follows from it stands in `message:`, and the title is
-  always shown. What nobody tapped for (an error, a warning) is an `.alert` with a Cancel of its own.
-- **The last row of a form says what it deletes** ("Delete this warranty"), in red words without a shape. Inside the question a
-  plain "Delete" is enough. A bin in a page's corner is red too.
-- **A row with a date and a time leaves room for one short label** ("Received", "Start date"): the two take about 220 pt, and a
-  longer label breaks them onto a second line.
-- **Suggestions for a field are one row of chips right under it** (`FieldChips`, each a `FieldChipShape`): friends, shops, sources,
-  usual amounts, places. The row slides sideways and its chips reach 6 pt above and below themselves, without taking room.
-- **A friend inside a payment or a trip is `FriendLineRow`:** their picture, their name, what is still open in words, the amount. It
-  leads to their page.
-- **Every bank is one tile** (`BankMark`): the mark on its own ground, filled to the edge, with a corner of 0.28 of its side, so all of
-  them weigh the same in a list. On a card in the bank's colour a hairline of white holds its edge (`onCard`). Where each mark
-  comes from is in `docs/bank-logo-sources.md`; a bank without one keeps its symbol.
-
-**Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
-write something down or any tool.
-- Three ways lead there: hold a tile › Change shortcuts, Settings › Overview shortcuts, or hold a tool in Tools ›
-  Put on the Overview, where it says which tile makes way.
-- The four stand on top of the page as they stand on the Overview. A ring marks the one that changes next and moves on after
-  each tap; what is on the Overview is filled. Choosing something that is already there swaps the two, so nothing is ever
-  there twice and no tile is ever empty.
-- Stored in `home.shortcuts.v1` as a list of names; the usual four are stored as nothing, so a later change of the usual
-  four reaches everybody who never chose. Transfer needs two accounts and shows Automation until then.
-- `ToolRoute.page(month:hidden:)` is the only place that knows which page belongs to a tool.
-
 ## Motion
 
 The system owns all motion: navigation push/pop, sheets, menus, context-menu previews,
@@ -449,14 +477,14 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   goal is read afresh for every frame. If the Overview isn't there within half a second, the moon just gives way.
 - **Save.** When an entry of the month in view is saved and the tab's total can be seen, the total keeps its old figure
   (`LandingFigure`), a gold star with a comet's tail flies from the form's moon to it, and the figure rolls as the star
-  lands beside it (1 s after Save) with a few sparks, and light runs once along the coloured bar below. The star keeps
-  clear of every word, figure and button (`StarWay`: up from the moon, down the outer side, in from there), its glow ends
-  where the digits begin, and the figure keeps its own colour throughout. The page then stays where it is instead of moving
+  lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits. The flight has a clock of its own (`StarClock`) that goes on only as its
   pictures are drawn: saving can hold the screen up, and an ordinary animation is then over before anybody saw it.
+- **The cards on Accounts run from the largest balance to the smallest** (3.2.0, made from 2.2.0; `AccountOrder`). Only the
+  page is sorted, the ledger keeps its own order, and cards are no longer dragged by hand. While a star carries a transfer
+  the cards stay where they are; they take their new places once it has landed.
 - **A transfer on Accounts** (2.2.0). When both cards can be seen, their balances wait (`CardFigure`): the star dips into the
-  first card, whose balance falls, and goes on along the cards' edge, behind the balances, to the second, whose balance
-  rises. Each card gives a
+  first card, whose balance falls, swings out over the names and lands on the second, whose balance rises. Each card gives a
   little under it and light crosses it once more (`CardTouched`). The form tells the stage before it saves
   (`MoonStage.expectMove`), so no new balance is seen ahead of the star. If a card is out of sight nothing waits.
 - **The moon.** A tap makes it hop and say one true thing (`MoonFact`); pulling the page down brings it nearer.
@@ -469,12 +497,13 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   and the friends' faces. A list makes its rows at different moments, some only when it is scrolled, so each asks how
   long it still has to wait; what is first seen later is simply there. A row counting for itself pops up alone.
 - **The phone in the hand** (`PhoneTilt`, Core Motion's gravity, no permission needed): light slides over the bank cards
-  as the phone turns, an account's own card turns with it by up to 9°, and the moon shifts
-  by a few points. It is measured against the way the phone has been held for the last seconds, so everything
+  as the phone turns, an account's own card turns with it by up to 9°, and the moon and the stars shift against each
+  other by a few points. It is measured against the way the phone has been held for the last seconds, so everything
   rests in the middle however it is held. It runs only while the Overview or Accounts is in view, never in Low Power Mode.
 - **Charts** draw themselves in the first time they are seen: lines and bars from their axis (`chartReveal`), rings from
   twelve o'clock (`ringReveal`), the days of the Ledger and of a trip like a wave (`BarWave`).
 - **The Overview's rows** rise into place once per start (`Arrives`).
+- At night a star falls now and then behind the tabs (`FallingStar`).
 
 With Reduce Motion or Animations off none of this is drawn, and nothing waits for it.
 
@@ -525,8 +554,7 @@ filled in: nobody loses a run because of one busy day, and nothing is ever for s
   thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
   own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a
   star, a day's words or a week's title, on any day, width or text size.
-- **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card, words
-  on white under a window of the hour's sky (`MoonSky`, the sky of the moon's widget).
+- **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card.
 - **Off** in Settings, under Appearance & language: no question, no stars, no card.
 - Gold (`StarGold`) means a day or an entry kept, and nothing else.
 
@@ -558,16 +586,6 @@ fireworks. Tap for the next, hold to pause, pull down to close; it grows out of 
   bubble. A card stands on the Overview below the budget until it is closed; a dark card never rests behind the tab bar, whose
   labels stay dark in light mode. At any other time the story starts from Year in review.
 - With Reduce Motion or Animations off every scene is a finished picture.
-
-**A story for every month (2.3.0).** The same stage tells one month: `MoonStory` holds a year or a month (`span`), and
-`StoryStage` chooses what the star draws first (`WrittenYear`, or `DayRing`: a ring of the month's days around the moon,
-gold where something was written down) and what the town is made of (twelve towers, or one for each day).
-- It starts from Monthly review, right under the month's figure, and from under the month's moon at the end of the star path:
-  "Play your November", or "Play your December so far".
-- A month known for a festival has its snow or its lanterns in the sky for the whole story (`Festival.of(month:year:)`), if
-  festival themes are on.
-- In the first week of a month the moon offers the one before it, once (`monthStory.offered.v1` holds the month), if it has ten
-  payments or more. From 15 December to the end of January the year is on offer and the month waits in its review.
 
 ## The moon beside an amount, and the jar of stars (2.1.0)
 
@@ -601,105 +619,6 @@ of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id
   Home Screen the jar is a picture of itself and keeps its gold.
 - `JarDrawing.swift` is compiled into both targets, so the two jars can't drift apart.
 
-## The sky on ordinary days (2.3.0)
-
-**The stars stand still (2.5.2).** Asked why the stars moved down during a swipe, the sky lost everything that moved them against the title: it no longer leans with the phone, and no star falls at night. Only the page carries it. **Calm by default since 2.5.1.** After Christmas the owner missed the decorations, so 2.3.0 gave each day of the week a scene of its
-own. On the first Sunday the kites were too much: "I want clean neat design and elegant style not this kind". So an ordinary day has
-soft clouds and four small gold stars (`SkyScene.calm`), nothing comes out by itself except at a festival, and the kites are gone. The livelier
-skies below are a choice in Settings: one for every day, or "Changes every day" (`SkyScene.weekly`). `SkyScenes.swift` draws, `SkyViews.swift` keeps the time.
-
-| Day of the chosen week | Its scene | In dark mode |
-| --- | --- | --- |
-| Monday | paper planes | they draw a trail of light |
-| Tuesday | dandelion seeds | silver threads |
-| Wednesday | soap bubbles | the colours of the night in them |
-| Thursday | butterflies | fireflies |
-| Friday | cherry blossom | deeper pink |
-| Saturday | hot-air balloons | lit from inside |
-| Sunday | clouds and stars | the stars of the night |
-| 15th of the lunar month | sky lanterns, whatever day it is | more light around them |
-
-- **Never on a word (the owner's rule, 26 December 2026).** Nothing that decorates, on an ordinary day or at a festival, may
-  touch a word, a figure or a button, change the lettering or its colours, or move anything on the page. `SkyRoom` works out
-  what is free: beside the title and the line under it, and on the Overview around the moon down to its label. Large things are
-  moved clear of the words beside them and shrink where the head is low; small drifting ones fade before they reach one;
-  nothing is drawn below the head or over the clock and the buttons, and with very large lettering there is no scene at all.
-  `testNothingInTheSkyTouchesAWord` paints every sky and every flourish on eight kinds of heads and looks at each point.
-- **Each thing has a place of its own** (`SkyMoment.row`): the main one, a small one beside the title and a small one at the
-  right, never over each other. Where a long greeting leaves too little room the smallest stays away.
-- **Celebrations keep to the rule as well.** The gold star of a saved entry lands behind the last digit of the total or of a
-  card's balance and its sparks fly away from it (`MoonStage.beside`); a day's star throws its sparks along the week, between
-  the letters and the words, and on the star path to the side without words (`SparkWay`); the stars of a card stay in its
-  window and those of a milestone go out above its words (`StarFountain.Way`), and no far star stands behind them.
-- **It belongs to the head of the page** and scrolls away with it (`SkyAnchor`), so words never pass over it. Before iOS 18 a page
-  can't say how far it is scrolled; there the five tabs keep their light only.
-- **Three things that move.** It drifts all the time, slowly; it comes out from behind the moon over two seconds when the app
-  opens (or comes back after ten minutes); and a touch of the moon stirs it: everything sways, and for 2.75 s more of the day's
-  things fly up from behind the moon through the same free sky. Once a day this flourish comes by itself, 1.9 s after the moon
-  has landed. On a festival it is made of the festival's own things.
-- **A festival has the sky first.** Its greeting takes the place of "Good evening" in the line under the title, so the page
-  stands as on any other day (the card it used to have pushed the figures down by 85 points). New Year has fireworks whose
-  outer sparks end in the app's gold stars, and falling foil, from 31 December to 3 January. Every other festival brings three
-  things of its own, see below.
-- **A long greeting takes a shorter date** (`SkyHead.fitting`): "Sat, 26 December", then "Sat, 26 Dec", then "Sat 26", and
-  last without the name. The month stands right below it anyway, and the sky keeps its full size beside it.
-- **Its colours behind the page** are paler than in a picture by day and fainter by night (`Festival.light`), so grey words
-  stand out as well as on any other day; `testAFestivalsLightLeavesWordsReadable` holds them to it.
-- **The stories keep to it too.** Fireworks open between the title and the words, in a month's story in the corners its days
-  leave free (`StoryFireworks.place`), and a festival's snow is gone before it reaches a line.
-- **Its sound and touch** are one breath of wind with a few small bells (`BreezeCue`, −32 dB, the longest sound but the
-  opening's) and one soft swell in the hand (`Feel.breeze`).
-- **Drawn, not pictures.** Everything is a `Canvas` with paths and gradients in the app's own colours (`SkyInk`), at 30 frames a
-  second, 15 once nothing has happened for a minute, 60 during a flourish. The same time gives the same sky on all five tabs, so
-  changing the tab doesn't start it anew.
-- **Still** with Reduce Motion, Animations off or Low Power Mode: one finished picture, no flourish. Gone with Increase Contrast
-  and Reduce Transparency.
-- **Settings › Appearance & language › Sky & festivals** (`SkyPageView`) shows the sky as large as it is and lets one choose:
-  one for each day, or always the same (`skyScene`). Two switches turn the everyday sky (`skyScenes`) and the festivals
-  (`festivalThemes`) off. The moon mentions the day's scene and the next festival among its facts.
-
-## The festivals, drawn (2.4.0)
-
-Until 2.3.0 a festival hung emoji in the sky. They were the phone's pictures, not the app's: other light, other outlines, other
-yellow. Now everything a festival brings is drawn in the same hand as the moon and the balloons (`FestivalArt.swift`), in soft
-gradients with a light from the upper left, no outlines, and the app's gold for whatever is gold.
-
-| Festival | The large one | Beside it | What drifts |
-| --- | --- | --- | --- |
-| Thaipusam | peacock feather | two garlands of marigolds | marigold petals |
-| Chinese New Year | red lantern | red packet, amber lantern | plum blossoms, gold foil |
-| Hari Raya | crescent with a star | ketupat, glass lantern | sparkles |
-| Hari Raya Haji | glass lantern | crescent, a second lantern | sparkles |
-| Wesak | pink lotus | a white and a gold lotus | lotus petals |
-| Kaamatan, Gawai | rice, gong | gong and rice | grains and leaves |
-| Merdeka, Malaysia Day | the flag, the hibiscus | hibiscus or flag, a wau | foil in the flag's colours |
-| Mid-Autumn | amber lantern | a red and a jade lantern | small lanterns that rise |
-| Deepavali | oil lamp | a small lamp, marigolds | sparkles that rise |
-| Christmas | fir tree | a red and a gold ball | snow |
-
-- **Three ways to be there** (`FestivalSky.Thing.way`): what hangs is let down on a thin thread and swings, with its loose parts
-  a moment behind it; what floats does so like a balloon; what stands has a little cloud under it.
-- **The flourish** is made of the same things: thirteen of them fly out from behind the moon, with petals, foil or grains around.
-- **On the star path** a festival still ahead waits in its circle, with its name beside it, and once the day has come it is a
-  small sticker at the star, on the side without words (`FestivalMark`). Switched off together with the festivals' looks.
-- **Its tile** on the page "Sky & festivals" shows the same three things (`FestivalSky.picture`).
-
-Nothing flies in front of the national flag: a flourish passes behind its cloth (`FestivalSky.cloth`), and on Malaysia Day the flag
-stands beside the title and is never the one that gives way in a narrow head.
-
-## On paper and on the Lock Screen (2.3.0)
-
-- What the app makes as a PDF shares one kit, `ReportPaper.swift`: `ReportBook` writes the pages, `ReportHeader` puts the
-  smiling moon beside the title, `ReportHero` is the page's figure (the small grey RM of `HeroAmount`), `ReportCard` has its
-  heading above it, and categories keep their tile and colour with a `ReportBar`. The accent is the app's blue.
-- The monthly report is always two pages; its lists are capped so that they fit. The tax report grows with the year:
-  `TaxReportLayout.pages` spreads the claims from fixed row heights, never leaves a card with only its name at the foot of
-  a page, and repeats the name with "(continued)" on the next. Receipts follow, one page each, laid in as the JPEG they are.
-- The parking timer's card reads like a record in the app: `ParkingTile`, the place with the clock at its end, and under them
-  the plate and the bay, which reach as far as the clock's meaning. In the opened island the tile and the clock stand beside
-  the camera and the place has the whole width below; its words keep 8 points clear of the round corners, which cut them before. Only time that has run out is orange, and it
-  counts up ("+0:05"), so a glance says how long it has been over. In the island's small form the running clock is green.
-
 ## Sound and touch (1.98.0)
 
 `Feedback.swift` holds everything the app says to the ear and to the hand; `scripts/generate_sounds.py` makes the sounds.
@@ -716,8 +635,8 @@ A screen names the moment (`Feedback.play(.received)`) and never a sound or a vi
   flies it sounds at once. What follows from a save (a goal reached, a budget nearly used) is told 0.55 s after it, never
   over it.
 - **On a festival** a handful of small bells ring once the opening's moon has landed (`Festival.now`).
-- **Values under a finger** (the charts, the Ledger's days, the shopping list) tick and pluck: a taller bar is higher in
-  pitch and heavier. A day without spending is felt but not heard.
+- **Values under a finger** (the charts, the Ledger's days, the shopping list) tick in the hand, heavier for a
+  taller bar, and are never heard: no sound follows a finger (3.3.0).
 - **The system's own patterns** for "mind this" and "not possible" (`UINotificationFeedbackGenerator`), because people know
   them from every other app.
 - **Manners.** The audio session is ambient: silent mode keeps the app quiet, and music plays on. Sound effects and haptics
@@ -791,6 +710,37 @@ replaces only what is different: another language, another time. Only the first 
 nobody knows yet whether the ones after it will hold. The last of the fourteen says goodbye: who has stopped is left in
 peace until they open the app again. "Nothing spent" on the notification gives the day its star without opening the app;
 "Add it" opens a new entry. Settings show the next one as it will look (`ReminderPreview`), with the icon that is worn.
+
+**Every details page is built like an account's** (3.13.0). `DetailCard` in `DetailCard.swift` opens it: the thing's own
+symbol on a white tile, its name and a line about it, then one figure in large type and what belongs to that figure, all
+in the ink of a card made from the colour of its row (`BankCardLook.tinted`; `testEveryDetailsCardIsEasyToRead` keeps the
+contrast). Under it come the round buttons, then sections titled with `Section(titled:)` or `DashboardSectionHeader`, and
+Delete as the last row; Edit is the pencil in the top corner. Nothing floats over the foot of a page. Sections inside a
+`Picker` or a `Menu` keep `Section("…")`, because a menu shows only plain text.
+
+**The Accounts tab** shows, from top to bottom: the total, four buttons, chips (All, Accounts, Assets, Liabilities,
+Activity), assets against liabilities, the cards, the latest movements, other assets and liabilities. A chip only hides;
+All leaves nothing out. An asset or a liability is added in the order of an expense: side, amount, kind, name, terms.
+
+**A health result is never called high or low on a guess** (3.13.0). `HealthReader` works the healthy range out from every
+range printed beside a result: bands by their words (desirable, borderline, deficient), ranges for men and women by the
+sex on the report, lines that go on with a range above or below. What can't be settled gets `doubt`: it isn't judged or
+scored, and the person is shown the printed line and asked. In a report read from a file everything outside its range is
+asked about, unless the lab marked it with its own H or L. Photos are straightened and read twice at two sizes.
+
+**A notice is read in three steps, each more careful than the last** (3.13.1). An exact template, then `PaymentWords`, which
+reads any bank's sentence, then the iPhone's own AI for words nobody has seen. What the AI gives is kept only where the notice
+itself prints it (`BankNotificationAnalysis.seen`), and such a notice comes filled in and waits. A card has its own digits:
+`BankAccount.cardSuffixes` holds them, typed in or learned from one choice (`rememberCard`). A bank that never names itself is
+known by the heading of its notices (`bankHeadings`). Foreign amounts are shown as printed with an estimate in ringgit beside them
+and are never recorded without the person.
+
+**A deposit has a term** (3.13.1): 1, 3, 6, 9 or 12 months, or a day of its own. `renewed` places it again for the same term.
+One the bank renews by itself (`autoRenews`, 3.13.2) goes on in `postDue`, once per term, until the person ends it. Its
+interest joins it only when the person said so, and the amount typed for an older deposit is the one that lies there now.
+
+**EPF grows in two ways** (3.13.2). Contributions are known, so they join the balance on the 15th. The yearly dividend is
+not: it is shown as an estimate and a reminder comes in early March, but it is never added.
 
 ## Validation
 

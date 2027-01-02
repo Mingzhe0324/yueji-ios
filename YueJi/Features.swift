@@ -154,7 +154,8 @@ struct CustomCategory: Codable, Identifiable, Equatable {
     var name: String
     var icon: String = "tag.fill"
     var color: String = "teal"
-    static let icons = ["tag.fill", "book.fill", "airplane", "cross.case.fill", "pawprint.fill", "house.fill", "gift.fill", "sportscourt.fill", "car.fill", "heart.fill"]
+    static let icons = ["tag.fill", "book.fill", "airplane", "cross.case.fill", "pawprint.fill", "house.fill", "gift.fill", "sportscourt.fill", "car.fill", "heart.fill",
+                        "cart.fill", "cup.and.saucer.fill", "tshirt.fill", "graduationcap.fill", "gamecontroller.fill", "fuelpump.fill", "bolt.fill", "wifi", "scissors", "leaf.fill"]
     static let colors = ["teal", "blue", "purple", "pink", "orange", "green"]
     func validate() throws {
         guard !id.isEmpty, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 30,
@@ -171,7 +172,7 @@ struct TripDefaults: Codable, Equatable {
         guard c <= 100, p <= 1000, companions.count <= 20,
               companions.allSatisfy({ !friendKey($0).isEmpty && $0.count <= 80 }),
               Set(companions.map(friendKey)).count == companions.count else {
-            throw reviewError("请检查油耗、油价和朋友姓名，姓名不能重复。", "Check fuel use, price and unique friend names.", "Semak penggunaan minyak, harga dan nama rakan yang unik.")
+            throw reviewError("请检查油耗、油价和姓名，姓名不能重复。", "Check fuel use, price and unique names.", "Semak penggunaan minyak, harga dan nama yang unik.")
         }
     }
 }
@@ -252,13 +253,9 @@ extension Ledger {
             customCategories[i] = value
         } else { customCategories.append(value) }
     }
-    /// What an entry, a schedule or a remembered shop still bears can't be deleted.
-    func isCategoryUsed(_ name: String) -> Bool {
-        expenses.contains(where: { $0.hasCategory(name) }) || recurring.contains(where: { $0.category == name }) || merchantCategories.values.contains(name)
-    }
     mutating func deleteCategory(_ id: String) throws {
         guard let value = customCategories.first(where: { $0.id == id }) else { return }
-        guard !isCategoryUsed(value.name) else {
+        guard !expenses.contains(where: { $0.hasCategory(value.name) }), !recurring.contains(where: { $0.category == value.name }), !merchantCategories.values.contains(value.name) else {
             throw reviewError("此分类仍被账目、固定消费或商户规则使用，请先修改这些记录的分类。", "This category is used by entries, schedules or merchant rules. Reassign them before deleting it.", "Kategori digunakan oleh rekod, jadual atau peraturan peniaga. Tukar kategori dahulu.")
         }
         customCategories.removeAll { $0.id == id }
@@ -299,6 +296,17 @@ struct LedgerFilter: Hashable {
     var source = ""
     var minimum = ""
     var maximum = ""
+    /// An account's id, or `noAccount` for what no account counts.
+    var account = ""
+    static let noAccount = "none"
+    func takes(account id: String?) -> Bool {
+        if account.isEmpty { return true }
+        return account == Self.noAccount ? id == nil : id == account
+    }
+    /// A friend's payment left none of my accounts.
+    func takes(_ entry: Expense) -> Bool {
+        account.isEmpty || (entry.paidByFriend == nil && takes(account: entry.bankAccountID))
+    }
     func validate() throws {
         let low = try optionalMoney(minimum), high = try optionalMoney(maximum)
         if let low, let high, low > high { throw reviewError("最低金额不能高于最高金额。", "Minimum cannot exceed maximum.", "Minimum tidak boleh melebihi maksimum.") }
@@ -376,20 +384,30 @@ extension Ledger {
         return expenses.filter { e in
             guard monthKey(e.date) == period,
                   filter.category.isEmpty || e.hasCategory(filter.category),
-                  filter.source.isEmpty || filter.source == e.source else { return false }
+                  filter.source.isEmpty || filter.source == e.source, filter.takes(e) else { return false }
             if let low, e.cents < low { return false }
             if let high, e.cents > high { return false }
             return query.isEmpty || Self.searchMatches(e, query: query)
         }.sorted { $0.date > $1.date }
     }
 
-    /// What a Ledger search looks at: merchant, description, category, item names, note and tags.
+    /// Whether a search names this amount: "12" finds RM12.00 to RM12.99, and "12.5" or "RM 12.50" finds RM12.50.
+    static func amountMatches(_ query: String, _ cents: Int) -> Bool {
+        var text: String = query.uppercased()
+        for mark in ["RM", "MYR", ",", " "] { text = text.replacingOccurrences(of: mark, with: "") }
+        guard !text.isEmpty, text.count <= 14, text.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else { return false }
+        let amount: Int = abs(cents)
+        let whole: String = String(amount / 100)
+        return text.contains(".") ? String(format: "%@.%02d", whole, amount % 100).hasPrefix(text) : whole == text
+    }
+    /// What a Ledger search looks at: merchant, description, category, item names, note, tags, friends and the amount.
     static func searchMatches(_ e: Expense, query: String) -> Bool {
-        e.merchant.localizedCaseInsensitiveContains(query) || (e.entryDescription ?? "").localizedCaseInsensitiveContains(query)
-            || e.categorySummary.localizedCaseInsensitiveContains(query)
-            || (e.items ?? []).contains(where: { $0.name.localizedCaseInsensitiveContains(query) })
-            || (e.note ?? "").localizedCaseInsensitiveContains(query)
-            || (e.tags ?? []).contains(where: { $0.localizedCaseInsensitiveContains(query) })
+        var texts: [String] = [e.merchant, e.entryDescription ?? "", e.categorySummary, e.note ?? "", e.paidByFriend ?? ""]
+        texts += (e.items ?? []).map(\.name)
+        texts += e.tags ?? []
+        texts += e.shares.map(\.name)
+        if texts.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return true }
+        return amountMatches(query, e.cents) || amountMatches(query, e.purchaseDisplayCents)
     }
 
     /// A search's matches outside the month on screen, newest first, so a payment is found whichever month it was
@@ -405,7 +423,7 @@ extension Ledger {
         var found: [Expense] = []
         for e in expenses where monthKey(e.date) != period {
             guard filter.category.isEmpty || e.hasCategory(filter.category),
-                  filter.source.isEmpty || filter.source == e.source,
+                  filter.source.isEmpty || filter.source == e.source, filter.takes(e),
                   provider == "all" || e.source == provider else { continue }
             if let low, e.cents < low { continue }
             if let high, e.cents > high { continue }

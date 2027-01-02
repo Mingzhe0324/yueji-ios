@@ -142,7 +142,7 @@ private struct CommonsMerchantPhotoCard: View {
             Toggle(tr("自动查找开放店铺照片", "Find open-license store photos", "Cari foto kedai berlesen terbuka"), isOn: $enabled)
                 .font(.subheadline)
             Text(tr("向 Wikimedia 查询所选店铺坐标；不会发送账目或金额。照片可能较旧，并非每家店都有。", "Queries Wikimedia with the selected store coordinates, never entries or amounts. Photos may be old or unavailable.", "Mencari di Wikimedia dengan koordinat kedai, bukan rekod atau amaun. Foto mungkin lama atau tiada."))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(IslandTheme.quiet)
             if enabled {
                 if loading {
                     ZStack {
@@ -157,17 +157,17 @@ private struct CommonsMerchantPhotoCard: View {
                         .transition(.opacity)
                     Text(photo.title).font(.caption.weight(.medium))
                     Text(photo.author).font(.caption)
-                    if !photo.credit.isEmpty { Text(photo.credit).font(.caption).foregroundStyle(.secondary) }
+                    if !photo.credit.isEmpty { Text(photo.credit).font(.caption).foregroundStyle(IslandTheme.quiet) }
                     HStack {
                         Link("Wikimedia Commons", destination: photo.sourceURL)
                         Spacer()
                         Link(photo.license, destination: photo.licenseURL)
                     }.font(.caption)
                     Text(tr("按名称及附近坐标匹配，非店铺官方验证照片。", "Matched by name and nearby coordinates; not verified by the store.", "Dipadankan mengikut nama dan koordinat; bukan disahkan kedai."))
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(IslandTheme.quiet)
                 } else if !loading {
                     Text(emptyMessage)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                     if unavailable {
                         Button(tr("重试照片", "Retry photos", "Cuba semula foto")) { retry += 1 }
                             .font(.caption)
@@ -446,27 +446,27 @@ struct ExpensePlaceField: View {
                     Image(systemName: "mappin.and.ellipse").foregroundStyle(.tint)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(place?.name ?? tr("添加消费地点", "Add spending location", "Tambah lokasi belanja"))
-                        if let place, !place.address.isEmpty { Text(place.address).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                        if let place, !place.address.isEmpty { Text(place.address).font(.caption).foregroundStyle(IslandTheme.quiet).lineLimit(2) }
                         Text(locator.busy ? tr("正在获取地点…", "Finding location…", "Mencari lokasi…") :
                             (place == nil ? tr("未记录地点", "No location recorded", "Tiada lokasi direkod") :
                                 ((place?.accuracyMeters ?? 0) > 100 ? tr("大约位置 · 可修改", "Approximate location · editable", "Lokasi anggaran · boleh diubah") : tr("已记录地点 · 可修改", "Location recorded · editable", "Lokasi direkod · boleh diubah"))))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                     Spacer()
                     if locator.busy { ProgressView().controlSize(.small) }
-                    else { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
-                }.contentTransition(.opacity).contentShape(Rectangle())
+                    else { Image(systemName: "chevron.right").font(.caption).foregroundStyle(IslandTheme.quiet) }
+                }.contentTransition(.opacity)
             }.buttonStyle(.plain).accessibilityIdentifier("transaction.place.edit")
             Button { locator.start() } label: {
                 Label(tr("重新定位", "Locate again", "Cari lokasi semula"), systemImage: "location")
             }.disabled(locator.busy).accessibilityIdentifier("transaction.place.locate")
-            if let message = locator.message { Text(message).font(.caption).foregroundStyle(.secondary) }
-            if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+            if let message = locator.message { Text(message).font(.caption).foregroundStyle(IslandTheme.quiet) }
+            if let notice { Text(notice).font(.caption).foregroundStyle(IslandTheme.quiet) }
             if place != nil {
                 Button(tr("移除地点", "Remove location", "Buang lokasi"), role: .destructive) { locator.cancel(); place = nil }
             }
-        } header: { Text(tr("消费地点 · 选填", "Spending location · optional", "Lokasi belanja · pilihan")) } footer: {
-            FootNote(tr("授权后，新账目会自动获取当前位置；地点不对可修改。", "After permission, new entries use your current location automatically. You can edit it.", "Selepas kebenaran, rekod baharu menggunakan lokasi semasa secara automatik. Anda boleh mengubahnya."))
+        } header: { Text(tr("消费地点 · 选填", "Spending location · optional", "Lokasi belanja · pilihan")).foregroundStyle(IslandTheme.quiet) } footer: {
+            Text(tr("授权后，新账目会自动获取当前位置；地点不对可修改。", "After permission, new entries use your current location automatically. You can edit it.", "Selepas kebenaran, rekod baharu menggunakan lokasi semasa secara automatik. Anda boleh mengubahnya.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 }
@@ -480,7 +480,7 @@ struct ExpensePlaceDetails: View {
                     Label {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(place.name)
-                            if !place.address.isEmpty { Text(place.address).font(.caption).foregroundStyle(.secondary) }
+                            if !place.address.isEmpty { Text(place.address).font(.caption).foregroundStyle(IslandTheme.quiet) }
                         }
                     } icon: { Image(systemName: "mappin.and.ellipse") }
                 }.accessibilityIdentifier("transaction.place.detail")
@@ -564,38 +564,40 @@ private struct GooglePlaceImportSheet: View {
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                         .focused($focused, equals: .input)
                         .accessibilityIdentifier("place.googleImport.input")
+                    Button(action: read) {
+                        HStack {
+                            Text(tr("读取地点", "Read place", "Baca tempat"))
+                            Spacer()
+                            if loading { ProgressView() }
+                        }
+                    }.disabled(loading || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("place.googleImport.read")
                 } footer: {
-                    FootNote(tr("在 Google Maps 选择地点 → 分享 → 复制链接，再粘贴到这里。", "In Google Maps, choose a place → Share → Copy link, then paste it here.", "Di Google Maps, pilih tempat → Kongsi → Salin pautan, kemudian tampal di sini."))
+                    Text(tr("在 Google Maps 选择地点 → 分享 → 复制链接，再粘贴到这里。", "In Google Maps, choose a place → Share → Copy link, then paste it here.", "Di Google Maps, pilih tempat → Kongsi → Salin pautan, kemudian tampal di sini.")).foregroundStyle(IslandTheme.quiet)
                 }
                 if let preview {
-                    found(preview).transition(reduceMotion || !ElegantMotion.enabled ? .identity : .opacity)
                     Section {
-                        Button(tr("使用这个地点", "Use this place", "Gunakan tempat ini")) {
+                        TextField(tr("地点名称", "Place name", "Nama tempat"), text: $name)
+                            .focused($focused, equals: .name)
+                            .accessibilityIdentifier("place.googleImport.name")
+                        if let latitude = preview.latitude, let longitude = preview.longitude {
+                            Text("\(latitude.formatted(.number.precision(.fractionLength(6)))), \(longitude.formatted(.number.precision(.fractionLength(6))))")
+                                .font(.caption).foregroundStyle(IslandTheme.quiet)
+                        } else {
+                            Text(tr("此链接没有坐标，将保存 Google 地点链接。需要地图标记时，可粘贴 Google Maps 的经纬度。", "This link has no coordinates. The Google place link will be saved. Paste coordinates from Google Maps if you need a map pin.", "Pautan ini tiada koordinat. Pautan tempat Google akan disimpan. Tampal koordinat Google Maps jika anda perlukan pin peta."))
+                                .font(.caption).foregroundStyle(IslandTheme.quiet)
+                        }
+                        Button {
                             var place = preview; place.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !place.name.isEmpty, place.valid else { return }
                             onSelect(place); dismiss()
-                        }
-                        .buttonStyle(LedgerPrimaryActionStyle())
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 500)
-                        .accessibilityIdentifier("place.googleImport.use")
-                        .pageRow(top: 3, bottom: 3)
+                        } label: { Text(tr("使用这个地点", "Use this place", "Gunakan tempat ini")) }
+                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 500)
+                            .accessibilityIdentifier("place.googleImport.use")
                     }
-                } else {
-                    Section {
-                        Button(action: read) {
-                            HStack(spacing: 8) {
-                                if loading { ProgressView().controlSize(.small) }
-                                Text(tr("读取地点", "Read place", "Baca tempat"))
-                            }
-                        }
-                        .buttonStyle(LedgerPrimaryActionStyle())
-                        .disabled(loading || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("place.googleImport.read")
-                        .pageRow(top: 3, bottom: 3)
-                    } footer: {
-                        if let error { Text(error).foregroundStyle(IslandPalette.pumpkin) }
-                    }
+                    .transition(reduceMotion || !ElegantMotion.enabled ? .identity : .opacity)
                 }
+                if let error { Text(error).font(.callout).foregroundStyle(IslandTheme.quiet) }
             }
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: preview != nil)
             .yuejiListSurface().yuejiSheetSurface()
@@ -604,29 +606,6 @@ private struct GooglePlaceImportSheet: View {
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(tr("完成", "Done", "Selesai")) { focused = nil } } }
             .onChange(of: input) { _, _ in cancel(); preview = nil; error = nil }
             .onDisappear { cancel() }
-        }
-    }
-    /// The place the link leads to: on the map, so a wrong one shows at once, with its name to change.
-    private func found(_ place: ExpensePlace) -> some View {
-        Section {
-            if let latitude = place.latitude, let longitude = place.longitude {
-                let spot = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-                Map(initialPosition: .region(MKCoordinateRegion(center: spot, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))), interactionModes: []) {
-                    Marker("", coordinate: spot).tint(IslandPalette.coral)
-                }
-                .id("\(latitude),\(longitude)")
-                .frame(height: 170).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
-                .accessibilityHidden(true)
-            }
-            TextField(tr("地点名称", "Place name", "Nama tempat"), text: $name)
-                .focused($focused, equals: .name)
-                .accessibilityIdentifier("place.googleImport.name")
-        } footer: {
-            if let latitude = place.latitude, let longitude = place.longitude {
-                Text("\(latitude.formatted(.number.precision(.fractionLength(6)))), \(longitude.formatted(.number.precision(.fractionLength(6))))")
-            } else {
-                Text(tr("此链接没有坐标，将保存 Google 地点链接。需要地图标记时，可粘贴 Google Maps 的经纬度。", "This link has no coordinates. The Google place link will be saved. Paste coordinates from Google Maps if you need a map pin.", "Pautan ini tiada koordinat. Pautan tempat Google akan disimpan. Tampal koordinat Google Maps jika anda perlukan pin peta."))
-            }
         }
     }
     private func cancel() { generation = UUID(); task?.cancel(); task = nil; loading = false }
@@ -756,7 +735,7 @@ struct ExpensePlaceMapSheet: View {
                 VStack(spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(draft.name.isEmpty ? merchantHint : draft.name).font(.title2.weight(.semibold))
-                        if !draft.address.isEmpty { Text(draft.address).font(.subheadline).foregroundStyle(.secondary) }
+                        if !draft.address.isEmpty { Text(draft.address).font(.subheadline).foregroundStyle(IslandTheme.quiet) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     matchStatus
                     if (editing && draft.googleMapsURL == nil) || coordinate != nil {
@@ -781,10 +760,9 @@ struct ExpensePlaceMapSheet: View {
                     }
                     if let url = googleMapsURL {
                         Link(destination: url) {
-                            IslandRowLabel(title: tr("在 Google Maps 打开 ↗", "Open in Google Maps ↗", "Buka dalam Google Maps ↗"), symbol: "map.fill", color: IslandPalette.lagoon)
-                                .padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
-                                .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
-                        }.buttonStyle(ElegantPressStyle()).accessibilityIdentifier("place.googleMaps")
+                            Label(tr("在 Google Maps 打开", "Open in Google Maps", "Buka dalam Google Maps"), systemImage: "arrow.up.right.square")
+                                .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                        }.accessibilityIdentifier("place.googleMaps")
                     }
                     if editing || draft.applePlaceID == nil { searchPanel }
                     if editing {
@@ -796,21 +774,21 @@ struct ExpensePlaceMapSheet: View {
                             TextField(tr("地址", "Address", "Alamat"), text: $address, axis: .vertical)
                                 .lineLimit(2...4).accessibilityIdentifier("place.address")
                             Text(tr("选择分店并保存账目后，下次相同商户会优先参考这次确认。", "Choose a branch and save the entry to remember this merchant match.", "Pilih cawangan dan simpan rekod untuk mengingati padanan peniaga ini."))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(IslandTheme.quiet)
                         }.elegantCard(padding: 18)
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
                             if draft != initial {
                                 Text(tr("当前为店铺预览，不会修改账目中保存的地点。", "Place preview; the saved transaction location is unchanged.", "Pratonton tempat; lokasi transaksi yang disimpan tidak berubah."))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(IslandTheme.quiet)
                             }
                             if draft.latitude == nil {
                                 Text(tr("此地点没有坐标，可搜索查看；不会更改原账目。", "This place has no saved pin. Search to preview without changing the entry.", "Tempat ini tiada pin. Cari untuk pratonton tanpa mengubah rekod."))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(IslandTheme.quiet)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
                     }
-                }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
+                }.padding(16)
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: merchantMatcher.loading)
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: draft.applePlaceID)
             }
@@ -920,20 +898,21 @@ struct ExpensePlaceMapSheet: View {
                     select(ExpensePlace(name: tr("地图选点", "Selected on map", "Dipilih pada peta"),
                         latitude: center.latitude, longitude: center.longitude), animated: false)
                 } label: {
-                    IslandRowLabel(title: tr("移动地图后，使用中心位置", "Use map center", "Gunakan pusat peta"), symbol: "mappin.and.ellipse", color: IslandPalette.coral)
-                        .faintWhenDisabled().padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
-                }.buttonStyle(ElegantPressStyle()).disabled(center == nil || movingMap).accessibilityIdentifier("place.useCenter")
-                Divider().padding(.leading, 62)
+                    Label(tr("移动地图后，使用中心位置", "Use map center", "Gunakan pusat peta"), systemImage: "mappin.and.ellipse")
+                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(16)
+                }.disabled(center == nil || movingMap).accessibilityIdentifier("place.useCenter")
+                Divider()
                 Button {
                     merchantMatcher.cancel(); cancelSearch(); searchFocused = false; mapLocator.start()
                 } label: {
                     HStack(spacing: 8) {
-                        IslandRowLabel(title: tr("重新定位", "Locate again", "Cari lokasi semula"), symbol: "location.fill", color: IslandPalette.sky)
                         if mapLocator.busy { ProgressView().controlSize(.small) }
-                    }.padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
-                }.buttonStyle(ElegantPressStyle()).disabled(mapLocator.busy).accessibilityIdentifier("place.relocate")
+                        else { Image(systemName: "location.fill") }
+                        Text(tr("重新定位", "Locate again", "Cari lokasi semula"))
+                    }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(14)
+                }.disabled(mapLocator.busy).accessibilityIdentifier("place.relocate")
                 if let message = mapLocator.message {
-                    Text(message).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 12)
+                    Text(message).font(.caption).foregroundStyle(IslandTheme.quiet).padding(.horizontal, 16).padding(.bottom, 12)
                 }
             }
         }.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
@@ -944,7 +923,7 @@ struct ExpensePlaceMapSheet: View {
             if merchantMatcher.loading {
                 HStack { ProgressView().controlSize(.small); Text(tr("正在匹配附近店铺…", "Matching nearby places…", "Memadankan tempat berdekatan…")).font(.subheadline) }
             }
-            if let message = merchantMatcher.message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            if let message = merchantMatcher.message { Text(message).font(.caption).foregroundStyle(IslandTheme.quiet) }
             // Each row keeps its own place: a new search can empty the list while a row is still on screen.
             ForEach(Array(merchantMatcher.candidates.enumerated()), id: \.offset) { pair in
                 let place: ExpensePlace = pair.element
@@ -953,9 +932,9 @@ struct ExpensePlaceMapSheet: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(place.name).font(.subheadline.weight(.medium))
-                        Text(place.address).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6).contentShape(Rectangle())
-                }.buttonStyle(ElegantPressStyle())
+                        Text(place.address).font(.caption).foregroundStyle(IslandTheme.quiet).lineLimit(2)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                }.buttonStyle(.plain)
             }
         }.padding(merchantMatcher.loading || merchantMatcher.message != nil || !merchantMatcher.candidates.isEmpty ? 16 : 0)
             .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
@@ -963,28 +942,27 @@ struct ExpensePlaceMapSheet: View {
     private var searchPanel: some View {
         VStack(spacing: 12) {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(IslandTheme.quiet)
                 TextField(tr("搜索商户或地址", "Search places or addresses", "Cari tempat atau alamat"), text: $query)
                     .focused($searchFocused).submitLabel(.search).onSubmit { runSearch() }
                     .accessibilityIdentifier("place.search")
                 Button { runSearch() } label: {
-                    Group { if searching { ProgressView() } else { Image(systemName: "arrow.right.circle.fill").font(.title2) } }
-                        .fingerRoom(8, 8)
+                    if searching { ProgressView() } else { Image(systemName: "arrow.right.circle.fill").font(.title2) }
                 }.accessibilityLabel(tr("搜索", "Search", "Cari"))
                     .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || searching)
             }
-            if let message { Text(message).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+            if let message { Text(message).font(.caption).foregroundStyle(IslandTheme.quiet).frame(maxWidth: .infinity, alignment: .leading) }
             if let url = searchGoogleMapsURL {
                 Link(destination: url) {
-                    IslandRowLabel(title: tr("在 Google Maps 搜索 ↗", "Search Google Maps ↗", "Cari di Google Maps ↗"), symbol: "map.fill", color: IslandPalette.lagoon)
-                        .contentShape(Rectangle())
-                }.buttonStyle(ElegantPressStyle()).accessibilityIdentifier("place.searchGoogleMaps")
+                    Label(tr("在 Google Maps 搜索", "Search Google Maps", "Cari di Google Maps"), systemImage: "arrow.up.right.square")
+                        .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                }.accessibilityIdentifier("place.searchGoogleMaps")
             }
             if editing {
                 Button { importingGooglePlace = true } label: {
-                    IslandRowLabel(title: tr("导入 Google 地点", "Import Google place", "Import tempat Google"), symbol: "link", color: IslandPalette.sky)
-                        .contentShape(Rectangle())
-                }.buttonStyle(ElegantPressStyle()).accessibilityIdentifier("place.googleImport")
+                    Label(tr("导入 Google 地点", "Import Google place", "Import tempat Google"), systemImage: "link")
+                        .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                }.accessibilityIdentifier("place.googleImport")
             }
             ForEach(Array(results.enumerated()), id: \.offset) { pair in
                 let item: MKMapItem = pair.element
@@ -1000,9 +978,9 @@ struct ExpensePlaceMapSheet: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name ?? "").font(.subheadline.weight(.medium))
-                        Text(item.placemark.title ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).contentShape(Rectangle())
-                }.buttonStyle(ElegantPressStyle())
+                        Text(item.placemark.title ?? "").font(.caption).foregroundStyle(IslandTheme.quiet).lineLimit(2)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+                }.buttonStyle(.plain)
             }
         }.elegantCard(padding: 18)
             .onChange(of: query) { _, _ in cancelSearch(); results = []; message = nil }
@@ -1061,18 +1039,18 @@ private struct AppleMerchantCard: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(tr("店铺资料与照片", "Place details & photos", "Butiran & foto tempat")).font(.headline)
                             Text(tr("由 Apple 提供 · 照片视店铺收录情况而定", "Provided by Apple · photos when available", "Disediakan Apple · foto jika tersedia"))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(IslandTheme.quiet)
                         }
                         Spacer()
                         if loading { ProgressView().controlSize(.small) }
-                        else { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
+                        else { Image(systemName: "chevron.right").font(.caption).foregroundStyle(IslandTheme.quiet) }
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(ElegantPressStyle()).disabled(loading).accessibilityIdentifier("place.appleDetails")
+                }.buttonStyle(.plain).disabled(loading).accessibilityIdentifier("place.appleDetails")
             } else {
                 Label(tr("搜索并选择具体店铺，可查看 Apple 提供的资料与可用照片。", "Search and choose a specific place to view Apple's details and available photos.", "Cari dan pilih tempat untuk melihat butiran Apple dan foto yang tersedia."), systemImage: "storefront").labelStyle(.tight)
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(IslandTheme.quiet)
             }
-            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            if let message { Text(message).font(.caption).foregroundStyle(IslandTheme.quiet) }
         }.elegantCard(padding: 18)
             .mapItemDetailSheet(item: $presentedItem, displaysMap: true)
             .task(id: placeID) {
@@ -1155,7 +1133,7 @@ struct ExpenseChargeFields: View {
                             .accessibilityIdentifier("transaction.charges.difference")
                         Button(tr("检查尾数调整", "Check rounding", "Semak pembundaran")) {
                             focus.wrappedValue = .chargeRounding
-                        }.buttonStyle(RowWordStyle())
+                        }.buttonStyle(.borderless)
                         Text(tr("请核对实际付款与含税费总额。", "Check the actual payment against the total with charges.", "Semak bayaran sebenar dengan jumlah termasuk caj."))
                             .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                     }
@@ -1164,9 +1142,9 @@ struct ExpenseChargeFields: View {
                         .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 }
             }
-        } header: { Text("SST & Service Charge · \(currency)") } footer: {
+        } header: { Text("SST & Service Charge · \(currency)").foregroundStyle(IslandTheme.quiet) } footer: {
             if enabled {
-                Text(tr("填未含税的单价。SST 和服务费按小计计算，再加上收据的进位（例如 -0.02）。", "Enter prices without tax. SST and service charge are worked out from the subtotal, then the receipt's rounding is added (for example -0.02).", "Isi harga tanpa cukai. SST dan caj servis dikira daripada subjumlah, kemudian pembundaran resit ditambah (contohnya -0.02)."))
+                Text(tr("填未含税的单价。SST 和服务费按小计计算，再加上收据的进位（例如 -0.02）。", "Enter prices without tax. SST and service charge are worked out from the subtotal, then the receipt's rounding is added (for example -0.02).", "Isi harga tanpa cukai. SST dan caj servis dikira daripada subjumlah, kemudian pembundaran resit ditambah (contohnya -0.02).")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -1176,7 +1154,7 @@ struct ExpenseChargeFields: View {
                 TextField("0", text: value).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     .focused(focus, equals: field).accessibilityIdentifier(identifier)
                     .accessibilityLabel(title + " %")
-                Text("%").foregroundStyle(.secondary)
+                Text("%").foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -1201,8 +1179,8 @@ struct ExpenseChargeDetails: View {
                     LabeledContent(tr("差额（实付 − 合计）", "Difference (paid − total)", "Perbezaan (dibayar − jumlah)"),
                         value: Currency.shown(actual - calculation.total, charges.currency)).foregroundStyle(IslandPalette.pumpkin)
                 }
-            } header: { Text("SST & Service Charge") } footer: {
-                FootNote(tr("税费已计入付款总额和分账。", "Charges are included in the payment and shares.", "Caj termasuk dalam bayaran dan bahagian."))
+            } header: { Text("SST & Service Charge").foregroundStyle(IslandTheme.quiet) } footer: {
+                Text(tr("税费已计入付款总额和分账。", "Charges are included in the payment and shares.", "Caj termasuk dalam bayaran dan bahagian.")).foregroundStyle(IslandTheme.quiet)
             }.monospacedDigit()
         }
     }

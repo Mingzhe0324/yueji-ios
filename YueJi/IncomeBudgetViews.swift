@@ -8,8 +8,6 @@ import UIKit
 enum IncomeStyle {
     // Fixed light green (#4CD964), shared by incoming amounts in both appearances.
     static let tint = Color(red: 76.0 / 255, green: 217.0 / 255, blue: 100.0 / 255)
-    /// Words on a capsule filled with it: white ones could hardly be read.
-    static let onTint = Color(red: 0.02, green: 0.23, blue: 0.09)
 }
 
 struct IncomeBudgetPrompt: Identifiable, Equatable {
@@ -69,15 +67,15 @@ struct IncomeBudgetPromptCard: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.subheadline.weight(.semibold))
-                    Text(prompt.message).font(.footnote).foregroundStyle(.secondary)
+                    Text(prompt.message).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
                 Button { if interaction.canActivate { interaction.dismiss?() } } label: {
-                    Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(TilePressStyle()).padding(.leading, -10).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
+                }.buttonStyle(.plain).padding(.leading, -10).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
             }
             actions.padding(.leading, typeSize.isAccessibilitySize || asksAmount ? 0 : 54).padding(.trailing, 8)
         }
@@ -109,11 +107,11 @@ struct IncomeBudgetPromptCard: View {
         Button { if interaction.canActivate && !working { perform() } } label: {
             Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .foregroundStyle(prominent ? IncomeStyle.onTint : Color.primary)
+                .foregroundStyle(prominent ? Color.white : Color.primary)
                 .background(Capsule().fill(prominent ? IncomeStyle.tint : IncomeStyle.tint.opacity(0.2)))
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(TilePressStyle()).disabled(working)
+        .buttonStyle(.plain).disabled(working)
         .accessibilityAction { if !interaction.exiting && !working { perform() } }
     }
 }
@@ -125,10 +123,10 @@ private struct IncomeSummaryRow: View {
             TransactionAmount(cents: income.cents, direction: .incoming)
         } details: {
             Text(income.kind.label + " · " + sourceLabel(income.provider) + " · " + dateLabel(income.date))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(IslandTheme.quiet)
             if let fx = income.foreign {
                 Text(Currency.shown(fx.minor, fx.currency) + " · 1 \(fx.currency) = \(fx.quote.text) MYR")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }
         .accessibilityElement(children: .combine)
@@ -199,12 +197,12 @@ struct IncomeAllocationSheet: View {
                                      "This income is dated " + dateLabel(income.date) + ". It will count towards the " + budgetMonthLabel(month) + " budget.",
                                      "Pendapatan ini bertarikh " + dateLabel(income.date) + ". Ia dikira dalam bajet " + budgetMonthLabel(month) + "."),
                                   systemImage: "calendar.badge.exclamationmark").labelStyle(.tight)
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
-                    } header: { Text(tr("目标预算", "Destination", "Destinasi")) }
+                    } header: { DashboardSectionHeader(title: tr("目标预算", "Destination", "Destinasi")) }
                     Section {
                         HStack {
-                            Text("RM").foregroundStyle(.secondary)
+                            Text("RM").foregroundStyle(IslandTheme.quiet)
                             TextField("0.00", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                                 .font(.title3.weight(.semibold)).monospacedDigit()
                                 .accessibilityIdentifier("income.allocation.amount")
@@ -217,9 +215,9 @@ struct IncomeAllocationSheet: View {
                                 .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                         }
                     } header: {
-                        Text(adjusting ? tr("此月份的金额", "Amount for this month", "Amaun untuk bulan ini") : tr("加入金额", "Amount to add", "Amaun untuk ditambah"))
+                        DashboardSectionHeader(title: adjusting ? tr("此月份的金额", "Amount for this month", "Amaun untuk bulan ini") : tr("加入金额", "Amount to add", "Amaun untuk ditambah"))
                     } footer: {
-                        FootNote(tr("只改变这个月的预算；收入本身、消费和账目数量都不变。", "Only this month's budget changes. The income, your spending and your records stay the same.", "Hanya bajet bulan ini berubah. Pendapatan, belanja dan rekod anda kekal."))
+                        Text(tr("只改变这个月的预算；收入本身、消费和账目数量都不变。", "Only this month's budget changes. The income, your spending and your records stay the same.", "Hanya bajet bulan ini berubah. Pendapatan, belanja dan rekod anda kekal.")).foregroundStyle(IslandTheme.quiet)
                     }
                     budgetPreview
                     if let duplicate {
@@ -293,9 +291,9 @@ struct IncomeAllocationSheet: View {
                     Text(money(abs(after.remaining(spent: spent)))).fontWeight(.semibold).monospacedDigit()
                 }
             } header: {
-                Text(tr(budgetMonthLabel(month) + " 预算", budgetMonthLabel(month) + " budget", "Bajet " + budgetMonthLabel(month)))
+                DashboardSectionHeader(title: tr(budgetMonthLabel(month) + " 预算", budgetMonthLabel(month) + " budget", "Bajet " + budgetMonthLabel(month)))
             } footer: {
-                FootNote(tr("基本预算 + 收入加入 − 计入预算的消费 = 剩余。旅行账本的消费另计。", "Base budget + income added − eligible spending = remaining. Travel book spending is kept apart.", "Bajet asas + pendapatan ditambah − belanja dikira = baki. Belanja buku perjalanan diasingkan."))
+                Text(tr("基本预算 + 收入加入 − 计入预算的消费 = 剩余。旅行账本的消费另计。", "Base budget + income added − eligible spending = remaining. Travel book spending is kept apart.", "Bajet asas + pendapatan ditambah − belanja dikira = baki. Belanja buku perjalanan diasingkan.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -333,21 +331,14 @@ struct IncomeBudgetSection: View {
             Section {
                 ForEach(allocations) { allocation in
                     let month: String = budgetMonthLabel(allocation.month)
-                    Button { request = IncomeAllocationRequest(source: source, month: allocation.month) } label: {
-                        HStack(spacing: 8) {
-                            RecordRow(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, title: tr(month + " 预算", month + " budget", "Bajet " + month)) {
-                                Text("+" + money(allocation.cents)).foregroundStyle(IncomeStyle.tint)
-                            } details: {
-                                if allocation.automatic == true {
-                                    Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.footnote).foregroundStyle(Color.secondary)
-                                }
-                            }
-                            RowChevron()
+                    RecordRow(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, title: tr(month + " 预算", month + " budget", "Bajet " + month)) {
+                        Text("+" + money(allocation.cents)).foregroundStyle(IncomeStyle.tint)
+                    } details: {
+                        if allocation.automatic == true {
+                            Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
-                        .rowInk().contentShape(Rectangle())
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityHint(tr("修改金额", "Change amount", "Ubah amaun"))
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button { removing = allocation } label: { Label(tr("移除", "Remove", "Buang"), systemImage: "minus.circle") }.tint(IslandPalette.coral)
                         Button { request = IncomeAllocationRequest(source: source, month: allocation.month) } label: {
@@ -360,47 +351,41 @@ struct IncomeBudgetSection: View {
                         }
                         Button(tr("从预算移除", "Remove from budget", "Buang daripada bajet"), systemImage: "minus.circle", role: .destructive) { removing = allocation }
                     }
-                    .modifier(AllocationRemoval(allocation: allocation, asked: $removing))
                 }
                 LabeledContent(left > 0 ? tr("尚未加入预算", "Not yet in a budget", "Belum dalam bajet") : tr("已全部加入预算", "All added to budgets", "Semua dalam bajet"), value: money(left))
                 if left > 0 {
                     Button { request = IncomeAllocationRequest(source: source) } label: {
-                        IslandRowLabel(title: tr("加入预算", "Add to budget", "Tambah ke bajet"), symbol: "plus", color: IslandPalette.mint)
+                        Label(tr("加入预算", "Add to budget", "Tambah ke bajet"), systemImage: "plus.circle.fill")
                     }
+                    .foregroundStyle(IncomeStyle.tint)
                     .accessibilityIdentifier("income.budget.add")
                 }
             } header: {
-                Text(tr("预算", "Budget", "Bajet"))
+                DashboardSectionHeader(title: tr("预算", "Budget", "Bajet"))
             } footer: {
-                FootNote(tr("只会提高那个月的预算，不会新增记录，可以随时减少或移除。", "This only raises that month's budget; no record is added. Reduce or remove it any time.", "Ini hanya menaikkan bajet bulan itu; tiada rekod ditambah. Kurangkan atau buang bila-bila masa."))
+                Text(tr("只会提高那个月的预算，不会新增记录，可以随时减少或移除。", "This only raises that month's budget; no record is added. Reduce or remove it any time.", "Ini hanya menaikkan bajet bulan itu; tiada rekod ditambah. Kurangkan atau buang bila-bila masa.")).foregroundStyle(IslandTheme.quiet)
             }
             .animation(reduceMotion ? nil : YueJiMotion.rows, value: allocations)
         }
     }
 }
 
-/// Presents the amount sheet for an `IncomeBudgetSection`, from the stable screen rather than a row that may scroll away.
+/// Presents the amount sheet and the removal confirmation for an `IncomeBudgetSection`, from
+/// the stable screen rather than a row that may scroll away.
 struct IncomeBudgetPresentation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     @Binding var request: IncomeAllocationRequest?
-    func body(content: Content) -> some View {
-        content.sheet(item: $request) { IncomeAllocationSheet(request: $0).environmentObject(model) }
-    }
-}
-
-/// Asks, on the month's own row, before an income leaves that month's budget.
-private struct AllocationRemoval: ViewModifier {
-    @EnvironmentObject private var model: LedgerModel
-    let allocation: BudgetAllocation
-    @Binding var asked: BudgetAllocation?
+    @Binding var removing: BudgetAllocation?
     @State private var failure: String?
     func body(content: Content) -> some View {
         content
+            .sheet(item: $request) { IncomeAllocationSheet(request: $0).environmentObject(model) }
             .confirmationDialog(tr("从预算移除？", "Remove from the budget?", "Buang daripada bajet?"),
-                                isPresented: $asked.asks(about: allocation.id), titleVisibility: .visible) {
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible, presenting: removing) { allocation in
                 Button(tr("移除 ", "Remove ", "Buang ") + money(allocation.cents), role: .destructive) { remove(allocation) }
                 Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-            } message: {
+            } message: { allocation in
                 Text(budgetAdjustmentSummary([BudgetAdjustment(month: allocation.month, before: allocation.cents, after: 0)]) + "\n"
                      + tr("收入记录保留，之后可再加入。", "The income stays recorded and can be added again later.", "Pendapatan kekal direkod dan boleh ditambah semula kemudian."))
             }
@@ -429,6 +414,8 @@ struct IncomeEditor: View {
     var initialAccountID: String? = nil
     @State private var draftID = UUID().uuidString
     @State private var bankAccountID: String?
+    /// Somebody chose the account, here or on the page this was opened from.
+    @State private var accountByHand = false
     @State private var source = ""
     @State private var amount = ""
     @State private var currency = "MYR"
@@ -440,6 +427,7 @@ struct IncomeEditor: View {
     @State private var confirmingBudgetChange = false
     @State private var error: String?
     @FocusState private var typing: Bool
+    @State private var sum = AmountSum()
     private var operationKey: String { "income-" + (original?.id ?? draftID) }
     private var saving: Bool { model.isWorking(operationKey) }
     private func draft() throws -> IncomeEntry {
@@ -479,8 +467,8 @@ struct IncomeEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    EntryAmountRow(amount: amount, currency: currency, tint: IncomeStyle.tint, pickCurrency: { currency = $0 }) {
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
+                    EntryAmountRow(amount: amount, sum: sum, currency: currency, tint: IncomeStyle.tint, pickCurrency: { currency = $0 }) {
+                        AmountField(amount: $amount, sum: $sum, typing: typing).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
                     }
                     .amountMoon(AmountCompany(picked: kind.rawValue, saving: saving))
@@ -489,16 +477,16 @@ struct IncomeEditor: View {
                 if currency != "MYR" {
                     Section {
                         HStack {
-                            Text("1 \(currency) =").foregroundStyle(.secondary)
+                            Text("1 \(currency) =").foregroundStyle(IslandTheme.quiet)
                             TextField(tr("汇率", "Rate", "Kadar"), text: $rate).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                                 .accessibilityIdentifier("income.rate")
-                            Text("MYR").foregroundStyle(.secondary)
+                            Text("MYR").foregroundStyle(IslandTheme.quiet)
                         }
                         if let entry = try? draft() {
                             LabeledContent(tr("折合", "Counts as", "Bersamaan"), value: money(entry.cents))
                         }
                     } footer: {
-                        FootNote(tr("预算以马币计算。请填写实际到账汇率；只有换算后的马币金额可加入预算。", "Budgets are in ringgit. Enter the rate you actually received; only the converted ringgit amount can go into a budget.", "Bajet dalam ringgit. Masukkan kadar sebenar diterima; hanya amaun ringgit yang ditukar boleh dimasukkan ke bajet."))
+                        Text(tr("预算以马币计算。请填写实际到账汇率；只有换算后的马币金额可加入预算。", "Budgets are in ringgit. Enter the rate you actually received; only the converted ringgit amount can go into a budget.", "Bajet dalam ringgit. Masukkan kadar sebenar diterima; hanya amaun ringgit yang ditukar boleh dimasukkan ke bajet.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 Section { IncomeKindGrid(selection: $kind).padding(.vertical, 4) }
@@ -509,23 +497,23 @@ struct IncomeEditor: View {
                         let known: [IncomeEntry] = IncomeSuggestions.recent(model.ledger)
                         if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
-                    BankAccountPicker(selection: $bankAccountID, side: .into)
-                    DatePicker(tr("到账日期", "Received", "Diterima"), selection: $date, in: ...Date())
+                    BankAccountPicker(selection: Binding(get: { bankAccountID }, set: { bankAccountID = $0; accountByHand = true }), side: .into, suggested: !accountByHand)
+                    DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                     TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical).lineLimit(1...4)
                 } footer: {
                     if kind == .interest {
-                        Text(tr("填实际收到的利息和日期。已经算在期初余额里的，不用再填。", "Enter the interest you received and the day. Leave out interest already in the opening balance.", "Isi faedah yang diterima dan tarikhnya. Jangan isi faedah yang sudah ada dalam baki permulaan."))
+                        Text(tr("填实际收到的利息和日期。已经算在期初余额里的，不用再填。", "Enter the interest you received and the day. Leave out interest already in the opening balance.", "Isi faedah yang diterima dan tarikhnya. Jangan isi faedah yang sudah ada dalam baki permulaan.")).foregroundStyle(IslandTheme.quiet)
                     } else {
-                        Text(tr("只记赚到的钱。转账、充值、退款和朋友还款不算收入。", "Only money you earned. Transfers, top-ups, refunds and friends' repayments aren't income.", "Hanya wang yang anda peroleh. Pindahan, tambah nilai, bayaran balik dan bayaran rakan bukan pendapatan."))
+                        Text(tr("只记赚到的钱。转账、充值、退款和别人还款不算收入。", "Only money you earned. Transfers, top-ups, refunds and repayments aren't income.", "Hanya wang yang anda peroleh. Pindahan, tambah nilai, bayaran balik dan bayaran hutang bukan pendapatan.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 if !adjustments.isEmpty {
                     Section {
                         Text(budgetAdjustmentSummary(adjustments)).foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
                     } header: {
-                        Text(tr("预算变化", "Budget change", "Perubahan bajet"))
+                        DashboardSectionHeader(title: tr("预算变化", "Budget change", "Perubahan bajet"))
                     } footer: {
-                        FootNote(tr("新金额低于已加入预算的金额，相关预算会相应减少。", "The new amount is less than this income already added to budgets, so those budgets go down by the difference.", "Amaun baharu kurang daripada yang sudah ditambah ke bajet, jadi bajet itu berkurang mengikut perbezaannya."))
+                        Text(tr("新金额低于已加入预算的金额，相关预算会相应减少。", "The new amount is less than this income already added to budgets, so those budgets go down by the difference.", "Amaun baharu kurang daripada yang sudah ditambah ke bajet, jadi bajet itu berkurang mengikut perbezaannya.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -533,7 +521,7 @@ struct IncomeEditor: View {
             .navigationTitle(original == nil ? tr("记录收入", "Record income", "Rekod pendapatan") : tr("编辑收入", "Edit income", "Edit pendapatan"))
             .navigationBarTitleDisplayMode(.inline)
             .startsTyping($typing) { original == nil && amount.isEmpty }
-            .numberPadBar(saves: saving ? nil : (try? draft())?.cents, action: save)
+            .numberPadBar(saves: saving ? nil : (try? draft())?.cents, sum: typing ? SumKeys(sum: $sum, amount: $amount) : nil, action: save)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
@@ -542,12 +530,6 @@ struct IncomeEditor: View {
                     Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
                         .disabled(saving || amount.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("income.save")
-                        .confirmationDialog(tr("同时调整预算？", "Update budgets too?", "Kemas kini bajet juga?"), isPresented: $confirmingBudgetChange, titleVisibility: .visible) {
-                            Button(tr("保存并调整预算", "Save and update budgets", "Simpan dan kemas kini bajet")) {
-                                do { commit(try draft()) } catch { self.error = error.localizedDescription }
-                            }
-                            Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-                        } message: { Text(budgetAdjustmentSummary(adjustments)) }
                 }
             }
             .disabled(saving)
@@ -557,18 +539,32 @@ struct IncomeEditor: View {
                 initialized = true
                 guard let original else {
                     kind = initialKind; bankAccountID = initialAccountID
+                    accountByHand = initialAccountID != nil
+                    // Each account earns its own interest, so that one is always asked.
+                    if !accountByHand, initialKind != .interest { bankAccountID = UsualAccount.receiving(model.ledger) }
                     if initialKind == .interest { source = model.ledger.bankAccounts.first { $0.id == initialAccountID }?.name ?? "" }
                     return
                 }
-                bankAccountID = original.bankAccountID
+                bankAccountID = original.bankAccountID; accountByHand = true
                 source = original.source; kind = original.kind; date = original.date; note = original.note ?? ""
                 currency = original.foreign?.currency ?? "MYR"
                 amount = Currency.input(original.foreign?.minor ?? original.cents, currency)
                 rate = original.foreign?.quote.text ?? ""
             }
+            .onChange(of: kind) { _, now in
+                guard original == nil, !accountByHand else { return }
+                if now == .interest { bankAccountID = nil }
+                else if bankAccountID == nil { bankAccountID = UsualAccount.receiving(model.ledger) }
+            }
             .onChange(of: currency) { _, code in
                 if code != "MYR" && rate.isEmpty { rate = model.ledger.rates[code]?.text ?? "" }
             }
+            .confirmationDialog(tr("同时调整预算？", "Update budgets too?", "Kemas kini bajet juga?"), isPresented: $confirmingBudgetChange, titleVisibility: .visible) {
+                Button(tr("保存并调整预算", "Save and update budgets", "Simpan dan kemas kini bajet")) {
+                    do { commit(try draft()) } catch { self.error = error.localizedDescription }
+                }
+                Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+            } message: { Text(budgetAdjustmentSummary(adjustments)) }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
             } message: { Text(error ?? "") }
@@ -579,7 +575,7 @@ struct IncomeEditor: View {
     private func fill(from entry: IncomeEntry) {
         source = entry.source
         kind = entry.kind
-        if bankAccountID == nil, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { bankAccountID = last }
+        if bankAccountID == nil || !accountByHand, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { bankAccountID = last }
     }
     private func save() {
         do {
@@ -629,12 +625,20 @@ struct IncomeDetailView: View {
         Form {
             if let entry {
                 Section {
-                    RecordHero(symbol: entry.kind.symbol, color: IncomeStyle.tint, title: entry.source, cents: entry.cents,
-                               lines: [entry.kind.label, dateLabel(entry.date)])
-                        .accessibilityElement(children: .combine)
-                        .pageRow(top: 0, bottom: 0)
+                    DetailCard(symbol: entry.kind.symbol, color: IncomeStyle.tint, title: entry.source, line: entry.kind.label + " · " + dateLabel(entry.date),
+                               label: tr("收到", "Received", "Diterima"), figure: .cents(entry.cents)) { _ in EmptyView() }
+                        .cardRow()
                 }.listSectionSpacing(8)
-                Section {
+                Section(titled: tr("详情", "Details", "Butiran")) {
+                    if let account = model.ledger.bankAccounts.first(where: { $0.id == entry.bankAccountID }) {
+                        NavigationLink { BankAccountDetail(accountID: account.id) } label: {
+                            HStack(spacing: 12) {
+                                BankMark(identity: BankIdentity.of(account), size: 34)
+                                    .overlay(RoundedRectangle(cornerRadius: 34 * 0.28, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                                LabeledContent(tr("收款账户", "Received in", "Diterima dalam"), value: account.name)
+                            }
+                        }
+                    }
                     if let fx = entry.foreign {
                         LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.shown(fx.minor, fx.currency))
                         LabeledContent(tr("汇率", "Exchange rate", "Kadar pertukaran"), value: "1 \(fx.currency) = \(fx.quote.text) MYR")
@@ -643,19 +647,26 @@ struct IncomeDetailView: View {
                     if let note = entry.note, !note.isEmpty { Text(note).textSelection(.enabled) }
                 }
                 IncomeBudgetSection(source: entry.sourceKey, request: $allocationRequest, removing: $removingAllocation)
+                Section {
+                    Button(tr("删除收入", "Delete income", "Padam pendapatan"), role: .destructive) { deleting = entry }
+                        .modifier(IncomeDeletionConfirmation(entry: entry, asked: $deleting, onDeleted: { dismiss() }))
+                        .accessibilityIdentifier("record.delete")
+                }
             } else {
-                IslandEmptyState(title: tr("记录不存在", "Record not found", "Rekod tidak ditemui"), mood: .sad).listRowBackground(Color.clear)
+                Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui"))
             }
         }
         .yuejiListSurface()
-        .footBar {
+        .navigationTitle(tr("收入详情", "Income details", "Butiran pendapatan")).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
             if let entry {
-                RecordActionBar(edit: { editing = entry }, delete: { deleting = entry },
-                                question: IncomeDeletionConfirmation(entry: entry, asked: $deleting, onDeleted: { dismiss() }))
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { editing = entry } label: { Image(systemName: "pencil") }
+                        .accessibilityLabel(tr("编辑收入", "Edit income", "Edit pendapatan")).accessibilityIdentifier("record.edit")
+                }
             }
         }
-        .navigationTitle(tr("收入", "Income", "Pendapatan")).navigationBarTitleDisplayMode(.inline)
-        .modifier(IncomeBudgetPresentation(request: $allocationRequest))
+        .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
         .sheet(item: $editing) { IncomeEditor(original: $0).environmentObject(model) }
     }
 }
@@ -686,17 +697,16 @@ struct IncomeRow: View {
         RecordRow(symbol: entry.kind.symbol, color: IncomeStyle.tint, title: entry.source) {
             TransactionAmount(cents: entry.cents, direction: .incoming)
         } details: {
-            Text(facts).font(.footnote).foregroundStyle(.secondary)
+            Text(facts).font(.footnote).foregroundStyle(IslandTheme.quiet)
             if allocated > 0 {
                 Label(tr("已加入预算 ", "In budget ", "Dalam bajet ") + money(allocated), systemImage: "gauge.with.dots.needle.33percent")
-                    .labelStyle(.tight).font(.footnote).foregroundStyle(.secondary)
+                    .labelStyle(.tight).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Asks before an income is deleted, on its row in the ledger or at the Delete button of its page.
 struct IncomeDeletionConfirmation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     let entry: IncomeEntry
@@ -741,7 +751,7 @@ struct MonthlyBudgetBreakdown: View {
     }
     private func row(_ title: String, _ value: String, tint: Color? = nil, bold: Bool = false) -> some View {
         HStack {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             Spacer(minLength: 12)
             Text(value).monospacedDigit().fontWeight(bold ? .semibold : .regular).foregroundStyle(tint ?? Color.primary)
                 .contentTransition(.numericText())
@@ -776,13 +786,13 @@ struct BudgetSavingsView: View {
             Text(total < 0
                  ? tr("\(name) 年比预算多花了", LocalizedPhrase("Over your \(name) budgets by"), "Melebihi bajet \(name) sebanyak")
                  : tr("\(name) 年预算省下", LocalizedPhrase("Left over from your \(name) budgets"), "Baki daripada bajet \(name)"))
-                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
             HeroAmount(cents: hidden ? nil : abs(total), size: totalSize)
                 .minimumScaleFactor(0.5).lineLimit(1)
             Text(counted.contains(where: \.isCurrent)
                  ? tr("共 \(counted.count) 个月，本月还会变动", LocalizedPhrase("\(counted.count) months, this one still changing"), "\(counted.count) bulan, bulan ini masih berubah")
                  : tr("共 \(counted.count) 个月", LocalizedPhrase("\(counted.count) months"), "\(counted.count) bulan"))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -792,28 +802,26 @@ struct BudgetSavingsView: View {
         let counted: [BudgetSavingsMonth] = rows.filter(\.included)
         List {
             Section {
-                if years.count > 1 {
-                    YearPicker(year: year, years: years) { next in
-                        FeedbackHaptics.selection()
-                        withAnimation(reduceMotion ? nil : YueJiMotion.content) { year = next }
-                    }.pageRow()
-                }
-                if !counted.isEmpty { headline(counted).pageRow(top: years.count > 1 ? 4 : 12, bottom: 12) }
+                YearPicker(year: year, years: years) { next in
+                    FeedbackHaptics.selection()
+                    withAnimation(reduceMotion ? nil : YueJiMotion.content) { year = next }
+                }.pageRow()
+                if !counted.isEmpty { headline(counted).pageRow(top: 4, bottom: 12) }
             }.listSectionSpacing(8)
             if counted.isEmpty {
                 IslandEmptyState(title: tr("\(String(year)) 年没有预算", LocalizedPhrase("No budgets in \(String(year))"), "Tiada bajet pada \(String(year))"),
-                                 message: tr("在总览设定每月预算，剩下的钱会一个月一个月累计在这里。", "Set a monthly budget on the Overview and what each month leaves over adds up here.", "Tetapkan bajet bulanan di Ringkasan dan baki setiap bulan dikumpulkan di sini."), symbol: "chart.pie")
+                                 message: tr("在总览设定每月预算，剩下的钱会一个月一个月累计在这里。", "Set a monthly budget on the Overview and what each month leaves over adds up here.", "Tetapkan bajet bulanan di Ringkasan dan baki setiap bulan dikumpulkan di sini."))
                     .listRowBackground(Color.clear)
             } else {
                 Section { BudgetSavingsChart(rows: rows, hidden: hidden).padding(.vertical, 6) }
-                Section(tr("每月结余", "Monthly savings", "Baki bulanan")) {
+                Section(titled: tr("每月结余", "Monthly savings", "Baki bulanan")) {
                     ForEach(counted.reversed()) { row in BudgetSavingsRow(row: row, hidden: hidden) }
                 }
             }
             Section {
                 EmptyView()
             } footer: {
-                FootNote(tr("每个月预算剩下的部分，旅行不算。这不是银行存款。", "What was left of each month's budget, without travel. This isn't money in the bank.", "Baki bajet setiap bulan, tanpa perjalanan. Ini bukan wang di bank."))
+                Text(tr("每个月预算剩下的部分，旅行不算。这不是银行存款。", "What was left of each month's budget, without travel. This isn't money in the bank.", "Baki bajet setiap bulan, tanpa perjalanan. Ini bukan wang di bank.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -887,14 +895,14 @@ private struct BudgetSavingsRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(row.date.appFormatted(.dateTime.month(.wide))).fontWeight(.semibold)
                 if row.isCurrent {
-                    Text(tr("至今", "so far", "setakat ini")).font(.footnote).foregroundStyle(.secondary)
+                    Text(tr("至今", "so far", "setakat ini")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
                 Spacer(minLength: 8)
                 Text(hidden ? "••••" : (over ? "−" : "+") + money(abs(row.remaining))).monospacedDigit().fontWeight(.semibold)
             }
             ThinMeter(value: share, tint: over ? IslandPalette.coral : IslandPalette.mint)
             Text(tr("花了 \(spentText)，预算 \(budgetText)", LocalizedPhrase("Spent \(spentText) of \(budgetText)"), "Belanja \(spentText) daripada \(budgetText)"))
-                .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                .font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
@@ -917,9 +925,9 @@ struct IncomeAutoAllocationSection: View {
                 }
             }
         } header: {
-            Text(tr("收入与预算", "Income and budget", "Pendapatan dan bajet"))
+            DashboardSectionHeader(title: tr("收入与预算", "Income and budget", "Pendapatan dan bajet"))
         } footer: {
-            FootNote(tr("每记一笔收入，就把这个比例加进本月预算。可在收入详情里更改或移除。", "Each income you record adds this share to this month's budget. Change or remove it in the income's details.", "Setiap pendapatan yang direkod menambah bahagian ini ke bajet bulan ini. Ubah atau buang dalam butiran pendapatan."))
+            Text(tr("每记一笔收入，就把这个比例加进本月预算。可在收入详情里更改或移除。", "Each income you record adds this share to this month's budget. Change or remove it in the income's details.", "Setiap pendapatan yang direkod menambah bahagian ini ke bajet bulan ini. Ubah atau buang dalam butiran pendapatan.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 }

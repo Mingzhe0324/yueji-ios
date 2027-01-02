@@ -27,11 +27,6 @@ struct WrittenDays: Equatable {
     }
 
     func has(_ day: Int) -> Bool { entries.contains(day) || quiet.contains(day) }
-    /// The first day there is anything about; nil in a new ledger. Nobody missed a day before it.
-    var first: Int? {
-        guard let entry = entries.min() else { return quiet.min() }
-        return min(entry, quiet.min() ?? entry)
-    }
 
     /// Days in a row up to today. While today is still open the run stands where yesterday left it.
     func run(on today: Int) -> Int {
@@ -163,9 +158,8 @@ struct DayDone: Identifiable, Equatable {
 /// the day's card, then the star in the week. Never over an open page, and each day once.
 @MainActor final class DailyStars: ObservableObject {
     static let shared = DailyStars()
-    /// Off and without a switch since 3.0.0.
-    nonisolated static let settingKey = "dailyStar.v3"
-    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? false }
+    nonisolated static let settingKey = "dailyStar"
+    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
     private static let seenKey = "dailyStar.seen.v1"
     private static let reachedKey = "dailyStar.reached.v1"
     /// Runs worth stopping for.
@@ -389,7 +383,7 @@ struct WeekStars: View {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { index in
                     Text(letters[index])
-                        .foregroundStyle(index == place ? Color.primary : Color.secondary)
+                        .foregroundStyle(index == place ? Color.primary : IslandTheme.quiet)
                         .frame(maxWidth: .infinity)
                 }
             }

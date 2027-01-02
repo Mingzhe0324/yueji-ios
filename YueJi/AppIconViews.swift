@@ -3,37 +3,37 @@ import UIKit
 
 /// What the app wears on the Home Screen. iPhone shows the same icon on its notifications.
 enum AppIconChoice: String, CaseIterable, Identifiable {
-    case blue, light, dark, green
+    case moon, hello, night, classic
     var id: String { rawValue }
 
     /// Its icon set, drawn by `scripts/generate_icon.py`. The first is the app's own icon and has no name of its own.
     var iconSet: String? {
         switch self {
-        case .blue: return nil
-        case .light: return "AppIconHello"
-        case .dark: return "AppIconNight"
-        case .green: return "AppIconClassic"
+        case .moon: return nil
+        case .hello: return "AppIconHello"
+        case .night: return "AppIconNight"
+        case .classic: return "AppIconClassic"
         }
     }
     /// The same icon as a picture, to show inside the app.
     var picture: String {
         switch self {
-        case .blue: return "YueJiLogo"
-        case .light: return "IconHello"
-        case .dark: return "IconNight"
-        case .green: return "IconClassic"
+        case .moon: return "YueJiLogo"
+        case .hello: return "IconHello"
+        case .night: return "IconNight"
+        case .classic: return "IconClassic"
         }
     }
     var title: String {
         switch self {
-        case .blue: return tr("蓝色", "Blue", "Biru")
-        case .light: return tr("浅色", "Light", "Cerah")
-        case .dark: return tr("深色", "Dark", "Gelap")
-        case .green: return tr("绿色", "Green", "Hijau")
+        case .moon: return tr("月亮", "Moon", "Bulan")
+        case .hello: return tr("打招呼", "Hello", "Helo")
+        case .night: return tr("夜晚", "Night", "Malam")
+        case .classic: return tr("经典", "Classic", "Klasik")
         }
     }
     /// A set this version no longer has counts as the app's own icon.
-    static func wearing(_ iconSet: String?) -> AppIconChoice { allCases.first { $0.iconSet == iconSet } ?? .blue }
+    static func wearing(_ iconSet: String?) -> AppIconChoice { allCases.first { $0.iconSet == iconSet } ?? .moon }
     @MainActor static var current: AppIconChoice { wearing(UIApplication.shared.alternateIconName) }
 }
 
@@ -106,9 +106,9 @@ struct AppIconSection: View {
                     Text(tr("iPhone 现在没有接受更换。重启 iPhone 后再选一次，通常就可以了。", "iPhone didn't accept the change. Restarting your iPhone and choosing it again usually helps.", "iPhone tidak menerima perubahan ini. Mulakan semula iPhone dan pilih sekali lagi, biasanya ia berjaya."))
                 }
             } header: {
-                Text(tr("应用图标", "App icon", "Ikon aplikasi"))
+                DashboardSectionHeader(title: tr("应用图标", "App icon", "Ikon aplikasi"))
             } footer: {
-                FootNote(tr("通知也用这个图标。", "Notifications show this icon too.", "Notifikasi juga menunjukkan ikon ini."))
+                Text(tr("通知也用这个图标。", "Notifications show this icon too.", "Notifikasi juga menunjukkan ikon ini.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -123,13 +123,13 @@ struct AppIconSection: View {
                     .background { if on { ring } }
                 Text(choice.title)
                     .font(.footnote.weight(on ? .semibold : .regular))
-                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .foregroundStyle(on ? Color.primary : IslandTheme.quiet)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(TilePressStyle())
+        .buttonStyle(.plain)
         .accessibilityLabel(choice.title)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("settings.appIcon.\(choice.rawValue)")

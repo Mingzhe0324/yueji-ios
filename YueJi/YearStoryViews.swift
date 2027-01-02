@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// The pages of the moon's stories, of a year and of a month: the story itself, played like a film that a finger can hold,
-/// the picture to share at its end, and the card that offers the year's on the Overview from mid-December to the end of
-/// January.
+/// The pages of the year's story: the story itself, played like a film that a finger can hold, the picture to share at its
+/// end, and the card that offers it on the Overview from mid-December to the end of January.
 
 // MARK: - The story
 
-/// A year or a month told by the app's own moon, scene by scene: its star writes the year, or goes around the days of the
-/// month; the months or days rise under it as a town at night, and so on to the fireworks. Tap the right side for the next scene and the left for the one before, hold to
+/// The year told by the app's own moon, scene by scene: its star writes the year, the months rise under it as a town at
+/// night, and so on to the fireworks. Tap the right side for the next scene and the left for the one before, hold to
 /// stop, pull down to close. Each scene moves on by itself, except with VoiceOver. Amounts follow the Overview's eye.
-struct MoonStoryView: View {
-    let story: MoonStory
+struct YearStoryView: View {
+    let story: YearStory
     let hidden: Bool
     /// Set only to look at one moment, which then stands still.
     var still: StoryStill?
@@ -21,10 +20,10 @@ struct MoonStoryView: View {
 }
 
 struct StoryStill: Equatable {
-    let card: MoonStory.Card
+    let card: YearStory.Card
     let time: Double
     /// The scene the view is just coming from.
-    var from: MoonStory.Card?
+    var from: YearStory.Card?
 }
 
 /// The moon as the story has it: its feelings, where it looks, its hops, and whether its star is with it.
@@ -74,7 +73,7 @@ private struct StoryPlayer: View {
         self.standing = standing
         _stage = State(initialValue: stage)
     }
-    private var card: MoonStory.Card { stage.cards[min(index, stage.cards.count - 1)] }
+    private var card: YearStory.Card { stage.cards[min(index, stage.cards.count - 1)] }
     /// Nothing goes on while a finger rests on the page, the app is away or something lies over it.
     private var waits: Bool { finger != nil || phase != .active || sharing != nil || problem != nil || standing != nil }
     private var pull: CGFloat { max(pulled, finger?.down ?? 0) }
@@ -94,7 +93,7 @@ private struct StoryPlayer: View {
             .offset(y: pull * 0.55)
             .animation(finger == nil && !reduceMotion ? .spring(duration: 0.36, bounce: 0.12) : nil, value: pull)
             .ignoresSafeArea()
-            .onChange(of: page, initial: true) { _, page in frame = StoryFrame(width: page.width, height: page.height, top: inset.top) }
+            .onChange(of: page, initial: true) { _, page in frame = StoryFrame(width: page.width, height: page.height) }
         }
         .background(Color.black.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
@@ -145,7 +144,7 @@ private struct StoryPlayer: View {
     private func controls(_ inset: EdgeInsets) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Text("MoneyTrack · " + stage.title).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                Text("YueJi · " + String(stage.story.year)).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                     .accessibilityHidden(true)
                 Spacer()
                 Button { dismiss() } label: {
@@ -324,25 +323,15 @@ private struct StoryFilm: View {
             if hasFront {
                 Canvas { context, _ in stage.draw(moment, seat: seat, front: true, in: context, frame: frame) }
             }
-            // The snow or the lanterns of the month's festival, in front of the scene. They are gone before they reach a word.
-            if let effect = stage.festival?.effect, !moment.still {
-                let from: Double = frame.head, to: Double = frame.height * stage.wordsTop(moment.card) - 6
-                Canvas { context, size in
-                    FestivalParticles.paint(effect, time: moment.whole, in: context, size: size) { _, y, side in
-                        SkyInk.smooth(min(y - side * 0.7 - from, to - y - side * 0.7) / 26)
-                    }
-                }
-                .opacity(0.75)
-            }
             if let before = moment.before, let text = stage.texts[before.card], !moment.still, moment.time < Self.leaving {
                 StoryWords(text: text, headline: stage.headline(before.card, before.time), shown: shown(text, before.time),
-                           gone: StoryEase.part(moment.time, 0, Self.leaving), top: frame.height * stage.wordsTop(before.card), frame: frame)
+                           gone: StoryEase.part(moment.time, 0, Self.leaving), top: frame.height * StoryStage.wordsTop(before.card), frame: frame)
                     .accessibilityHidden(true)
             }
             if let text = stage.texts[moment.card] {
                 let time: Double = moment.still ? stage.rest(moment.card) : moment.time
                 StoryWords(text: text, headline: stage.headline(moment.card, time), shown: shown(text, time),
-                           gone: moment.still ? 1 - moment.come : 0, top: frame.height * stage.wordsTop(moment.card), frame: frame)
+                           gone: moment.still ? 1 - moment.come : 0, top: frame.height * StoryStage.wordsTop(moment.card), frame: frame)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(text.spoken)
                     .accessibilityIdentifier("year.story.words")
@@ -359,7 +348,7 @@ private struct StoryFilm: View {
     private func shown(_ text: StoryText, _ time: Double) -> [Double] { text.times.indices.map { StoryStage.shown($0, of: text, time) } }
     /// Some of the scene is nearer than the moon: the planets that go around it, and its own star while it writes.
     private var hasFront: Bool {
-        let near: Set<MoonStory.Card> = [.opening, .category]
+        let near: Set<YearStory.Card> = [.opening, .category]
         if near.contains(moment.card) { return true }
         guard let before = moment.before, moment.come < 1 else { return false }
         return near.contains(before.card)
@@ -486,7 +475,7 @@ struct StoryPicture: Identifiable {
 }
 
 /// The year on one picture, without any amounts: the year in stars, the moon among the days written down (or over the
-/// town of its months), and what there is to tell about it. A month has its days around the moon.
+/// town of its months), and what there is to tell about it.
 struct StoryPoster: View {
     static let size = CGSize(width: 360, height: 640)
     let stage: StoryStage
@@ -496,8 +485,7 @@ struct StoryPoster: View {
         renderer.scale = 3
         renderer.isOpaque = true
         guard let data = renderer.uiImage?.jpegData(compressionQuality: 0.92) else { throw CocoaError(.fileWriteUnknown) }
-        let number: String = String(stage.story.year) + (stage.story.month.map { String(format: "-%02d", $0) } ?? "")
-        let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-" + number + ".jpg")
+        let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-" + String(stage.story.year) + ".jpg")
         try data.write(to: url, options: .atomic)
         return StoryPicture(url: url)
     }
@@ -510,13 +498,8 @@ struct StoryPoster: View {
             MoonFriend(mood: .cheer, size: CGFloat(seat.size), lively: false)
                 .position(x: CGFloat(seat.x), y: CGFloat(seat.y - seat.size * 0.041))
             VStack(spacing: 0) {
-                Text(monthly ? tr("我的一个月", "My month", "Bulan saya") : tr("我的一年", "My year", "Tahun saya"))
-                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(StoryWords.pale)
+                Text(tr("我的一年", "My year", "Tahun saya")).font(.system(size: 17, weight: .semibold)).foregroundStyle(StoryWords.pale)
                     .padding(.top, 34)
-                if monthly {
-                    Text(stage.title).font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.white)
-                        .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 20).padding(.top, 4)
-                }
                 Spacer()
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(facts) { fact in
@@ -530,7 +513,7 @@ struct StoryPoster: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                Text("MoneyTrack · MoneyTrack").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+                Text("YueJi · 月记").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
                     .padding(.top, 22).padding(.bottom, 22)
             }
         }
@@ -541,47 +524,29 @@ struct StoryPoster: View {
         let value: String
         var id: String { title }
     }
-    private var monthly: Bool { stage.story.month != nil }
     private var facts: [Fact] {
         var list: [Fact] = []
-        if monthly {
-            if stage.story.counts, stage.story.daysWritten > 0 {
-                let days: String = String(stage.story.daysWritten) + "/" + String(stage.story.written.count)
-                list.append(Fact(title: stage.story.full ? tr("满月", "a full moon", "bulan penuh") : tr("记下的日子", "days written down", "hari dicatat"), value: days))
-            }
-            if let busiest = stage.story.busiest, let day = Calendar.app.date(from: DateComponents(year: stage.story.year, month: stage.story.month, day: busiest)) {
-                list.append(Fact(title: tr("花得最多的一天", "biggest day", "hari terbesar"), value: day.appFormatted(Date.FormatStyle().day().month(.abbreviated))))
-            }
-            if let text = stage.texts[.category], let name = text.headline { list.append(Fact(title: tr("花得最多的是", "most of it", "paling banyak"), value: name)) }
-            return list
-        }
         if starred { list.append(Fact(title: tr("记下的日子", "days written down", "hari dicatat"), value: String(stage.story.daysWritten))) }
-        if let text = stage.texts[.busiest], let name = text.headline { list.append(Fact(title: tr("花得最多的月份", "biggest month", "bulan terbesar"), value: name)) }
+        if let text = stage.texts[.month], let name = text.headline { list.append(Fact(title: tr("花得最多的月份", "biggest month", "bulan terbesar"), value: name)) }
         if let text = stage.texts[.category], let name = text.headline { list.append(Fact(title: tr("花得最多的是", "most of it", "paling banyak"), value: name)) }
         return list
     }
     /// The page its scene is drawn on: as wide as the picture, and high enough to put the scene where it belongs.
     private var frame: StoryFrame { StoryFrame(width: 360, height: starred ? 868 : 780) }
     private var place: StorySeat {
-        if monthly { return StorySeat(x: 180, y: 306, size: 136) }
         if starred { return StorySeat(x: 180, y: frame.height * 0.385, size: 122) }
-        return stage.seat(StoryMoment(card: .busiest, time: 4), frame)
+        return stage.seat(StoryMoment(card: .month, time: 4), frame)
     }
     private func draw(_ seat: StorySeat, in context: GraphicsContext, size: CGSize) {
         let page = StoryFrame(width: Double(size.width), height: Double(size.height))
         StorySky.draw(StorySky.tones(.opening), in: context, frame: page)
         StorySky.dust(3, moved: StoryWay(), rush: StoryWay(), in: context, frame: page)
-        if monthly {
-            stage.trail.draw(20, at: CGPoint(x: seat.x, y: seat.y), scale: 0.88, in: context)
-            StoryBrush.glow(context, seat.x, seat.y, seat.size * 0.66, StoryTone(255, 216, 122), 0.4)
-            return
-        }
         if starred {
             StoryGalaxy.draw(6, days: stage.story.written, today: stage.story.today, in: context, frame: frame)
         } else {
             stage.town.draw(20, focus: 1, in: context, frame: frame)
         }
-        stage.trail.draw(6, at: CGPoint(x: 180, y: 118), scale: 0.56, in: context)
+        stage.year.draw(6, at: CGPoint(x: 180, y: 118), scale: 0.56, in: context)
         StoryBrush.glow(context, seat.x, seat.y, seat.size * 0.66, StoryTone(255, 216, 122), 0.4)
     }
 }
@@ -598,7 +563,7 @@ enum StorySeason {
         String(year) + (calendar.component(.year, from: now) > year ? "" : "+")
     }
     static func year(_ ledger: Ledger, now: Date, closed: String, calendar: Calendar = InsightCalendar.make()) -> Int? {
-        guard let year = MoonStory.featuredYear(now, calendar: calendar), closed != key(year, now: now, calendar: calendar),
+        guard let year = YearStory.featuredYear(now, calendar: calendar), closed != key(year, now: now, calendar: calendar),
               let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)), let end = calendar.date(byAdding: .year, value: 1, to: start) else { return nil }
         var count = 0
         for entry in ledger.expenses where entry.date >= start && entry.date < end {
@@ -617,82 +582,30 @@ extension StorySeason {
         guard let year = year(ledger, now: now, closed: closed, calendar: calendar), offered != key(year, now: now, calendar: calendar) else { return nil }
         return year
     }
-    @MainActor static func offer(_ model: LedgerModel, now: Date = Date(), open: @escaping @MainActor (MoonStory) -> Void) -> MoonOffer? {
+    @MainActor static func offer(_ model: LedgerModel, now: Date = Date(), open: @escaping @MainActor (YearStory) -> Void) -> MoonOffer? {
         let kept = UserDefaults.standard
-        guard let year = offering(model.ledger, now: now, closed: kept.string(forKey: closedKey) ?? "", offered: kept.string(forKey: offeredKey) ?? "") else {
-            return monthOffer(model, now: now, open: open)
-        }
+        guard let year = offering(model.ledger, now: now, closed: kept.string(forKey: closedKey) ?? "", offered: kept.string(forKey: offeredKey) ?? "") else { return nil }
         let key: String = self.key(year, now: now)
         return MoonOffer(words: tr("我把你的一年编成了故事！", "I made a story of your year!", "Saya dah siapkan kisah tahun anda!"), button: tr("播放", "Play", "Main"),
                          seen: { UserDefaults.standard.set(key, forKey: offeredKey) },
                          accept: { Task { if let story = await story(model, year: year) { open(story) } } })
     }
-    /// The last month the moon offered, as "2027-01".
-    static let monthOfferedKey = "monthStory.offered.v1"
-    /// In the first week of a month, the one before it, if there is enough to tell. While the year has its story on offer the
-    /// month waits in its review.
-    static func offeringMonth(_ ledger: Ledger, now: Date, offered: String, calendar: Calendar = InsightCalendar.make()) -> Date? {
-        guard calendar.component(.day, from: now) <= 7, MoonStory.featuredYear(now, calendar: calendar) == nil else { return nil }
-        let month: Date = MonthlyReviewReminder.previousMonth(now: now, calendar: calendar)
-        guard offered != monthKey(month), let end = calendar.date(byAdding: .month, value: 1, to: month) else { return nil }
-        var count = 0
-        for entry in ledger.expenses where entry.date >= month && entry.date < end {
-            count += 1
-            if count >= fewest { return month }
-        }
-        return nil
-    }
-    @MainActor private static func monthOffer(_ model: LedgerModel, now: Date, open: @escaping @MainActor (MoonStory) -> Void) -> MoonOffer? {
-        guard let month = offeringMonth(model.ledger, now: now, offered: UserDefaults.standard.string(forKey: monthOfferedKey) ?? "") else { return nil }
-        let key: String = monthKey(month), name: String = month.appFormatted(Date.FormatStyle().month(.wide))
-        return MoonOffer(words: tr("我把你的\(name)编成了故事！", LocalizedPhrase("I made a story of your \(name)!"), "Saya dah siapkan kisah \(name) anda!"), button: tr("播放", "Play", "Main"),
-                         seen: { UserDefaults.standard.set(key, forKey: monthOfferedKey) },
-                         accept: { open(MoonStory(ledger: model.ledger, review: model.ledger.monthlyReview(month))) })
-    }
-    @MainActor static func story(_ model: LedgerModel, year: Int) async -> MoonStory? {
+    @MainActor static func story(_ model: LedgerModel, year: Int) async -> YearStory? {
         guard let snapshot = try? await model.preparedYear(year) else { return nil }
-        return MoonStory(ledger: model.ledger, snapshot: snapshot)
+        return YearStory(ledger: model.ledger, snapshot: snapshot)
     }
 }
 
-/// The story about to play, and what it grows out of: its card on the Overview, the moon itself, or the button on a review.
+/// The story about to play, and what it grows out of: its card on the Overview, or the moon itself.
 struct StoryOpening: Identifiable {
     static let card = "story.card"
     static let moon = "story.moon"
-    static let button = "story.button"
-    let story: MoonStory
+    let story: YearStory
     let from: String
-    var id: String { from + String(describing: story.span) }
-    /// "Play your November", or "so far" while the month is under way.
-    static func play(_ month: Date, now: Date = Date()) -> String {
-        let name: String = month.appFormatted(Date.FormatStyle().month(.wide))
-        if monthKey(month) == monthKey(now) { return tr("播放\(name)至今的故事", LocalizedPhrase("Play your \(name) so far"), "Main kisah \(name) setakat ini") }
-        return tr("播放\(name)的故事", LocalizedPhrase("Play your \(name)"), "Main kisah \(name) anda")
-    }
+    var id: String { from + String(story.year) }
 }
 
-/// The button on a review, or under a month's moon on the star path, that plays its story, which grows out of it.
-struct StoryPlayButton: View {
-    let title: String
-    let growth: Namespace.ID
-    let play: () -> Void
-    var body: some View {
-        Button {
-            FeedbackHaptics.tap()
-            play()
-        } label: {
-            Label(title, systemImage: "play.fill").frame(maxWidth: .infinity)
-        }
-        .yuejiActionButton()
-        // The page grows out of a frame a little larger than the button: corners cut at the button itself would take the ends
-        // off its outline.
-        .padding(3)
-        .yuejiZoomSource(id: StoryOpening.button, namespace: growth, cornerRadius: 26)
-        .padding(-3)
-    }
-}
-
-/// Plays a story over the page it was opened from.
+/// Plays the year's story over the Overview.
 struct StoryDoor: ViewModifier {
     @Binding var opening: StoryOpening?
     let growth: Namespace.ID
@@ -700,7 +613,7 @@ struct StoryDoor: ViewModifier {
     @AppStorage("hideOverviewAmounts") private var hidden = false
     func body(content: Content) -> some View {
         content.fullScreenCover(item: $opening) { opening in
-            MoonStoryView(story: opening.story, hidden: hidden)
+            YearStoryView(story: opening.story, hidden: hidden)
                 .environmentObject(model)
                 .yuejiZoom(id: opening.from, namespace: growth)
         }
@@ -725,7 +638,7 @@ struct StorySeasonCard: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage(StorySeason.closedKey) private var closed = ""
-    @State private var ready: MoonStory?
+    @State private var ready: YearStory?
 
     private struct Query: Hashable { let year: Int; let revision: Int }
     private var offered: Int? {
@@ -751,6 +664,7 @@ struct StorySeasonCard: View {
         Button { play(year) } label: {
             StoryPostcard(year: year, story: ready?.year == year ? ready : nil)
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .mask { AboveTheBar() }
                 .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .buttonStyle(TilePressStyle())
@@ -763,13 +677,13 @@ struct StorySeasonCard: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(TilePressStyle())
+            .buttonStyle(.plain)
             .accessibilityLabel(tr("关闭", "Close", "Tutup"))
             .accessibilityIdentifier("overview.story.close")
         }
         .yuejiZoomSource(id: StoryOpening.card, namespace: growth, cornerRadius: 26)
         .task(id: Query(year: year, revision: model.ledgerRevision)) {
-            let story: MoonStory? = await StorySeason.story(model, year: year)
+            let story: YearStory? = await StorySeason.story(model, year: year)
             if let story, !Task.isCancelled { ready = story }
         }
     }
@@ -786,11 +700,22 @@ struct StorySeasonCard: View {
     }
 }
 
+/// The card's night ends where the tab bar begins. The bar's glass takes its colour from what the list has under it, even
+/// where the page has faded out, and on this sky it turned grey with letters nobody could read.
+private struct AboveTheBar: View {
+    var body: some View {
+        GeometryReader { geometry in
+            let bar: CGFloat = UIScreen.main.bounds.height - 88
+            Color.black.frame(height: max(0, bar - geometry.frame(in: .global).minY))
+        }
+    }
+}
+
 /// The card's picture and words.
 private struct StoryPostcard: View {
     let year: Int
     /// Nil for the moment its figures take.
-    let story: MoonStory?
+    let story: YearStory?
     private let word: WrittenYear
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var began: Date?
@@ -801,7 +726,7 @@ private struct StoryPostcard: View {
     /// The star writes once; after that the year stands written.
     @MainActor private static var written = false
 
-    init(year: Int, story: MoonStory?) {
+    init(year: Int, story: YearStory?) {
         self.year = year
         self.story = story
         word = WrittenYear(year)
@@ -812,7 +737,7 @@ private struct StoryPostcard: View {
         let bars: CGFloat = UIScreen.main.bounds.height - 92
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(width: 150, height: 50).accessibilityHidden(true)
-            Text(ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在 MoneyTrack 的一年", "Your year in MoneyTrack", "Tahun anda dalam MoneyTrack"))
+            Text(ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi"))
                 .font(.headline).foregroundStyle(.white)
             Text(tr("让月亮讲给你听", "Told by your moon", "Diceritakan oleh bulan anda"))
                 .font(.subheadline).foregroundStyle(StoryWords.pale)
@@ -832,7 +757,7 @@ private struct StoryPostcard: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(year) + ". " + (ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在 MoneyTrack 的一年", "Your year in MoneyTrack", "Tahun anda dalam MoneyTrack")) + ". " + tr("播放", "Play", "Main"))
+        .accessibilityLabel(String(year) + ". " + (ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi")) + ". " + tr("播放", "Play", "Main"))
         .onGeometryChange(for: Bool.self) { geometry in
             let card: CGRect = geometry.frame(in: .global)
             return card.minY > 60 && card.minY + 170 < bars
@@ -854,7 +779,7 @@ private struct StoryPostcard: View {
 
 private enum StoryPostcardArt {
     static let seconds: Double = 4.4
-    static func draw(_ word: WrittenYear, story: MoonStory?, time: Double, in context: GraphicsContext, size: CGSize) {
+    static func draw(_ word: WrittenYear, story: YearStory?, time: Double, in context: GraphicsContext, size: CGSize) {
         let wide = Double(size.width), high = Double(size.height)
         // The colours of the story's first page, from corner to corner.
         let tones: [StoryTone] = StorySky.tones(.opening)
@@ -871,17 +796,17 @@ private enum StoryPostcardArt {
         let middle = CGPoint(x: 20 + word.width * scale / 2, y: 38)
         word.draw(time, at: middle, scale: scale, in: context)
         // The star itself while it writes.
-        guard time > 0.1, time < StoryPen.ends + 0.5 else { return }
-        let at: CGPoint = word.pen(StoryPen.written(time))
+        guard time > 0.1, time < WrittenYear.ends + 0.5 else { return }
+        let at: CGPoint = word.pen(WrittenYear.written(time))
         let x: Double = Double(middle.x) + Double(at.x) * scale, y: Double = Double(middle.y) + Double(at.y) * scale
-        let left: Double = min(1, (time - 0.1) / 0.3) * min(1, (StoryPen.ends + 0.5 - time) / 0.4)
+        let left: Double = min(1, (time - 0.1) / 0.3) * min(1, (WrittenYear.ends + 0.5 - time) / 0.4)
         StoryBrush.glow(context, x, y, 24, .pale, 0.8 * left)
         StoryBrush.star(context, x, y, 17 * left, turn: time * 420)
     }
     /// The months as small towers in the corner, January to December, among the dark houses of the town: a year with only
     /// a few of them has a skyline too.
-    private static func town(_ story: MoonStory, right: Double, ground: Double, most: Double, in context: GraphicsContext) {
-        let top: Int = max(1, story.spent.max() ?? 1)
+    private static func town(_ story: YearStory, right: Double, ground: Double, most: Double, in context: GraphicsContext) {
+        let top: Int = max(1, story.months.max() ?? 1)
         let width: Double = 11, apart: Double = 13.4
         StoryBrush.glow(context, right - 74, ground, 130, StoryTone(255, 176, 120), 0.34)
         for house in 0..<15 {
@@ -890,11 +815,11 @@ private enum StoryPostcardArt {
             let wide: Double = min(11, 9 + 5 * StoryEase.chance(house, 2.2))
             context.fill(StoryBrush.box(x, ground - tall, wide, tall + 4, top: 2, bottom: 0), with: .color(StoryTone(44, 50, 134).color(0.72)))
         }
-        for month in story.spent.indices {
-            let share: Double = Double(max(0, story.spent[month])) / Double(top)
+        for month in story.months.indices {
+            let share: Double = Double(max(0, story.months[month])) / Double(top)
             guard share > 0 else { continue }
             let height: Double = max(9, most * share)
-            let x: Double = right - Double(story.spent.count - 1 - month) * apart - width
+            let x: Double = right - Double(story.months.count - 1 - month) * apart - width
             context.fill(StoryBrush.box(x, ground - height, width, height + 4, top: 3, bottom: 0), with: StoryBrush.fade(StoryTone(126, 148, 255), StoryTone(48, 60, 172), from: ground - height, to: ground))
             for row in 0..<max(0, Int((height - 6) / 6.4)) {
                 for column in 0..<2 where StoryEase.chance(month * 80 + row * 2 + column, 4.3) < 0.66 {

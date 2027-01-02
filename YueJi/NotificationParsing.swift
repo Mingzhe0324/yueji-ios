@@ -153,10 +153,17 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
         Rule(bank: "AmBank", title: "AmOnline", kind: "transfer", pattern: #"\AAmBank: RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) DuitNow Transfer to \*{3}[0-9]{4}/(.{1,200}?) on ([0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2})\. For queries call AmBank\.\z"#, amount: 1, party: 2, date: 3, format: "dd/MM/yyyy HH:mm"),
         Rule(bank: "Ryt Bank", title: "Your money is in!", kind: "incoming", pattern: #"\AYou've received RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) from (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
         Rule(bank: "Ryt Bank", title: "Nice! Transfer settled!", kind: "transfer", pattern: #"\AYou've sent RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your Main Account\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        Rule(bank: "Ryt Bank", title: "Nice! Payment successful!", kind: "payment", pattern: #"\AYou've (?:paid|spent) RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) (?:to|at) (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your (?:Main Account|(?:Ryt )?(?:debit )?card(?: ending (?:in )?[0-9]{4})?)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        // Its other words for a card: no day is printed, so the notice's own time counts.
+        Rule(bank: "Ryt Bank", title: "Card payment completed", kind: "payment", pattern: #"\A(?:Card payment completed[^A-Za-z0-9]{1,8})?RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) (?:paid|spent) (?:at|to) (.{1,200}?)(?: on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\))? using your (?:Main Account|(?:Ryt )?(?:debit )?card(?: ending (?:in )?[0-9]{4})?)\.?\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        // To a person's or my own account: what it was for is asked. Without an account number it is a shop.
+        Rule(bank: "RHB", title: "Payment Successful", kind: "transfer", pattern: #"\AYou've paid (.{1,200}?)/\*{2,6}[0-9]{4} MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) via DuitNow on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4} [0-9]{1,2}:[0-9]{2}:[0-9]{2} [AP]M)\.\z"#, amount: 2, party: 1, date: 3, format: "d/M/yyyy h:mm:ss a"),
+        Rule(bank: "RHB", title: "Payment Successful", kind: "payment", pattern: #"\AYou've paid ([^/]{1,200}?) MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) via DuitNow(?: QR)? on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4} [0-9]{1,2}:[0-9]{2}:[0-9]{2} [AP]M)\.\z"#, amount: 2, party: 1, date: 3, format: "d/M/yyyy h:mm:ss a"),
         Rule(bank: "RHB", title: "Funds Received", kind: "incoming", pattern: #"\AYou've received MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to your account ([0-9]{4}) on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\.\z"#, amount: 1, account: 2, date: 3, format: "yyyy-MM-dd HH:mm:ss")
     ]
     for rule in rules {
-        guard heading.isEmpty || heading == rule.title,
+        // Some automations pass the app's name as the heading.
+        guard heading.isEmpty || headingWords(heading) == headingWords(rule.title) || exactFinancialProvider(heading) == rule.bank,
               let regex = try? NSRegularExpression(pattern: rule.pattern),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { continue }
         func field(_ index: Int) -> String? {
@@ -165,7 +172,7 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
         }
         guard let amount = field(rule.amount), let cents = try? notificationCents(amount), cents > 0, cents <= 10_000_000_000 else { continue }
         var date: Date?
-        if rule.date > 0 {
+        if rule.date > 0, let raw = field(rule.date) {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.calendar = Calendar(identifier: .gregorian)
@@ -173,12 +180,22 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
             formatter.dateFormat = rule.format
             formatter.isLenient = false
             formatter.twoDigitStartDate = Date(timeIntervalSince1970: 946684800)
-            guard let raw = field(rule.date), let parsed = formatter.date(from: raw), formatter.string(from: parsed) == raw else { continue }
+            guard let parsed = formatter.date(from: raw), plainDate(formatter.string(from: parsed)) == plainDate(raw) else { continue }
             date = parsed
         }
         return TNGParsed(kind: rule.kind, cents: cents, party: field(rule.party) ?? "", sourceBank: rule.bank, transactionDate: date, accountSuffix: field(rule.account), reference: field(rule.reference))
     }
     return nil
+}
+
+/// A heading without its emoji and marks: "Card payment completed 👍" is the same as without the thumb.
+private func headingWords(_ title: String) -> String {
+    title.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+}
+
+/// The same date whether or not a bank writes 2/1 as 02/01.
+private func plainDate(_ text: String) -> String {
+    text.replacingOccurrences(of: #"(?<![0-9:])0(?=[0-9])"#, with: "", options: .regularExpression)
 }
 
 // Shared fallback for banks and TNG. Never guesses a financial posting.
@@ -189,16 +206,60 @@ func merchantIdentity(_ name: String) -> String {
     return words.filter { !["sdn", "bhd", "berhad", "ltd", "limited"].contains($0) }.joined(separator: " ")
 }
 
+/// Whether two names are one shop. Apple Pay says "MR DIY" where the bank says "MR DIY (KK)-ITP".
+func sameShop(_ one: String, _ other: String) -> Bool {
+    let a: String = merchantIdentity(one)
+    let b: String = merchantIdentity(other)
+    guard !a.isEmpty, !b.isEmpty else { return false }
+    if a == b { return true }
+    let short: String = a.count < b.count ? a : b
+    let long: String = a.count < b.count ? b : a
+    return short.count >= 4 && long.hasPrefix(short + " ")
+}
+
 func singleNotificationAmount(_ body: String) -> Int? {
-    let pattern = #"(?i)(?<![A-Za-z0-9])(?:RM|MYR)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?)(?![0-9.,])"#
-    guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+    let amounts: [Int?] = ringgitAmounts(body)
+    return amounts.count == 1 ? amounts[0] : nil
+}
+
+/// Every ringgit amount in the words, such as the sum moved and the balance left.
+func notificationAmounts(_ body: String) -> [Int] { ringgitAmounts(body).compactMap { $0 } }
+
+private func ringgitAmounts(_ body: String) -> [Int?] {
+    let pattern = #"(?i)(?<![A-Za-z0-9])(?:RM|MYR)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?)(?![0-9]|[.,][0-9])"#
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
     let matches = regex.matches(in: body, range: NSRange(body.startIndex..., in: body))
-    guard matches.count == 1, let range = Range(matches[0].range(at: 1), in: body) else { return nil }
-    return try? toCents(String(body[range]).replacingOccurrences(of: ",", with: ""))
+    return matches.map { match -> Int? in
+        guard let range = Range(match.range(at: 1), in: body) else { return nil }
+        return try? toCents(String(body[range]).replacingOccurrences(of: ",", with: ""))
+    }
+}
+
+/// Which way money went in words no rule reads: true for in, false for out, nil when they say neither or both.
+/// It only helps to find the other half of a transfer. Nothing is ever recorded as spending or income from it.
+func transferDirection(_ words: String) -> Bool? {
+    let text = words.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").replacingOccurrences(of: "’", with: "'")
+    let into: Bool = notificationMatches(text, #"\bto you\b|\b(?:to|into|in) your (?:[\w/-]+ ){0,3}(?:account|a/c|wallet|card)\b|\breceived\b(?! by)|\bcredited\b(?! (?:in)?to (?!your))|\b(?:incoming|masuk|diterima|menerima|dikreditkan)\b|\b(?:kepada|ke akaun) anda\b|到账|入账|收到|转入|收款"#)
+    let out: Bool = notificationMatches(text, #"\bfrom your\b|\b(?:debited|deducted|outgoing|keluar|didebitkan|ditolak|dibayar|membayar)\b|\byou(?:'ve| have)?(?: successfully)? (?:transferred|sent|paid|spent)\b|\b(?:transfer(?:red)?|sent|dihantar|dipindahkan|pindahan)\s+(?:(?:of\s+|sebanyak\s+)?(?:RM|MYR)\s*[0-9][0-9.,]*\s+)?(?:to|kepada|ke)\s+(?!you|anda|akaun anda)|\bpayment (?:of|to|made)\b|\bdari(?:pada)? akaun anda\b|转出|付款|支付|扣款|汇出"#)
+    return into == out ? nil : into
+}
+
+/// Whether two names are one person: nil when either says nothing, is masked, or is only a bank or wallet.
+/// Banks cut long names short and change their order.
+func samePersonName(_ one: String?, _ other: String?) -> Bool? {
+    guard let one, let other, !one.contains("*"), !other.contains("*"), financialProvider(one) == nil, financialProvider(other) == nil else { return nil }
+    let a: String = merchantIdentity(one)
+    let b: String = merchantIdentity(other)
+    guard a.rangeOfCharacter(from: .letters) != nil, b.rangeOfCharacter(from: .letters) != nil else { return nil }
+    if a == b { return true }
+    let short: String = a.count < b.count ? a : b
+    let long: String = a.count < b.count ? b : a
+    if short.count >= 8, long.hasPrefix(short) { return true }
+    return Set(a.split(separator: " ")) == Set(b.split(separator: " "))
 }
 
 func notificationReference(_ body: String) -> String? {
-    let pattern = #"(?i)\b(?:ref(?:erence)?|transaction\s+id)\s*[:#]\s*([A-Z0-9-]{3,100})"#
+    let pattern = #"(?i)\b(?:ref(?:erence)?(?:\s+(?:no|number|id))?\.?|transaction\s+(?:id|no)\.?)\s*[:#]\s*([A-Z0-9-]{3,100})"#
     guard let regex = try? NSRegularExpression(pattern: pattern),
           let match = regex.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)),
           let range = Range(match.range(at: 1), in: body) else { return nil }
@@ -257,7 +318,8 @@ func financialProvider(_ text: String) -> String? {
 }
 
 func notificationProvider(sourceApp: String?, title: String, body: String) -> String {
-    if let raw = sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty, validFinancialSource(raw) {
+    // "银行 / TNG" is this app's own label for a bank it couldn't tell, so it names none, TNG included.
+    if let raw = sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty, raw != "银行 / TNG", validFinancialSource(raw) {
         return financialProvider(raw) ?? raw
     }
     if let provider = financialProvider(title) { return provider }
@@ -268,8 +330,17 @@ func notificationProvider(sourceApp: String?, title: String, body: String) -> St
     for (name, aliases) in financialProviderAliases {
         if aliases.contains(where: { prefix.lowercased().hasPrefix($0 + ":") || prefix.lowercased().hasPrefix($0 + " ") }) { return name }
     }
-    return "银行 / TNG"
+    // Some banks never say who they are, but head every notice with the same words.
+    let first: String = body.components(separatedBy: .newlines).first ?? ""
+    let heading: String = headingWords(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? first : title)
+    return bankHeadings.first { $0.headings.contains(heading) }?.bank ?? "银行 / TNG"
 }
+
+/// Headings seen on a bank's own notices. Words any bank could use, such as "Payment successful", stay out.
+private let bankHeadings: [(bank: String, headings: [String])] = [
+    ("Hong Leong", ["transaction notice"]),
+    ("Ryt Bank", ["your money is in", "nice transfer settled", "nice payment successful", "card payment completed"])
+]
 
 // A trailing delivery channel is metadata, never part of the merchant name.
 func exactFinancialProvider(_ name: String) -> String? {
@@ -288,6 +359,8 @@ func notificationChannel(_ body: String) -> (name: String, range: Range<String.I
     // RFID describes the toll payment method, not a trailing bank sender.
     // Leave the complete sentence to the strict RFID amount/date parser.
     if notificationMatches(channel, #"\ARFID for toll payment on\s"#) { return nil }
+    // DuitNow is how the money travelled, and a date follows it: that names no bank either.
+    if notificationMatches(channel, #"\ADuitNow(?: QR)? on\s[0-9]"#) { return nil }
     return (channel, range)
 }
 
@@ -355,7 +428,8 @@ func isPromotionalNotification(_ body: String, title: String) -> Bool {
     let solicitation = notificationMatches(text, #"\b(?:apply now|sign up|subscribe now|activate now|download now|exclusive deal|special offer|hurry|ends tonight|pay only|from (?:RM|MYR)\s*\d+|save (?:RM|MYR)\s*\d+)\b"#)
     let rewardReceipt = notificationMatches(text, #"\b(?:vouchers?|coupons?|baucar|kupon|reward points)\b|优惠券|现金券|积分|折扣码"#)
         && notificationMatches(text, #"\b(?:received|credited|added|awarded|ready|waiting|available|expires?|redeem|claim|diterima|menerima|terima|tebus|tuntut)\b|到账|获得|领取|发放|兑换|到期|已入账"#)
-    let campaignAction = notificationMatches(text, #"\b(?:(?:tap|click) (?:here |now )?to (?:claim|redeem|shop|win|earn|save|collect)|claim (?:your|a)|redeem (?:your|a)|collect (?:your|a)|pay (?:just|only)\s*(?:RM|MYR)|(?:RM|MYR)\s*[\d,.]+\s*(?:off|deal)|(?:free|zero)[- ]?(?:delivery|shipping)|cashback (?:is )?(?:waiting|up for grabs)|cashback (?:will|can) be|(?:buy|get)\s+\d+\s+(?:get|free)|flash sale|payday sale|double[- ]date|bayar hanya|penghantaran percuma|tawaran istimewa)\b|点击(?:领取|抢购|兑换)|立即(?:领取|下单|抢购)|(?:仅需|只需|低至)\s*(?:RM|MYR)|免运费|免费配送|限时|返现资格|领取资格|专属优惠"#)
+    // "RM12.50 off your card ending 1234" took money, "RM12.50 off your next order" offers it.
+    let campaignAction = notificationMatches(text, #"\b(?:(?:tap|click) (?:here |now )?to (?:claim|redeem|shop|win|earn|save|collect)|claim (?:your|a)|redeem (?:your|a)|collect (?:your|a)|pay (?:just|only)\s*(?:RM|MYR)|(?:RM|MYR)\s*[\d,.]+\s*(?:off(?! your (?:[\w&'-]+ ){0,4}?(?:card|account)(?: (?:number|no\.?|ending|ended|ends)(?: in| with)?)? ?[*xX•.]{0,16}[0-9]{4})|deal)|(?:free|zero)[- ]?(?:delivery|shipping)|cashback (?:is )?(?:waiting|up for grabs)|cashback (?:will|can) be|(?:buy|get)\s+\d+\s+(?:get|free)|flash sale|payday sale|double[- ]date|bayar hanya|penghantaran percuma|tawaran istimewa)\b|点击(?:领取|抢购|兑换)|立即(?:领取|下单|抢购)|(?:仅需|只需|低至)\s*(?:RM|MYR)|免运费|免费配送|限时|返现资格|领取资格|专属优惠"#)
     let eligibleReward = reward && notificationMatches(text, #"\b(?:eligible|qualify|claim|redeem|collect|available|waiting|expires?|limited|exclusive|unlock|will receive|can receive|layak|tebus|tuntut|eksklusif)\b|可享|可得|领取|最高|资格|专属|到期|限量"#)
     // These are invitations to move money, not evidence that money moved.
     // Evaluate only after protecting a separate, completed receipt sentence.
@@ -378,17 +452,37 @@ func isNonTransactionNotification(_ body: String, title: String) -> Bool {
     return isPromotionalNotification(body, title: title)
 }
 
+/// Notes and coins moving between a bank account and the pocket.
+enum CashMove: String { case out = "cashOut", into = "cash" }
+
+/// Whether a bank says that cash was drawn or paid in at a machine. Only its words are read, and only to offer the
+/// likely answer first: banks word these in their own ways, so the person always confirms.
+func cashMachineMove(_ text: String) -> CashMove? {
+    guard !notificationMatches(text, #"\b(?:limits?|fixed deposit|deposit insurance|fees? (?:waived|waiver)|maintenance|had (?:pengeluaran|deposit)|deposit tetap)\b|限额|定期存款|手续费"#) else { return nil }
+    let out: Bool = notificationMatches(text, #"\b(?:cash|atm)\s+withdrawals?\b|\bwithdr(?:awal|awn|ew)\b|\bpengeluaran\b|取款|提款|取现"#)
+    let into: Bool = notificationMatches(text, #"\bcash\s+deposit(?:s|ed)?\b|\bcash\b.{0,40}\bdeposited\b|\bdeposited\b.{0,40}\b(?:cash|cdm|atm)\b|\bdeposit\b.{0,40}\b(?:cdm|atm|cash deposit machine)\b|\bdeposit tunai\b|现金存款|存入现金|存现"#)
+    if out == into { return nil }
+    return out ? .out : .into
+}
+
 func shouldReviewFinancialNotification(_ body: String, title: String) -> Bool {
     guard !isNonTransactionNotification(body, title: title) else { return false }
     let text = notificationText(title + " " + body)
     // Retain unfamiliar transaction formats even if the amount is absent or foreign.
-    let financial = notificationMatches(text, #"\b(?:charged|spent|paid|payment|transfer|received|deducted|credited|debited|refund|reversed|reload|top[- ]?up|purchase|transaction|cash\s?back|bayaran|pembayaran|pemindahan|pindahan|diterima|dibayar|dikreditkan|didebitkan|transaksi|pulangan)\b|付款|支付|消费|扣款|转账|转入|收款|入账|退款|充值|交易|返现"#)
+    let financial = notificationMatches(text, #"\b(?:charged|spent|paid|payment|transfer|received|deducted|credited|debited|refund|reversed|reload|top[- ]?up|purchase|transaction|cash\s?back|bayaran|pembayaran|pemindahan|pindahan|diterima|dibayar|dikreditkan|didebitkan|transaksi|pulangan|billed|sent|withdrawn|deposited|berbelanja|ditolak|dihantar)\b|刷卡|扣除|到账|收到|付款|支付|消费|扣款|转账|转入|收款|入账|退款|充值|交易|返现"#)
     let amountMentioned = notificationMatches(text, #"(?:RM|MYR|USD|SGD|EUR|GBP|CNY|RMB|JPY|AUD|THB|IDR|INR|HKD)\s*[0-9]|[$€£¥]\s*[0-9]"#)
     let completed = notificationMatches(text, #"\b(?:(?:payment|purchase|transfer|transaction) (?:successful|completed)|(?:you have|you've) (?:paid|received|sent)|(?:was|has been) (?:charged|debited|credited))\b|付款成功|支付成功|交易成功|pembayaran berjaya|transaksi berjaya"#)
-    return financial && (amountMentioned || completed)
+    // An amount beside the person's own card or account number is theirs, whatever the other words are.
+    if amountMentioned, PaymentWords.ownDigits(text) != nil { return true }
+    return (financial && (amountMentioned || completed)) || (amountMentioned && cashMachineMove(text) != nil)
 }
 
 func financialReviewReason(_ body: String) -> String {
+    switch cashMachineMove(body) {
+    case .out: return tr("看起来是取现金，请确认；未计入消费。", "Looks like a cash withdrawal. Confirm it; it isn't counted as spending.", "Nampaknya pengeluaran tunai. Sahkan; tidak dikira sebagai belanja.")
+    case .into: return tr("看起来是存现金，请说明这笔钱是什么。", "Looks like a cash deposit. Say what the money was.", "Nampaknya deposit tunai. Nyatakan wang apa itu.")
+    case nil: break
+    }
     if notificationMatches(body, #"\b(?:refund|cash\s?back|reversal|reload|top[- ]?up)\b|退款|返现|充值|pulangan tunai"#) {
         return "可能是退款、返现或充值，请确认用途；未计入消费。"
     }
@@ -404,7 +498,7 @@ func parseFinancialNotification(_ body: String, title: String = "", sourceApp: S
     // Some automation bridges supply the visible heading and body together.
     if title.isEmpty, let newline = body.firstIndex(of: "\n") {
         let heading = String(body[..<newline]).trimmingCharacters(in: .whitespacesAndNewlines)
-        if ["money paid", "payment", "fpx payment", "card payment", "payment successful"].contains(notificationTitleKey(heading)) {
+        if ["money paid", "payment", "fpx payment", "card payment", "payment successful"].contains(notificationTitleKey(heading)) || PaymentWords.saysPaid(heading) {
             return parseFinancialNotification(String(body[body.index(after: newline)...]), title: heading, sourceApp: sourceApp)
         }
     }
@@ -419,7 +513,10 @@ func parseFinancialNotification(_ body: String, title: String = "", sourceApp: S
         if parsed.kind == "payment" {
             guard singleNotificationAmount(body) == parsed.cents,
                   !notificationMatches(body, #"\b(?:USD|SGD|EUR|GBP|CNY|RMB|JPY|AUD|THB|IDR|INR|HKD)\s*[0-9]"#),
-                  !notificationMatches(parsed.party, #"\b(?:please|click|tap|if you|when you|cashback|credited|received|pending|failed|declined)\b|[!?\n]"#) else { return nil }
+                  !notificationMatches(parsed.party, #"\b(?:please|click|tap|if you|when you|cashback|credited|received|pending|failed|declined)\b|[!?\n]"#) else {
+                // A closing line stood where the shop's name ends; the other rules take it off first.
+                return parseGenericBankNotification(body, title: title, provider: provider)
+            }
         }
         if parsed.sourceBank == "TNG", provider != "银行 / TNG", provider != "TNG" {
             return parseGenericBankNotification(body, title: title, provider: provider)
@@ -469,6 +566,300 @@ func parseGrabRefundNotice(_ body: String, title: String, sourceApp: String?) ->
     return TNGParsed(kind: "unknown", cents: cents, party: "Grab", sourceBank: "Grab Card")
 }
 
+/// Money that only changed places, or came in: never a purchase.
+private let movedNotSpent = #"\b(?:transfer|received|credited|sent|savings|deposit|withdrawal)\b|转账|转入|收款|存款|提款|pindahan|pemindahan"#
+
+// MARK: - What every bank's words have in common
+
+/// Reads a payment in the words of any bank. First what isn't about the shop is taken off the end: how it was paid, when,
+/// and the bank's closing lines. What is left has to be one whole sentence that says money was spent, or nothing is
+/// recorded; then the shop and the amount are still filled in where they can be seen, for the person to confirm.
+enum PaymentWords {
+    /// Kept as plain text with names in braces, so a pattern can be read, and tried outside the app.
+    static let pieces: [(String, String)] = [
+        ("KIND", #"(?:(?:credit|debit|prepaid|visa|mastercard|contactless|online|duitnow qr|qr ?pay|qr|fpx|e-?commerce|retail|local|overseas|card|bill|pos|auto-?debit|in-?store|pay ?wave)[- ]){0,3}(?:payment|purchase|transaction|spend(?:ing)?)"#),
+        ("PAID", #"(?:(?:credit|debit|prepaid|visa|mastercard|contactless|online|duitnow qr|qr ?pay|qr|fpx|e-?commerce|retail|local|overseas|card|bill|pos|auto-?debit|in-?store|pay ?wave)[- ]){0,3}(?:payment|purchase|spend(?:ing)?|card transaction|qr transaction)"#),
+        ("DONE", #"(?:(?: was| is| has been)? (?:successful(?:ly)?(?: made| completed| processed| paid| charged)?|completed|approved|made|processed|charged))"#),
+        ("YOU", #"(?:You have |You've |You )?(?:just |successfully |recently )*"#),
+        ("CARD", #"(?:card|visa|master ?card|mydebit|account|a/c)(?:-i)?"#),
+        ("DIGITS", #"(?: ?(?:number|no\.?|ending|ended|ends)(?: in| with)?)? ?\(?[*xX•.]{0,16}[- ]?(?<s>[0-9]{4})\)?"#),
+        ("A", #"(?:RM|MYR)\s*(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?)"#),
+        ("P", #"(?<p>.{1,200}?)"#)
+    ]
+    static func filled(_ pattern: String) -> String {
+        var text: String = pattern
+        for (name, piece) in pieces { text = text.replacingOccurrences(of: "{" + name + "}", with: piece) }
+        return text
+    }
+
+    /// Whole sentences that say money was spent.
+    static let sentences: [String] = [
+        #"\A{YOU}(?:paid|spent) {A} (?:to|at|for|on) {P}\z"#,
+        #"\A{YOU}made (?:an? |the )?{KIND} (?:of |for |worth )?{A} (?:to|at|for|with) {P}\z"#,
+        #"\A(?:Your |An? |The )?{KIND} (?:of |for |worth |amounting to )?{A} (?:to|at|for|with) {P}{DONE}\z"#,
+        #"\A{A} (?:was |has been |is )?(?:successfully )?(?:(?:paid|spent) (?:at|to|for)|charged (?:at|by)) {P}\z"#,
+        #"\A{A} {KIND} (?:to|at|for|with) {P}{DONE}\z"#,
+        #"\A{KIND} (?:to|at) {P} (?:of|for) {A}{DONE}\z"#,
+        #"\AYour (?:[\w&'-]+ ){0,5}?{CARD}(?:{DIGITS})? (?:was |has been |is )?(?:just |successfully )*(?:charged|used|debited)(?: for| with)?(?: an?)?(?: {KIND} of)? {A} (?:for an? {KIND} at|at|by) {P}\z"#,
+        #"\A{A} (?:was |has been |is )?(?:just |successfully )*(?:charged|debited|spent) (?:to|on|from|using|with) your (?:[\w&'-]+ ){0,5}?{CARD}(?:{DIGITS})? at {P}\z"#,
+        #"\A(?:Anda |Awak )?(?:telah |baru |berjaya |sahaja )*(?:membayar|bayar|berbelanja|membelanjakan|belanja)(?: sebanyak)? {A} (?:kepada|di|untuk|pada) {P}\z"#,
+        #"\A(?:Pembayaran|Bayaran|Pembelian|Transaksi|Perbelanjaan)(?: kad| debit| kredit| qr| dalam talian)*(?: anda)?(?: sebanyak| berjumlah| bernilai)? {A} (?:kepada|di|untuk) {P} (?:telah )?(?:berjaya|selesai|diluluskan|dibuat)\z"#,
+        #"\A{A} (?:telah |berjaya )*(?:dibayar|dibelanjakan|dicaj) (?:kepada|di|untuk|oleh) {P}\z"#,
+        #"\A(?:您|你)?(?:已成功|已|刚刚|刚)?在\s*{P}\s*(?:成功)?(?:消费|支付|付款|刷卡)(?:了|成功)?\s*[:：]?\s*{A}(?:成功)?\z"#,
+        #"\A(?:您|你)?(?:已成功|已|刚刚|刚)?(?:支付|付款|消费)了?\s*{A}\s*(?:给|至|到|于|在)\s*{P}\z"#,
+        #"\A{A}\s*已?(?:成功)?(?:支付|付款|付)(?:给|至|到)\s*{P}\z"#
+    ]
+    /// Short ones that count once the title has said that a payment went through.
+    static let afterTitle: [String] = [
+        #"\A(?:Your )?(?:{KIND} )?(?:of |for |[:-] ?)?{A} (?:{KIND} )?(?:to|at|for|with|kepada|di) {P}{DONE}?\z"#,
+        #"\A(?:(?:{KIND}|paid) )?(?:to|at) {P}(?: for| of| [:-]|:|,) ?{A}{DONE}?\z"#
+    ]
+    /// Short ones that count because the bank names the card that was used. Only "at": money sent to someone isn't a purchase.
+    static let withCard: [String] = [
+        #"\A(?:Your )?(?:{KIND} )?(?:of |for |[:-] ?)?{A} (?:{KIND} )?(?:at|di) {P}{DONE}?\z"#,
+        #"\A(?:{KIND} )?at {P}(?: for| of| [:-]|:|,) ?{A}{DONE}?\z"#
+    ]
+    static let paidTitle = #"\A(?:your |successful |completed )?(?:{PAID}{DONE}|pa(?:id|yment) success(?:fully)?|money paid|(?:pembayaran|bayaran|pembelian)(?: kad| qr)?(?: anda)?(?: telah)? (?:berjaya|selesai)|(?:付款|支付|消费|刷卡)成功)"#
+    static let notPaid = #"\b(?:pending|failed|declined|unsuccessful|cancell?ed|reversed|rejected|will|not|scheduled|upcoming|due|request(?:ed)?|gagal|ditolak|akan)\b|失败|取消|待|未"#
+
+    /// "Card payment completed 👍" and the like.
+    static func saysPaid(_ title: String) -> Bool {
+        let words: String = notificationText(title).replacingOccurrences(of: #"\A[^\p{L}\p{N}]+"#, with: "", options: .regularExpression)
+        return notificationMatches(words, filled(paidTitle)) && !notificationMatches(words, notPaid)
+    }
+
+    // MARK: Taking off the end
+
+    struct Trimmed {
+        var text: String
+        var date: Date? = nil
+        var suffix: String? = nil
+        /// A day was printed that doesn't exist.
+        var broken = false
+    }
+    static let closing = #"(?<=[.!?。！？])\s*(?:view (?:your |the )?(?:e-?)?(?:receipt|details?|transaction)|(?:tap|click)(?: here)?(?: now)? (?:to (?:view|see|check|know|find|open)|for (?:more|details?))|not you\b|wasn't you|if (?:this|it) (?:was|is)(?:n't| not) |if you (?:did not|didn't|don't|do not) |didn't make this|(?:for|any) (?:any )?(?:quer(?:y|ies)|enquir(?:y|ies)|assistance|help|more info)|(?:please |kindly |sila )?(?:call|contact|hubungi) |thank you|thanks|terima kasih|jika (?:bukan|anda tidak)|have a (?:nice|great|good) day|如非|若非|如有疑问|谢谢).{0,240}\z"#
+    static let reference = #"[\s,;(]+(?:ref(?:erence)?(?:\s+(?:no|number|id))?\.?|transaction\s+(?:id|no)\.?)\s*[:#]\s*[A-Z0-9-]{3,100}\)?\z"#
+    static let means: [String] = [
+        #"\s(?:using|with|from|by|on|via|through|to|into|in)\s+your\s[^.!?@]{0,60}?(?:{CARD}|wallet|savings|pocket|ewallet|e-wallet)(?:{DIGITS})?\z"#,
+        #"\s(?:using|with|from|by|on|via|through)\s+(?:(?!(?:using|with|from|by|on|via|through|at|to)\b)[\w&'-]+ ){0,4}{CARD}{DIGITS}\z"#,
+        #"\s(?:menggunakan|dengan|daripada|dari|guna)\s+(?:kad|akaun|dompet|visa|mastercard)\b[^.!?@]{0,50}?(?:{DIGITS})?\z"#,
+        #"\s(?:using|with|by|via|through)\s+(?:apple pay|google pay|samsung pay|duitnow qr|qr ?pay|qr|contactless|pay ?wave|fpx|(?:debit |credit )?card|online banking)\z"#
+    ]
+    static let day = #"(?:[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}[/.-][0-9]{1,2}[/.-](?:[0-9]{4}|[0-9]{2})|[0-9]{1,2}(?:st|nd|rd|th)?[ -]?(?:jan|feb|mac|mar|apr|mei|may|jun|jul|ogo|aug|sep|okt|oct|nov|dis|dec)[a-z]*\.?(?:[ ,-]+(?:[0-9]{4}|[0-9]{2}(?![0-9:])))?)"#
+    static let clock = #"[0-9]{1,2}[:.][0-9]{2}(?::[0-9]{2})?\s?(?:[ap]\.?m\.?)?"#
+    static let moment = #"(?:\s*@\s*|[\s,(]+(?:on |at |pada |dated |date: ?)?)(?<when>{DAY}(?:(?:,? (?:at |pada |@ ?)?|T|, ?){CLOCK})?|{CLOCK},? (?:on |pada )?{DAY}|(?<=at |pada |@ ?){CLOCK})(?:\s*(?:\(?(?:GMT|UTC)\s?\+0?8(?::?00)?\)?|MYT|hrs?|H))?\)?\z"#
+
+    static func trimmed(_ words: String) -> Trimmed {
+        var result = Trimmed(text: words)
+        func cut(_ pattern: String) -> NSTextCheckingResult? {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+                  let match = regex.firstMatch(in: result.text, range: NSRange(result.text.startIndex..., in: result.text)), match.range.location > 0 else { return nil }
+            return match
+        }
+        func named(_ name: String, _ match: NSTextCheckingResult, in text: String) -> String? {
+            let range: NSRange = match.range(withName: name)
+            return range.location == NSNotFound ? nil : Range(range, in: text).map { String(text[$0]) }
+        }
+        let moments: String = moment.replacingOccurrences(of: "{DAY}", with: day).replacingOccurrences(of: "{CLOCK}", with: clock)
+        for _ in 0..<10 {
+            let before: String = result.text
+            if let match = cut(closing), let range = Range(match.range, in: result.text) { result.text.removeSubrange(range) }
+            while let last = result.text.unicodeScalars.last, !CharacterSet.alphanumerics.contains(last), !")*'\"&+".unicodeScalars.contains(last) { result.text.unicodeScalars.removeLast() }
+            if let match = cut(reference), let range = Range(match.range, in: result.text) { result.text.removeSubrange(range) }
+            if let match = cut(moments), let range = Range(match.range, in: result.text) {
+                let text: String = result.text
+                switch stamp(named("when", match, in: text) ?? "") {
+                case .impossible: result.broken = true
+                case .moment(let date): result.date = result.date ?? date
+                case .vague: break
+                }
+                result.text.removeSubrange(range)
+            }
+            for pattern in means {
+                guard let match = cut(filled(pattern)), let range = Range(match.range, in: result.text) else { continue }
+                if pattern.contains("{DIGITS}") { result.suffix = result.suffix ?? named("s", match, in: result.text) }
+                result.text.removeSubrange(range)
+                break
+            }
+            if result.text == before { break }
+        }
+        return result
+    }
+
+    enum Stamp: Equatable { case moment(Date), vague, impossible }
+    /// A day with its time, in Malaysia. A day alone, or a time alone, says less than the moment the notice came.
+    static func stamp(_ words: String) -> Stamp {
+        let text: String = words.lowercased()
+        func groups(_ pattern: String) -> [String]? {
+            guard let regex = try? NSRegularExpression(pattern: pattern), let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+            return (1..<match.numberOfRanges).map { Range(match.range(at: $0), in: text).map { String(text[$0]) } ?? "" }
+        }
+        let months: [String: Int] = ["jan": 1, "feb": 2, "mar": 3, "mac": 3, "apr": 4, "may": 5, "mei": 5, "jun": 6, "jul": 7, "aug": 8, "ogo": 8, "sep": 9, "oct": 10, "okt": 10, "nov": 11, "dec": 12, "dis": 12]
+        var year = 0, month = 0, day = 0
+        var rest: String = text
+        if let found = groups(#"([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})"#) {
+            year = Int(found[0]) ?? 0; month = Int(found[1]) ?? 0; day = Int(found[2]) ?? 0
+            rest = text.replacingOccurrences(of: found.joined(separator: "-"), with: " ")
+        } else if let found = groups(#"([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4}|[0-9]{2})"#) {
+            day = Int(found[0]) ?? 0; month = Int(found[1]) ?? 0; year = Int(found[2]) ?? 0
+            rest = text.replacingOccurrences(of: #"[0-9]{1,2}[/.-][0-9]{1,2}[/.-](?:[0-9]{4}|[0-9]{2})"#, with: " ", options: .regularExpression)
+        } else if let found = groups(#"([0-9]{1,2})(?:st|nd|rd|th)?[ -]?([a-z]{3})[a-z]*\.?(?:[ ,-]+([0-9]{4}|[0-9]{2}(?![0-9:])))?"#), let named = months[found[1]] {
+            day = Int(found[0]) ?? 0; month = named; year = Int(found[2]) ?? 0
+            rest = text.replacingOccurrences(of: #"[0-9]{1,2}(?:st|nd|rd|th)?[ -]?[a-z]{3}[a-z]*\.?(?:[ ,-]+(?:[0-9]{4}|[0-9]{2}(?![0-9:])))?"#, with: " ", options: .regularExpression)
+            if year == 0 { return (1...31).contains(day) ? .vague : .impossible }
+        } else { return .vague }
+        if year < 100 { year += 2000 }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Kuala_Lumpur") ?? .current
+        var parts = DateComponents(year: year, month: month, day: day)
+        guard (1...12).contains(month), (1...31).contains(day), let midnight = calendar.date(from: parts), calendar.component(.day, from: midnight) == day else { return .impossible }
+        guard let time = groups2(rest) else { return .vague }
+        var hour: Int = time.hour
+        if let evening = time.evening {
+            guard (1...12).contains(hour) else { return .impossible }
+            hour = hour % 12 + (evening ? 12 : 0)
+        }
+        guard (0...23).contains(hour), (0...59).contains(time.minute), (0...59).contains(time.second) else { return .impossible }
+        parts.hour = hour; parts.minute = time.minute; parts.second = time.second
+        return calendar.date(from: parts).map { .moment($0) } ?? .impossible
+    }
+    private static func groups2(_ text: String) -> (hour: Int, minute: Int, second: Int, evening: Bool?)? {
+        guard let regex = try? NSRegularExpression(pattern: #"([0-9]{1,2})[:.]([0-9]{2})(?::([0-9]{2}))?\s?(?:([ap])\.?m)?"#),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        func part(_ index: Int) -> String? { Range(match.range(at: index), in: text).map { String(text[$0]) } }
+        return (Int(part(1) ?? "") ?? 99, Int(part(2) ?? "") ?? 99, Int(part(3) ?? "0") ?? 0, part(4).map { $0 == "p" })
+    }
+
+    // MARK: A payment
+
+    /// The shop in a sentence that says money was spent; nil when it isn't one.
+    static func payment(_ trimmed: Trimmed, title: String) -> Trimmed? {
+        var text: String = trimmed.text
+        var paid: Bool = saysPaid(title)
+        // Some automations join the title and the words.
+        let joined: String = filled(#"\A"# + String(paidTitle.dropFirst(2)) + #"[^\p{L}\p{N}]{1,8}(?=(?:RM|MYR|You|Your|Anda)\b|(?:RM|MYR)[0-9])"#)
+        if !paid, let range = text.range(of: joined, options: [.regularExpression, .caseInsensitive]) { text.removeSubrange(range); paid = true }
+        let rules: [String] = sentences + (paid ? afterTitle : []) + (trimmed.suffix != nil ? withCard : [])
+        for rule in rules {
+            guard let regex = try? NSRegularExpression(pattern: filled(rule), options: .caseInsensitive),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(withName: "p"), in: text) else { continue }
+            // "at SHOP on 2 Jan 2027 was approved": the day stands inside the sentence.
+            let inner: Trimmed = self.trimmed(String(text[range]))
+            var found = trimmed
+            found.text = inner.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            found.date = trimmed.date ?? inner.date
+            found.suffix = trimmed.suffix ?? inner.suffix
+            if rule.contains("{DIGITS}"), found.suffix == nil {
+                let digits: NSRange = match.range(withName: "s")
+                if digits.location != NSNotFound, let place = Range(digits, in: text) { found.suffix = String(text[place]) }
+            }
+            if inner.broken || !isShop(found.text) { return nil }
+            return found
+        }
+        return nil
+    }
+    /// A name someone could have been paid under, and not a piece of the sentence or an account number.
+    static func isShop(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= 200 && name.rangeOfCharacter(from: .letters) != nil && !notificationMatches(name, notPaid)
+            && !notificationMatches(name, #"\A(?:you|your|yours|the|this|an?|anda|akaun|it)\b|\b(?:is|was|were|balance|available|credited|received|transfer(?:red)?|your|you|please|click|tap)\b|[*xX•]{2,}-?[0-9]{3,}|[!?\n]|(?:RM|MYR)\s*[0-9]"#)
+    }
+
+    // MARK: Cards and other currencies
+
+    /// The bank's closing lines taken off: "if you did not make this transaction" says nothing about whether it went through.
+    static func withoutClosing(_ words: String) -> String {
+        words.replacingOccurrences(of: closing, with: "", options: [.regularExpression, .caseInsensitive])
+    }
+    static func namesCard(_ words: String) -> Bool {
+        notificationMatches(words, #"\b(?:card|visa|master ?card|mydebit|kad)\b|卡"#)
+    }
+    /// The last digits of the person's own card or account, wherever they stand in the sentence. Someone else's are never taken.
+    static func ownDigits(_ words: String) -> String? {
+        let text: String = notificationText(words).replacingOccurrences(of: "’", with: "'")
+        for rule in [#"\byour (?:[\w&'-]+ ){0,5}?{CARD}{DIGITS}(?![0-9])"#, #"\b(?:kad|akaun) (?:[\w&'-]+ ){0,4}?(?:anda )?(?:berakhir |bernombor |no\.? )?(?:dengan )?[*xX•.]{0,16}(?<s>[0-9]{4})(?![0-9])"#,
+                     #"(?:尾号|末四位)(?:为|是)?\s*[*xX•.]{0,16}(?<s>[0-9]{4})(?![0-9])"#] {
+            guard let regex = try? NSRegularExpression(pattern: filled(rule), options: .caseInsensitive),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(withName: "s"), in: text) else { continue }
+            return String(text[range])
+        }
+        return nil
+    }
+
+    struct Foreign: Equatable { var code: String; var minor: Int }
+    /// How other currencies are written. A bare "$" could be any of several, so it is none.
+    static let symbols: [(mark: String, code: String)] = [("US$", "USD"), ("AU$", "AUD"), ("HK$", "HKD"), ("NT$", "TWD"), ("S$", "SGD"), ("A$", "AUD"), ("£", "GBP"), ("€", "EUR"), ("฿", "THB"), ("RMB", "CNY"), ("Rp", "IDR")]
+    static let marks: String = {
+        var all: [String] = Currency.codes.filter { $0 != "MYR" }
+        for symbol in symbols { all.append(symbol.mark) }
+        return all.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+    }()
+    static let figure = #"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?(?![0-9]|[.,][0-9])"#
+    /// An amount in any currency, for finding where the shop's name begins and ends.
+    static let anyAmount: String = #"(?:(?<![A-Za-z0-9$])(?:RM|MYR|{MARKS})\s*{FIGURE}|(?<![0-9.,]){FIGURE}\s*(?:MYR|{MARKS})(?![A-Za-z]))"#
+        .replacingOccurrences(of: "{MARKS}", with: marks).replacingOccurrences(of: "{FIGURE}", with: figure)
+    /// The one amount in another currency; nil when a ringgit amount stands beside it, or there are several.
+    static func foreign(_ words: String) -> Foreign? {
+        guard notificationAmounts(words).isEmpty else { return nil }
+        var found: [Foreign] = []
+        let before = #"(?<![A-Za-z0-9$])({MARKS})\s*({FIGURE})"#
+        let after = #"(?<![0-9.,])({FIGURE})\s*({MARKS})(?![A-Za-z])"#
+        let forms: [(pattern: String, mark: Int, number: Int)] = [(before, 1, 2), (after, 2, 1)]
+        for (pattern, mark, number) in forms {
+            let whole: String = pattern.replacingOccurrences(of: "{MARKS}", with: marks).replacingOccurrences(of: "{FIGURE}", with: figure)
+            guard let regex = try? NSRegularExpression(pattern: whole, options: .caseInsensitive) else { continue }
+            for match in regex.matches(in: words, range: NSRange(words.startIndex..., in: words)) {
+                guard let a = Range(match.range(at: mark), in: words), let b = Range(match.range(at: number), in: words) else { continue }
+                let name: String = String(words[a]).uppercased()
+                let code: String = symbols.first { $0.mark.uppercased() == name }?.code ?? name
+                guard let minor = try? Currency.parse(String(words[b]).replacingOccurrences(of: ",", with: ""), code: code), minor > 0 else { return nil }
+                let amount = Foreign(code: code, minor: minor)
+                if !found.contains(amount) { found.append(amount) }
+            }
+        }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    // MARK: What can be seen without being sure
+
+    struct Hint: Equatable {
+        var party: String
+        var cents: Int?
+        var suffix: String?
+        var date: Date?
+        var foreign: Foreign? = nil
+    }
+    static let balance = #"[.;,]?\s*(?:(?:your|the|available|avail\.?|aval|current|new|remaining|account|a/c)\s+)*(?:balance|bal\b\.?|baki(?: (?:semasa|tersedia|terkini))?|余额)[^0-9]{0,24}[0-9][0-9,]*(?:\.[0-9]{2})?"#
+    static let shops: [String] = [
+        #"(?:\bmerchant|\bpaid to|\bpeniaga|商户|商家)(?: name)?\s*[:：]\s*{P}(?={STOP})"#,
+        #"(?:\bat|\bdi)\s+{P}(?={STOP})"#,
+        #"{A}\s+(?:to|for|kepada|untuk)\s+{P}(?={STOP})"#
+    ]
+    static let stop = #"\s+(?:on|at|using|with|from|via|for|was|is|has|pada|menggunakan|dengan|telah|ending|card|amount|date|ref(?:erence)?)\b|\s*[.,;!?|¦](?:\s|\z)|\s+[0-9]{1,2}[/:-][0-9]|\s+(?:RM|MYR|USD|SGD|CNY|RMB|THB|IDR|JPY|KRW|EUR|GBP|AUD|HKD|TWD|US\$|S\$|A\$|HK\$|NT\$|£|€|฿)\s*[0-9]|\z"#
+    /// The shop and the amount of a purchase in words that don't say for certain that it went through.
+    static func hint(title: String, body: String) -> Hint? {
+        let lines: String = body.components(separatedBy: .newlines).map(notificationText).filter { !$0.isEmpty }.joined(separator: " ¦ ")
+        let plain: String = withoutClosing(lines.replacingOccurrences(of: balance, with: "", options: [.regularExpression, .caseInsensitive]))
+        let all: String = notificationText(title) + " " + plain
+        guard !isNonTransactionNotification(body, title: title), cashMachineMove(all) == nil, !notificationMatches(all, notPaid),
+              !notificationMatches(all, #"\b(?:transfer(?:red)?|received|credited|refund(?:ed)?|reversal|cash\s?back|reload|top[- ]?up|withdrawal|deposit|loan|repayment|sent|salary|pindahan|pemindahan|diterima|dikreditkan|pulangan|pinjaman)\b|credit card (?:bill|payment)|转账|转入|收款|到账|退款|返现|充值|还款"#),
+              notificationMatches(all, #"\b(?:spent|spend|purchase|paid|payment|charged|card|transaction|merchant|pembelian|pembayaran|bayaran|dibayar|belanja|kad)\b|消费|付款|支付|刷卡|商户"#) else { return nil }
+        let found: Trimmed = trimmed(plain)
+        guard !found.broken else { return nil }
+        for rule in shops {
+            let pattern: String = filled(rule.replacingOccurrences(of: "{STOP}", with: stop).replacingOccurrences(of: "{A}", with: anyAmount))
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
+            for match in regex.matches(in: found.text, range: NSRange(found.text.startIndex..., in: found.text)) {
+                guard let range = Range(match.range(withName: "p"), in: found.text) else { continue }
+                let name: String = trimmed(String(found.text[range])).text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if name.count >= 2, isShop(name) { return Hint(party: name, cents: singleNotificationAmount(plain), suffix: found.suffix ?? ownDigits(plain), date: found.date, foreign: foreign(plain)) }
+            }
+        }
+        return nil
+    }
+}
+
 /// These are generic grammars, not claimed samples from individual banks.
 /// Only complete, single-MYR, completed payments are eligible for auto posting.
 func parseGenericBankNotification(_ body: String, title: String, provider: String) -> TNGParsed? {
@@ -491,17 +882,27 @@ func parseGenericBankNotification(_ body: String, title: String, provider: Strin
     if reference != nil {
         text = text.replacingOccurrences(of: #"\s+(?:ref(?:erence)?|transaction\s+id)\s*[:#]\s*[A-Z0-9-]{3,100}\.?\z"#, with: "", options: [.regularExpression, .caseInsensitive])
     }
+    // How it was paid, when, and the bank's closing lines stand after the name and are no part of it.
+    var trimmed: PaymentWords.Trimmed = PaymentWords.trimmed(text.replacingOccurrences(of: "’", with: "'"))
+    guard !trimmed.broken else { return nil }
+    text = trimmed.text
     if let channel = notificationChannel(text) {
         let channelBank = exactFinancialProvider(channel.name)
         guard channelBank != nil || notificationTitleKey(channel.name) == notificationTitleKey(provider) else { return nil }
         guard provider == "银行 / TNG" || channelBank == provider || notificationTitleKey(channel.name) == notificationTitleKey(provider) else { return nil }
         text.removeSubrange(channel.range)
+        let before: PaymentWords.Trimmed = PaymentWords.trimmed(text)
+        guard !before.broken else { return nil }
+        text = before.text
+        trimmed.text = text
+        trimmed.date = trimmed.date ?? before.date
+        trimmed.suffix = trimmed.suffix ?? before.suffix
     }
     // Parse only unambiguous numeric date+time suffixes, in Malaysia time.
-    var date: Date?
+    var date: Date? = trimmed.date
     // Observed online-banking payment wording. The date is inside the sentence,
     // not part of the recipient. No bank name is implied by this shared wording.
-    let datedPayment = #"\AYour payment of (?:RM|MYR)\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2} to .{1,200}? on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}) was successful\.\z"#
+    let datedPayment = #"\AYour payment of (?:RM|MYR)\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2} to .{1,200}? on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}) was successful\.?\z"#
     if let regex = try? NSRegularExpression(pattern: datedPayment, options: .caseInsensitive),
        let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
        let range = Range(match.range(at: 1), in: text) {
@@ -550,19 +951,30 @@ func parseGenericBankNotification(_ body: String, title: String, provider: Strin
         ("transfer", #"\A(?:You have |You've |You )?(?:successfully )?(?:sent|transferred) "# + amount + #" to "# + party + #"\.?\z"#),
         ("transfer", #"\A(?:Your )?(?:DuitNow )?transfer(?: of)? "# + amount + #" to "# + party + #" (?:was |is |has been )?(?:successful|completed)\.?\z"#),
         ("incoming", #"\A(?:You have |You've |You )?(?:successfully )?received "# + amount + #" from "# + party + #"\.?\z"#),
-        ("incoming", #"\A"# + amount + #" (?:has been |was )?(?:received|credited) from "# + party + #"\.?\z"#)
+        ("incoming", #"\A"# + amount + #" (?:has been |was )?(?:received|credited) from "# + party + #"\.?\z"#),
+        ("incoming", #"\A(?:You have |You've |You )?(?:just |successfully )*received (?:an? )?(?:(?:duitnow|ibg|instant|funds?|money) )*(?:transfer )?(?:of )?"# + amount + #" from "# + party + #"\.?\z"#)
     ]
     for (kind, pattern) in rules {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let nameRange = Range(match.range(at: 2), in: text) else { continue }
-        let merchant = String(text[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = String(text[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        // "at SHOP on 2 Jan 2027 using card ending 1234 was successful": the day and the card stand inside the sentence.
+        let inner: PaymentWords.Trimmed = PaymentWords.trimmed(words)
+        guard !inner.broken else { return nil }
+        let merchant: String = inner.text.count + 3 < words.count ? inner.text.trimmingCharacters(in: .whitespacesAndNewlines) : words
         guard !merchant.isEmpty, merchant.rangeOfCharacter(from: .letters) != nil,
               !notificationMatches(merchant, #"\b(?:on|at|date|ref|balance|available|pending|failed|declined)\s*[:\d]|\b(?:please|click|tap|if you|when you|payment|transaction|credited|received|transfer|account)\b|[!?\n]|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}"#) else { return nil }
         if kind != "incoming", notificationMatches(title, #"\b(?:received|incoming|credited)\b|收款|转入"#) { return nil }
         if kind == "incoming", notificationMatches(title, #"\b(?:sent|outgoing|payment|transfer successful)\b|付款|转出"#) { return nil }
-        if kind == "payment", notificationMatches(combined, #"\b(?:transfer|received|credited|sent|savings|deposit|withdrawal)\b|转账|转入|收款|存款|提款|pindahan|pemindahan"#) { return nil }
-        return TNGParsed(kind: kind, cents: cents, party: merchant, sourceBank: provider, transactionDate: date, reference: reference)
+        if kind == "payment", notificationMatches(title + " " + text, movedNotSpent) { return nil }
+        return TNGParsed(kind: kind, cents: cents, party: merchant, sourceBank: provider, transactionDate: date ?? inner.date, accountSuffix: trimmed.suffix ?? inner.suffix, reference: reference)
+    }
+    // The same in the many other words banks use, as long as they say that it went through.
+    trimmed.text = text
+    if !notificationMatches(title + " " + text, movedNotSpent), !notificationMatches(title, #"\b(?:received|incoming|credited)\b|收款|转入"#),
+       let paid = PaymentWords.payment(trimmed, title: title) {
+        return TNGParsed(kind: "payment", cents: cents, party: paid.text, sourceBank: provider, transactionDate: paid.date ?? date, accountSuffix: paid.suffix, reference: reference)
     }
     // Structured receipts must explicitly state success and a payment/purchase.
     // Never infer spending from a bare "Transaction successful" or account debit.
