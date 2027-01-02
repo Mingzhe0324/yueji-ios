@@ -300,7 +300,8 @@ func financialProvider(_ text: String) -> String? {
 }
 
 func notificationProvider(sourceApp: String?, title: String, body: String) -> String {
-    if let raw = sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty, validFinancialSource(raw) {
+    // "银行 / TNG" is this app's own label for a bank it couldn't tell, so it names none, TNG included.
+    if let raw = sourceApp?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty, raw != "银行 / TNG", validFinancialSource(raw) {
         return financialProvider(raw) ?? raw
     }
     if let provider = financialProvider(title) { return provider }

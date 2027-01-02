@@ -185,6 +185,7 @@ final class BodyHealthTests: XCTestCase {
         XCTAssertEqual(data.nextCheck(), day(2029, 11, 5))
         let plan = HealthReminders.plan(data, now: day(2027, 1, 2))
         XCTAssertEqual(plan.map { calendar.startOfDay(for: $0.fire) }, [day(2029, 10, 6), day(2029, 11, 5), day(2029, 12, 5)])
+        XCTAssertTrue(plan[0].body.contains("2029"), "A check years away says its year")
         XCTAssertEqual(Set(plan.map { calendar.component(.hour, from: $0.fire) }), [9])
         XCTAssertEqual(HealthReminders.plan(data, now: day(2029, 11, 20)).count, 1, "Only the one still to come")
         // A day the doctor gave comes first, until a report from around then is here.

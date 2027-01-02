@@ -1095,7 +1095,7 @@ struct PreviewScreens: View {
         case "anyfriend": NavigationStack { FriendDetailView(key: UserDefaults.standard.string(forKey: "previewFriend") ?? "amy") }
         case "halfout": NavigationStack { NoticePage(id: "half-rhb") }
         case "healthempty": NavigationStack { BodyHealthView() }
-        case "health": HealthStage { NavigationStack { BodyHealthView() } }
+        case "bodyhealth": HealthStage { NavigationStack { BodyHealthView() } }
         case "healthreport": HealthStage { NavigationStack { HealthReportView(id: "preview-2") } }
         case "healthresult": HealthStage { NavigationStack { HealthStage<EmptyView>.result } }
         case "healthcheck": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft(HealthReader.read(HealthStage<EmptyView>.lines))) }

@@ -604,7 +604,9 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertEqual(ledger.bankAccounts.count, 2)
         func balance(_ id: String) -> Int { ledger.bankAccounts.first { $0.id == id }.map { ledger.bankBalance($0) } ?? -1 }
         XCTAssertEqual(balance(cash), 0)
-        _ = try ledger.addManualReceipt(id: "handed-over", sender: "Amy", cents: 5_000, date: day, accountID: cash)
+        let handed: String = try ledger.addManualReceipt(id: "handed-over", sender: "Amy", cents: 5_000, date: day, accountID: cash)
+        XCTAssertEqual(balance(cash), 0, "Nothing counts before it is said what it was")
+        try ledger.allocateReceipt(id: handed, parts: IncomingSplit(parts: [ReceiptPartDraft(purpose: "credit", amount: "10", person: "Amy")]).receiptParts(total: 5_000), date: day)
         XCTAssertEqual(balance(cash), 5_000)
         XCTAssertEqual(balance(bank.id), 50_000)
         // RM80 paid into the bank out of a pocket known to hold RM50: the rest was cash never noted down.
@@ -613,7 +615,7 @@ final class EverydayFlowTests: XCTestCase {
         try ledger.keepCashPossible(after: paidIn)
         XCTAssertEqual(balance(cash), 0)
         XCTAssertEqual(balance(bank.id), 58_000)
-        XCTAssertEqual(ledger.netWorth().liabilities, 0)
+        XCTAssertEqual(ledger.netWorth().liabilities, 1_000, "Only the RM10 kept for Amy")
         XCTAssertTrue(ledger.expenses.isEmpty)
         _ = try ledger.validated()
     }

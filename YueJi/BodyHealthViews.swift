@@ -228,7 +228,7 @@ private struct HealthScoreHeader: View {
                 Text(outside == 0 ? tr("\(judged) 项结果都在范围内", LocalizedPhrase("All \(judged) results in range"), "Semua \(judged) keputusan dalam julat")
                     : tr("\(judged) 项结果中有 \(outside) 项在范围外", LocalizedPhrase("\(outside) of \(judged) results outside the range"), "\(outside) daripada \(judged) keputusan di luar julat"))
                     .font(.subheadline)
-                Text([dateLabel(report.date), report.place].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                Text([healthDay(report.date), report.place].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }
         .pageRow(top: 12, bottom: 12)
@@ -339,7 +339,7 @@ private struct HealthReportRow: View {
     var body: some View {
         let score = HealthScore(report)
         let count: Int = report.results.count
-        RecordRow(symbol: "doc.text.fill", color: IslandPalette.sky, title: dateLabel(report.date)) {
+        RecordRow(symbol: "doc.text.fill", color: IslandPalette.sky, title: healthDay(report.date)) {
             if let total = score.score { Text(String(total)).foregroundStyle(moneyHealthColor(total)) }
         } details: {
             Text([report.place, tr("\(count) 项结果", LocalizedPhrase("\(count) results"), "\(count) keputusan")].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -405,7 +405,7 @@ private struct HealthResultRow: View {
             Text(verdict).font(.footnote).foregroundStyle(level == nil || level == .inRange ? IslandTheme.quiet : level?.color ?? IslandTheme.quiet)
             if let before {
                 let earlier: String = HealthResult.figure(before.value)
-                let day: String = dateLabel(before.date)
+                let day: String = healthDay(before.date)
                 Text(tr("\(day) 是 \(earlier)", LocalizedPhrase("\(earlier) on \(day)"), "\(earlier) pada \(day)")).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }
@@ -453,7 +453,7 @@ struct HealthResultView: View {
             if past.count > 1 {
                 Section(tr("每次的结果", "Each time", "Setiap kali")) {
                     ForEach(Array(past.enumerated()), id: \.offset) { _, item in
-                        LabeledContent(dateLabel(item.date)) {
+                        LabeledContent(healthDay(item.date)) {
                             Text(item.result.figure + (item.result.unit.isEmpty ? "" : " " + item.result.unit)).monospacedDigit()
                                 .foregroundStyle(item.result.level == nil || item.result.level == .inRange ? Color.primary : item.result.level?.color ?? Color.primary)
                         }
@@ -753,7 +753,7 @@ private struct HealthPlanSection: View {
                 }
                 if let due {
                     LabeledContent(tr("下次体检", "Next check", "Pemeriksaan seterusnya")) {
-                        Text(due < Date() ? tr("该去了", "Due now", "Sudah tiba") : dateLabel(due)).foregroundStyle(due < Date() ? IslandPalette.pumpkin : IslandTheme.quiet)
+                        Text(due < Date() ? tr("该去了", "Due now", "Sudah tiba") : healthDay(due)).foregroundStyle(due < Date() ? IslandPalette.pumpkin : IslandTheme.quiet)
                     }
                 }
             }

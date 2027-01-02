@@ -1073,6 +1073,11 @@ enum HealthAI {
 
 // MARK: - Reminders
 
+/// Body checks lie years apart, so their dates always carry the year: "5 Nov 2026".
+func healthDay(_ date: Date) -> String {
+    date.appFormatted(Date.FormatStyle().day().month(.abbreviated).year())
+}
+
 /// A month before the next body check, on its day, and once more a month later if no new report has come.
 enum HealthReminders {
     static let prefix = "yueji.bodycheck."
@@ -1086,7 +1091,7 @@ enum HealthReminders {
     }
     static func plan(_ data: HealthData, now: Date = Date(), calendar: Calendar = .app) -> [Planned] {
         guard let due = data.nextCheck(calendar: calendar) else { return [] }
-        let date: String = dateLabel(due, now: now)
+        let date: String = healthDay(due)
         var result: [Planned] = []
         for (name, days) in [("before", -30), ("day", 0), ("after", 30)] {
             guard let day = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: due)),
