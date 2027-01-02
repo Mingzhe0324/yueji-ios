@@ -649,6 +649,16 @@ enum PreviewExtras {
         ledger.expenses.append(Expense(id: "more-f5", merchant: "Concert tickets", cents: 40_000, date: day(12), category: "娱乐",
             shares: [Share(id: "more-f5a", name: "Diana", cents: 20_000, repayments: [Repayment(id: "more-f5r", cents: 20_000, date: day(10))], refundCents: 20_000)],
             refunds: [RefundRecord(id: "more-f5b", cents: 40_000, date: day(5), personalCents: 20_000, shares: ["more-f5a": 20_000])]))
+        if UserDefaults.standard.bool(forKey: "previewHalf") {
+            let moved: Date = Date().addingTimeInterval(-3_600)
+            ledger.tngNotices.append(TNGNotice(id: "half-rhb", body: "You've paid LEE MEI LING/****0065 MYR 100.00 via DuitNow.", title: "Payment Successful", date: moved, usesReceivedDate: false, kind: "transfer", status: "pending", cents: 10_000, party: "LEE MEI LING", sourceBank: "Maybank"))
+            if let i = ledger.tngNotices.firstIndex(where: { $0.id == "half-rhb" }) { ledger.tngNotices[i].bankAccountID = "tour-maybank" }
+            let known: Bool = UserDefaults.standard.bool(forKey: "previewHalfDone")
+            ledger.tngNotices.append(TNGNotice(bankAccountID: "tour-tng", id: "half-tng", body: "LEE MEI LING has transferred RM100.00 to you.", title: "You've received money", date: moved.addingTimeInterval(5), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 10_000, party: "LEE MEI LING"))
+            if known {
+                try? ledger.resolveOwnAccountTransfer(noticeIDs: ["half-tng"], fromAccountID: "tour-maybank", toAccountID: "tour-tng", cents: 10_000, date: moved.addingTimeInterval(5))
+            }
+        }
         if UserDefaults.standard.bool(forKey: "previewHeld") {
             let rows: [(String, String, Int, Int)] = [("held-1", "Amy", 5_000, 1), ("held-2", "Mei Ling", 12_000, 4)]
             for row in rows {
@@ -1072,6 +1082,9 @@ struct PreviewScreens: View {
         case "noticeloan": NavigationStack { FinancialNoticeReviewView(id: "more-n1", initialPurpose: "loan") }
         case "rates": NavigationStack { RatesView() }
         case "backupdetails": BackupDetailsView()
+        case "halfout": NavigationStack { NoticePage(id: "half-rhb") }
+        case "halfin": NavigationStack { NoticePage(id: "half-tng") }
+        case "incomingrefund": NavigationStack { NoticePage(id: "more-n2", initialPurpose: "refund") }
         case "recorded": NavigationStack { TNGNoticeView(id: "more-n3") }
         case "allocate": NavigationStack { ReceiptAllocationView(noticeID: "more-n2") }
         case "netsettle": NavigationStack { NoticeNetSettlementView(noticeID: "more-n2", friend: "chong wei") }

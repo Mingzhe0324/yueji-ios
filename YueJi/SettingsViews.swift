@@ -356,7 +356,11 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "banknote.fill", color: IslandPalette.mint, title: tr("ATM 存取现金", "Cash in and out at the ATM", "Tunai masuk dan keluar di ATM"),
+        [WhatsNew(symbol: "arrow.left.arrow.right", color: IslandPalette.leaf, title: tr("一笔转账，两条通知", "One transfer, two notices", "Satu pindahan, dua notifikasi"),
+                  detail: tr("从 RHB 转到 TNG，两边都会通知。月记会把它们配成一对，点一下就关联，不会重复计算。RHB 的 DuitNow 通知也能看懂了。", "Moving money from RHB to TNG makes two notices. YueJi pairs them: one tap links them and nothing is counted twice. RHB's DuitNow notices are understood now too.", "Memindahkan wang dari RHB ke TNG menghasilkan dua notifikasi. YueJi memadankannya: satu ketikan memautkannya dan tiada yang dikira dua kali. Notifikasi DuitNow RHB kini difahami juga.")),
+         WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.sky, title: tr("每个用途只出现一次", "Every answer once", "Setiap jawapan sekali sahaja"),
+                  detail: tr("确认一笔钱的用途时，所有选择都在同一处，不再有重复的按钮。", "When you confirm what money was for, all the choices are in one place and no button appears twice.", "Apabila mengesahkan tujuan wang, semua pilihan ada di satu tempat dan tiada butang berulang.")),
+         WhatsNew(symbol: "banknote.fill", color: IslandPalette.mint, title: tr("ATM 存取现金", "Cash in and out at the ATM", "Tunai masuk dan keluar di ATM"),
                   detail: tr("点 + 选“ATM 取现金”或“ATM 存现金”。钱在银行和“现金”账户之间移动，不算消费或收入。", "Tap + and choose Cash withdrawal or Cash deposit. The money moves between your bank and a Cash account, so it is neither spending nor income.", "Ketik + dan pilih Pengeluaran tunai atau Deposit tunai. Wang bergerak antara bank dan akaun Tunai, jadi ia bukan belanja atau pendapatan.")),
          WhatsNew(symbol: "arrow.triangle.branch", color: IslandPalette.leaf, title: tr("一笔钱，几个用途", "One payment, several purposes", "Satu bayaran, beberapa tujuan"),
                   detail: tr("收到 RM350，其中 RM50 是别人的：选“分几份”，填 RM50，剩下的自动算好。", "RM350 came in and RM50 of it is someone else's: choose Several things, enter RM50, and the rest is worked out.", "RM350 masuk dan RM50 daripadanya wang orang lain: pilih Beberapa, isi RM50, dan selebihnya dikira.")),

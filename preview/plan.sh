@@ -1,21 +1,20 @@
-# 3.9.0: Chinese, Malay, small phone.
+# 3.10.0: one set of answers, the other half of a transfer.
 look light
-clock 13
-N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+ -previewHeld YES"
-still kz_kinds 18 -previewScreen kinds -appLanguage zh $N
-still kz_splitpage 8 -previewScreen splitpage -appLanguage zh $N
-still kz_cashin 8 -previewScreen cashin -appLanguage zh $N
-still kz_cashout 8 -previewScreen cashout -appLanguage zh $N
-still kz_noticesend 8 -previewScreen noticesend -appLanguage zh $N
-still kz_incoming 8 -previewScreen incoming -appLanguage zh $N
+clock 12
+N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
+still n_halfout 18 -previewScreen halfout -appLanguage zh -previewHalf YES -previewHalfDone YES $N
+still n_halfin 8 -previewScreen halfin -appLanguage en -previewHalf YES $N
+still n_incoming 8 -previewScreen incoming -appLanguage zh $N
+still n_notice 8 -previewScreen notice -appLanguage en $N
+still n_noticeatm 8 -previewScreen noticeatm -appLanguage zh -previewHeld YES $N
+still n_refund 8 -previewScreen incomingrefund -appLanguage en $N
+still n_recorded 8 -previewScreen recorded -appLanguage en $N
+look dark
+still n_recordedd 8 -previewScreen recorded -appLanguage zh $N
+still n_halfoutd 8 -previewScreen halfout -appLanguage en -previewHalf YES -previewHalfDone YES $N
+look light
 phone "iPhone SE (3rd generation)"
-still ks_kinds 12 -previewScreen kinds -appLanguage ms $N
-still ks_splitpage 12 -previewScreen splitpage -appLanguage ms $N
-still ks_cashin 12 -previewScreen cashin -appLanguage ms $N
-still ks_passon 12 -previewScreen passon -appLanguage ms $N
-still ks_paidfor 12 -previewScreen paidfor -appLanguage ms $N
-still ks_noticeatm 12 -previewScreen noticeatm -appLanguage ms $N
-still ks_noticesend 12 -previewScreen noticesend -appLanguage ms $N
-still ks_incomingheld 12 -previewScreen incomingheld -appLanguage ms $N
-still ks_severalentry 12 -previewScreen severalentry -appLanguage ms $N
+still s_halfout 12 -previewScreen halfout -appLanguage ms -previewHalf YES -previewHalfDone YES $N
+still s_incoming 12 -previewScreen incoming -appLanguage ms $N
+still s_recorded 12 -previewScreen recorded -appLanguage ms $N
 stamp "pages over"

@@ -309,7 +309,8 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertNil(ledger.incomeSource(IncomeSourceKey.notice(id)))
         ledger = try LocalStore.decode(LocalStore.exportData(ledger))
         try ledger.reopenTNGIncoming(id: id)
-        XCTAssertEqual(ledger.bankBalance(cash), 20_000, "Undone, the cash is back")
+        // The account as it was saved: its start is cut to the second with everything else.
+        XCTAssertEqual(ledger.bankBalance(try XCTUnwrap(ledger.cashAccount)), 20_000, "Undone, the cash is back")
     }
 
     /// Bought for somebody: they owe all of it and it isn't my spending; money of theirs I hold can pay it back at once.
@@ -364,6 +365,111 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(bank), 100_000, "Nothing moves before it is confirmed")
         XCTAssertEqual(ledger.readUnclearNotices(), 0)
         _ = try ledger.validated()
+    }
+
+    private static let rhbOut = "You've paid LEE MEI LING/****0065 MYR 100.00 via DuitNow on 2/1/2027 12:39:53 PM."
+
+    func testRHBPaymentsByDuitNowAreRead() throws {
+        for (heading, source) in [("Payment Successful", nil), ("", nil), ("Payment Successful", "RHB"), ("Payment Successful", "银行 / TNG")] as [(String, String?)] {
+            let read = try XCTUnwrap(parseFinancialNotification(Self.rhbOut, title: heading, sourceApp: source), heading)
+            XCTAssertEqual(read.sourceBank, "RHB")
+            XCTAssertEqual(read.kind, "transfer", "To an account: what it was for is asked")
+            XCTAssertEqual(read.cents, 10_000)
+            XCTAssertEqual(read.party, "LEE MEI LING")
+            XCTAssertNil(read.accountSuffix, "0065 is the account it went to, not the one it left")
+            XCTAssertEqual(read.transactionDate, ISO8601DateFormatter().date(from: "2027-01-02T04:39:53Z"))
+        }
+        let shop = try XCTUnwrap(parseFinancialNotification("You've paid KEDAI ALI MYR 8.50 via DuitNow QR on 02/01/2027 09:05:07 AM.", title: "Payment Successful"))
+        XCTAssertEqual(shop.kind, "payment")
+        XCTAssertEqual(shop.party, "KEDAI ALI")
+        XCTAssertEqual(shop.transactionDate, ISO8601DateFormatter().date(from: "2027-01-02T01:05:07Z"))
+        XCTAssertNil(parseFinancialNotification(Self.rhbOut, title: "Payment Successful", sourceApp: "CIMB"), "Another bank's name is a contradiction")
+    }
+
+    /// RHB and TNG, and the two notices of RM100 that went from one to the other.
+    private func twoBanks(_ day: Date) -> (ledger: Ledger, rhb: BankAccount, tng: BankAccount, out: String) {
+        let start: Date = day.addingTimeInterval(-86_400)
+        let rhb = BankAccount(name: "RHB Bank", openingCents: 50_000, openingDate: start, institution: "RHB Bank", automaticSource: "RHB")
+        let tng = BankAccount(name: "TNG", openingCents: 1_000, openingDate: start, institution: "TNG eWallet", automaticSource: "TNG")
+        var ledger = Ledger()
+        ledger.bankAccounts = [rhb, tng]
+        let words = DateFormatter()
+        words.locale = Locale(identifier: "en_US_POSIX"); words.timeZone = TimeZone(identifier: "Asia/Kuala_Lumpur"); words.dateFormat = "d/M/yyyy h:mm:ss a"
+        return (ledger, rhb, tng, "You've paid LEE MEI LING/****0065 MYR 100.00 via DuitNow on \(words.string(from: day)).")
+    }
+
+    func testTheSecondBanksNoticeJoinsATransferAlreadyConfirmed() throws {
+        let day = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 7_200).rounded())
+        var (ledger, rhb, tng, out) = twoBanks(day)
+        _ = try ledger.receiveTNG(body: "LEE MEI LING has transferred RM100.00 to you.", title: "You've received money", date: day.addingTimeInterval(5), eventID: nil)
+        let first = try XCTUnwrap(ledger.tngNotices.first)
+        XCTAssertEqual(first.kind, "incoming")
+        try ledger.resolveOwnAccountTransfer(noticeIDs: [first.id], fromAccountID: rhb.id, toAccountID: tng.id, cents: 10_000, date: first.date)
+        // Arriving afterwards, it links by itself.
+        var later = ledger
+        _ = try later.receiveTNG(body: out, title: "Payment Successful", date: day, eventID: nil)
+        XCTAssertEqual(later.bankTransfers.count, 1)
+        XCTAssertEqual(later.bankTransfers.first?.noticeIDs?.count, 2)
+        // Kept unclear by an older version, it links when it is read again.
+        var old = ledger
+        old.tngNotices.append(TNGNotice(id: "old", body: out, title: "Payment Successful", date: day, usesReceivedDate: true, kind: "unknown", status: "pending", cents: 10_000, party: nil, sourceBank: "银行 / TNG"))
+        // Before that, or with words nobody knows, the page finds the transfer and a tap joins it.
+        var tapped = old
+        let match = try XCTUnwrap(tapped.transferMatch(for: try XCTUnwrap(tapped.tngNotices.last)))
+        XCTAssertFalse(match.incoming)
+        XCTAssertEqual(match.transfer?.id, ledger.bankTransfers.first?.id)
+        try tapped.linkTransferMatch(match, noticeID: "old")
+        XCTAssertEqual(old.readUnclearNotices(), 1)
+        for done in [later, old, tapped] {
+            XCTAssertEqual(done.bankBalance(rhb), 40_000, "Counted once")
+            XCTAssertEqual(done.bankBalance(tng), 11_000, "Counted once")
+            XCTAssertTrue(done.tngNotices.allSatisfy { $0.resolution == "ownTransfer" })
+            XCTAssertTrue(done.expenses.isEmpty)
+            _ = try done.validated()
+        }
+    }
+
+    func testTwoWaitingNoticesOfOneTransferAreJoinedTogether() throws {
+        let day = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 7_200).rounded())
+        var (ledger, rhb, tng, out) = twoBanks(day)
+        _ = try ledger.receiveTNG(body: out, title: "Payment Successful", date: day, eventID: nil)
+        _ = try ledger.receiveTNG(body: "LEE MEI LING has transferred RM100.00 to you.", title: "You've received money", date: day.addingTimeInterval(5), eventID: nil)
+        XCTAssertTrue(ledger.bankTransfers.isEmpty, "Two notices are only ever a question")
+        let notice = try XCTUnwrap(ledger.tngNotices.last)
+        let match = try XCTUnwrap(ledger.transferMatch(for: notice))
+        XCTAssertTrue(match.incoming)
+        XCTAssertNil(match.transfer)
+        try ledger.linkTransferMatch(match, noticeID: notice.id)
+        XCTAssertEqual(ledger.bankTransfers.count, 1)
+        XCTAssertEqual(ledger.bankBalance(rhb), 40_000)
+        XCTAssertEqual(ledger.bankBalance(tng), 11_000)
+        XCTAssertTrue(ledger.tngNotices.allSatisfy { $0.resolution == "ownTransfer" })
+    }
+
+    func testOnlyTheSameMoneyIsOfferedAsTheOtherHalf() throws {
+        let day = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 7_200).rounded())
+        let (ledger, rhb, tng, _) = twoBanks(day)
+        func notice(_ id: String, _ kind: String, _ account: String?, _ cents: Int, _ minutes: Double) -> TNGNotice {
+            TNGNotice(bankAccountID: account, id: id, body: id, title: "", date: day.addingTimeInterval(minutes * 60), usesReceivedDate: false, kind: kind, status: "pending", cents: cents, party: "Me")
+        }
+        let out = notice("out", "transfer", rhb.id, 10_000, 0)
+        func offered(_ others: [TNGNotice]) -> String? {
+            var copy = ledger
+            copy.tngNotices = [out] + others
+            return copy.transferMatch(for: out)?.notice?.id
+        }
+        XCTAssertEqual(offered([notice("in", "incoming", tng.id, 10_000, 2)]), "in")
+        XCTAssertEqual(offered([notice("unclear", "unknown", nil, 10_000, 2)]), "unclear")
+        XCTAssertNil(offered([notice("other amount", "incoming", tng.id, 9_999, 2)]))
+        XCTAssertNil(offered([notice("much later", "incoming", tng.id, 10_000, 45)]))
+        XCTAssertNil(offered([notice("same bank", "incoming", rhb.id, 10_000, 2)]))
+        XCTAssertNil(offered([notice("a", "incoming", tng.id, 10_000, 2), notice("b", "incoming", tng.id, 10_000, 3)]), "Two it could be: the person chooses in the form")
+        var income = ledger
+        var received = notice("salary", "incoming", tng.id, 10_000, 2)
+        received.status = "income"
+        income.tngNotices = [out, received]
+        XCTAssertNil(income.transferMatch(for: out))
+        XCTAssertEqual(income.incomeOfTheSameMoney(out)?.id, "salary")
     }
 
     func testCashMachineWordsOnlyEverAskAQuestion() throws {

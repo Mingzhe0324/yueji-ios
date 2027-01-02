@@ -287,6 +287,13 @@
       "evidence": []
     },
     {
+      "id": "BankAccountViews.swift:TransferMatchSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "BankAccountViews.swift:BankTransferEditor",
       "android": [
         "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
@@ -3560,6 +3567,34 @@
       "evidence": []
     },
     {
+      "id": "TNGViews.swift:NoticePage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:NoticeDetailsSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:NoticeLinkSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:ExpectedRefundSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "TNGViews.swift:TNGNoticeView",
       "android": [],
       "behavior": "unreviewed",
@@ -3598,6 +3633,13 @@
     },
     {
       "id": "TNGViews.swift:PurposeTiles",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:IncomeKindPicker",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -154,6 +154,9 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
         Rule(bank: "Ryt Bank", title: "Your money is in!", kind: "incoming", pattern: #"\AYou've received RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) from (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
         Rule(bank: "Ryt Bank", title: "Nice! Transfer settled!", kind: "transfer", pattern: #"\AYou've sent RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your Main Account\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
         Rule(bank: "Ryt Bank", title: "Nice! Payment successful!", kind: "payment", pattern: #"\AYou've (?:paid|spent) RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) (?:to|at) (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your (?:Main Account|(?:Ryt )?(?:debit )?card(?: ending (?:in )?[0-9]{4})?)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        // To a person's or my own account: what it was for is asked. Without an account number it is a shop.
+        Rule(bank: "RHB", title: "Payment Successful", kind: "transfer", pattern: #"\AYou've paid (.{1,200}?)/\*{2,6}[0-9]{4} MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) via DuitNow on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4} [0-9]{1,2}:[0-9]{2}:[0-9]{2} [AP]M)\.\z"#, amount: 2, party: 1, date: 3, format: "d/M/yyyy h:mm:ss a"),
+        Rule(bank: "RHB", title: "Payment Successful", kind: "payment", pattern: #"\AYou've paid ([^/]{1,200}?) MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) via DuitNow(?: QR)? on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4} [0-9]{1,2}:[0-9]{2}:[0-9]{2} [AP]M)\.\z"#, amount: 2, party: 1, date: 3, format: "d/M/yyyy h:mm:ss a"),
         Rule(bank: "RHB", title: "Funds Received", kind: "incoming", pattern: #"\AYou've received MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to your account ([0-9]{4}) on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\.\z"#, amount: 1, account: 2, date: 3, format: "yyyy-MM-dd HH:mm:ss")
     ]
     for rule in rules {
@@ -175,12 +178,17 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
             formatter.dateFormat = rule.format
             formatter.isLenient = false
             formatter.twoDigitStartDate = Date(timeIntervalSince1970: 946684800)
-            guard let raw = field(rule.date), let parsed = formatter.date(from: raw), formatter.string(from: parsed) == raw else { continue }
+            guard let raw = field(rule.date), let parsed = formatter.date(from: raw), plainDate(formatter.string(from: parsed)) == plainDate(raw) else { continue }
             date = parsed
         }
         return TNGParsed(kind: rule.kind, cents: cents, party: field(rule.party) ?? "", sourceBank: rule.bank, transactionDate: date, accountSuffix: field(rule.account), reference: field(rule.reference))
     }
     return nil
+}
+
+/// The same date whether or not a bank writes 2/1 as 02/01.
+private func plainDate(_ text: String) -> String {
+    text.replacingOccurrences(of: #"(?<![0-9:])0(?=[0-9])"#, with: "", options: .regularExpression)
 }
 
 // Shared fallback for banks and TNG. Never guesses a financial posting.
@@ -290,6 +298,8 @@ func notificationChannel(_ body: String) -> (name: String, range: Range<String.I
     // RFID describes the toll payment method, not a trailing bank sender.
     // Leave the complete sentence to the strict RFID amount/date parser.
     if notificationMatches(channel, #"\ARFID for toll payment on\s"#) { return nil }
+    // DuitNow is how the money travelled, and a date follows it: that names no bank either.
+    if notificationMatches(channel, #"\ADuitNow(?: QR)? on\s[0-9]"#) { return nil }
     return (channel, range)
 }
 

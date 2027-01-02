@@ -416,7 +416,7 @@ struct ExpenseEditor: View {
                             }
                         }
                         ForEach(model.ledger.tngNotices.filter { screenshotMatches.contains("notice:" + $0.id) }) { notice in
-                            NavigationLink { TNGNoticeView(id: notice.id) } label: {
+                            NavigationLink { NoticePage(id: notice.id) } label: {
                                 Text((notice.party ?? notice.provider) + " · " + money(notice.cents ?? 0))
                             }
                         }

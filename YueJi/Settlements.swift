@@ -49,7 +49,7 @@ extension Ledger {
     }
 
     mutating func trackExpectedRefund(noticeID: String, expenseID: String?) throws {
-        guard let i = tngNotices.firstIndex(where: { $0.id == noticeID }), tngNotices[i].kind == "incoming",
+        guard let i = tngNotices.firstIndex(where: { $0.id == noticeID }), ["incoming", "unknown"].contains(tngNotices[i].kind),
               tngNotices[i].status == "pending", tngNotices[i].resolution == nil else { throw LedgerError.invalid("Notice changed") }
         if let expenseID {
             guard let entry = expenses.first(where: { $0.id == expenseID }), entry.date <= tngNotices[i].date,
@@ -409,6 +409,7 @@ extension Ledger {
 
     /// Notices an older version couldn't read, read again once their wording is known. Nothing is recorded and no balance
     /// moves: a notice that was unclear now says who, how much and through which account, and still waits for the person.
+    /// Only the missing half of a transfer that is recorded already joins it, as it would have done on arrival.
     @discardableResult
     mutating func readUnclearNotices(now: Date = Date()) -> Int {
         var count = 0
@@ -438,6 +439,10 @@ extension Ledger {
             next.possibleDuplicate = entered || !duplicateNoticeCandidates(next).isEmpty
             tngNotices[i] = next
             count += 1
+            guard next.kind != "payment", let waiting = waitingTransfer(for: next) else { continue }
+            // Linking keeps the order of the notices; anything that doesn't fit stays and waits.
+            try? resolveOwnAccountTransfer(noticeIDs: [next.id], fromAccountID: waiting.fromAccountID, toAccountID: waiting.toAccountID,
+                                           cents: waiting.cents, date: waiting.date, existingTransferID: waiting.id)
         }
         return count
     }
