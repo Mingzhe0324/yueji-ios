@@ -671,7 +671,15 @@ enum PreviewExtras {
             ledger.tngNotices[i].kind = "payment"; ledger.tngNotices[i].status = "recorded"; ledger.tngNotices[i].expenseID = "half-spent"
         }
         var deposit = NetWorthItem(id: "fd-1", name: "Maybank 12-month FD", group: .fixedDeposit, cents: 1_000_000, ratePercent: 3.65)
-        deposit.startDate = day(345); deposit.dueDate = day(-20)
+        deposit.name = "Public Bank FD"
+        deposit.startDate = Calendar.app.startOfDay(for: day(40)); deposit.dueDate = NetWorthItem.matures(day(40), months: 3)
+        var ripe = NetWorthItem(id: "fd-2", name: "Public Bank FD", group: .fixedDeposit, cents: 1_000_000, ratePercent: 3.65)
+        ripe.startDate = NetWorthItem.matures(day(1), months: -3); ripe.dueDate = ripe.startDate.flatMap { NetWorthItem.matures($0, months: 3) }
+        if UserDefaults.standard.bool(forKey: "previewRipe") { ledger.netWorthItems.append(ripe) }
+        ledger.rates["USD"] = RateQuote(value: Decimal(string: "4.10")!, date: day(0), source: "Frankfurter")
+        var dollars = TNGNotice(id: "usd-1", body: "Your card ending 5678 has been debited with USD21.60 at SHOP* ONLINE SUB. Please call us, if you did not make this transaction.", title: "Transaction Notice", date: day(0), usesReceivedDate: true, kind: "unknown", status: "pending", cents: nil, party: nil)
+        dollars.takeHint(title: dollars.title, body: dollars.body); dollars.sourceBank = "Hong Leong"
+        ledger.tngNotices.append(dollars)
         var policy = NetWorthItem(id: "ins-1", name: "AIA medical card", group: .insurance, cents: 0)
         policy.coverCents = 100_000_000; policy.premiumCents = 21_000; policy.premiumYearly = false; policy.dueDate = day(-45)
         ledger.netWorthItems += [deposit, policy, NetWorthItem(id: "pl-1", name: "SPayLater", group: .payLater, cents: 42_000, monthlyCents: 14_000)]
@@ -1099,6 +1107,11 @@ struct PreviewScreens: View {
         case "rates": NavigationStack { RatesView() }
         case "backupdetails": BackupDetailsView()
         case "anyfriend": NavigationStack { FriendDetailView(key: UserDefaults.standard.string(forKey: "previewFriend") ?? "amy") }
+        case "noticeusd": NavigationStack { FinancialNoticeReviewView(id: "usd-1") }
+        case "usdform": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NoticeExpenseEditor(notice: model.ledger.tngNotices.first { $0.id == "usd-1" }!) }
+        case "accountedit": BankAccountEditor(original: BankAccount(id: "c", name: "Hong Leong", openingCents: 50_000, openingDate: Date(), institution: "Hong Leong Bank", automaticSource: "Hong Leong", automaticSuffix: "1111", cardSuffixes: ["5678", "2468"]))
+        case "worthripe": NavigationStack { NetWorthItemDetail(id: "fd-2") }
+        case "banksetup": NavigationStack { TNGSetupView() }
         case "halfout": NavigationStack { NoticePage(id: "half-rhb") }
         case "healthempty": NavigationStack { BodyHealthView() }
         case "signing": NavigationStack { SigningView() }

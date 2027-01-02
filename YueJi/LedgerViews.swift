@@ -1031,7 +1031,11 @@ struct TNGTimelineRow: View {
         let party: String = (notice.party ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let pending: Bool = notice.status == "pending"
         RecordRow(symbol: ledgerSourceSymbol(notice.provider), color: tint, title: party.isEmpty ? movementLabel : party) {
-            TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+            if notice.cents == nil, let written = notice.writtenAmount {
+                Text(written).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
+            } else {
+                TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+            }
         } details: {
             Text(facts(named: !party.isEmpty)).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             if let repaymentPreview {

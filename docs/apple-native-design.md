@@ -728,6 +728,15 @@ sex on the report, lines that go on with a range above or below. What can't be s
 scored, and the person is shown the printed line and asked. In a report read from a file everything outside its range is
 asked about, unless the lab marked it with its own H or L. Photos are straightened and read twice at two sizes.
 
+**A notice is read in three steps, each more careful than the last** (3.13.1). An exact template, then `PaymentWords`, which
+reads any bank's sentence, then the iPhone's own AI for words nobody has seen. What the AI gives is kept only where the notice
+itself prints it (`BankNotificationAnalysis.seen`), and such a notice comes filled in and waits. A card has its own digits:
+`BankAccount.cardSuffixes` holds them, typed in or learned from one choice (`rememberCard`). A bank that never names itself is
+known by the heading of its notices (`bankHeadings`). Foreign amounts are shown as printed with an estimate in ringgit beside them
+and are never recorded without the person.
+
+**A deposit has a term** (3.13.1): 1, 3, 6, 9 or 12 months, or a day of its own. `renewed` places it again for the same term.
+
 ## Validation
 
 Windows project checks and tree-sitter Swift syntax parsing are available locally;
