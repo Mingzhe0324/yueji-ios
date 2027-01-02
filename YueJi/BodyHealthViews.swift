@@ -319,16 +319,21 @@ private struct HealthAdviceRow: View {
 
 private struct HealthAreaRow: View {
     let part: HealthScore.Part
-    var body: some View {
+    /// One result alone reads as itself, not "All 1".
+    private var words: String {
         let outside: Int = part.outside
         let judged: Int = part.judged
+        if judged == 1, outside == 0 { return tr("在范围内", "In range", "Dalam julat") }
+        if judged == 1 { return tr("在范围外", "Outside the range", "Di luar julat") }
+        if outside == 0 { return tr("\(judged) 项都在范围内", LocalizedPhrase("All \(judged) in range"), "Semua \(judged) dalam julat") }
+        return tr("\(judged) 项中 \(outside) 项在范围外", LocalizedPhrase("\(outside) of \(judged) outside"), "\(outside) daripada \(judged) di luar")
+    }
+    var body: some View {
         RecordRow(symbol: part.area.symbol, color: moneyHealthColor(part.score), title: part.area.title) {
             Text(String(part.score)).foregroundStyle(moneyHealthColor(part.score))
         } details: {
             ThinMeter(value: Double(part.score) / 100, tint: moneyHealthColor(part.score)).padding(.vertical, 2)
-            Text(outside == 0 ? tr("\(judged) 项都在范围内", LocalizedPhrase("All \(judged) in range"), "Semua \(judged) dalam julat")
-                : tr("\(judged) 项中 \(outside) 项在范围外", LocalizedPhrase("\(outside) of \(judged) outside"), "\(outside) daripada \(judged) di luar"))
-                .font(.footnote).foregroundStyle(IslandTheme.quiet)
+            Text(words).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .combine)
     }
