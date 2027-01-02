@@ -240,6 +240,18 @@ extension Ledger {
     }
     var cashAccount: BankAccount? { bankAccounts.first(where: { Self.isCash($0) }) }
 
+    /// Stands for Cash in a list of accounts while there is no such account yet.
+    static let newCashID = "cash.new"
+    /// Moving money takes two places. Cash is always one of them, so a single bank account is enough.
+    var canTransfer: Bool { bankAccounts.count > 1 || (bankAccounts.first.map { !Self.isCash($0) } ?? false) }
+
+    /// Cash chosen by name before it has an account: one that held nothing. It starts a little earlier, so that a record
+    /// of the last weeks still counts in it.
+    mutating func addCash(now: Date = Date()) -> String {
+        if let cash = cashAccount { return cash.id }
+        return openCash(at: now.addingTimeInterval(-60 * 86_400))
+    }
+
     /// The Cash account, added the first time it is needed.
     mutating func openCash(at date: Date) -> String {
         if let cash = cashAccount {
@@ -256,6 +268,12 @@ extension Ledger {
     mutating func keepCashPossible(_ id: String) throws {
         guard let cash = bankAccounts.first(where: { $0.id == id }), bankBalance(cash) < 0 else { return }
         try correctBankBalance(id: id, to: 0)
+    }
+
+    /// The same after a transfer typed in by hand that took cash out of the pocket.
+    mutating func keepCashPossible(after transfer: BankTransfer) throws {
+        guard let from = bankAccounts.first(where: { $0.id == transfer.fromAccountID }), Self.isCash(from) else { return }
+        try keepCashPossible(from.id)
     }
 
     /// Cash drawn or paid in at a machine: a transfer between the bank account and Cash, never spending or income.

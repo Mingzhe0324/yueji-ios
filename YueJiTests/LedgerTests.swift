@@ -470,7 +470,15 @@ final class EverydayFlowTests: XCTestCase {
         stranger.date = day.addingTimeInterval(120)
         XCTAssertEqual(offered([stranger, notice("mine", "incoming", tng.id, 10_000, 3)]), "mine", "The same name decides between two")
         XCTAssertNil(offered([notice("same bank", "incoming", rhb.id, 10_000, 2)]))
-        XCTAssertNil(offered([notice("a", "incoming", tng.id, 10_000, 2), notice("b", "incoming", tng.id, 10_000, 3)]), "Two it could be: the person chooses in the form")
+        XCTAssertEqual(offered([notice("b", "incoming", tng.id, 10_000, 9), notice("a", "incoming", tng.id, 10_000, 2)]), "a", "The same amount twice: the nearest, and the sums are right either way")
+        XCTAssertNil(offered([notice("a", "incoming", tng.id, 10_000, 2), notice("c", "incoming", nil, 10_000, 3)]), "Two places it could have gone: the person chooses in the form")
+        // Typed in by hand with a rough time.
+        for hours in [-5.0, 5.0] {
+            var typed = ledger
+            typed.tngNotices = [out]
+            typed.bankTransfers = [BankTransfer(id: "typed", fromAccountID: rhb.id, toAccountID: tng.id, cents: 10_000, date: day.addingTimeInterval(hours * 3_600))]
+            XCTAssertEqual(typed.transferMatch(for: out)?.transfer?.id, "typed")
+        }
         var income = ledger
         var received = notice("salary", "incoming", tng.id, 10_000, 2)
         received.status = "income"
@@ -581,6 +589,33 @@ final class EverydayFlowTests: XCTestCase {
             XCTAssertEqual(copy.bankBalance(rhb), 40_000)
             XCTAssertEqual(copy.bankBalance(tng), 11_000)
         }
+    }
+
+    /// Cash is there for the choosing: as the account money goes into, and as either side of a transfer.
+    func testCashCanReceiveMoneyAndBeHalfOfATransfer() throws {
+        let day = Date().addingTimeInterval(-7_200)
+        let bank = BankAccount(name: "RHB Bank", openingCents: 50_000, openingDate: day.addingTimeInterval(-86_400), institution: "RHB Bank", automaticSource: "RHB")
+        var ledger = Ledger()
+        XCTAssertFalse(ledger.canTransfer)
+        ledger.bankAccounts = [bank]
+        XCTAssertTrue(ledger.canTransfer, "One bank account and the pocket are two places")
+        let cash: String = ledger.addCash()
+        XCTAssertEqual(ledger.addCash(), cash, "Only one is ever made")
+        XCTAssertEqual(ledger.bankAccounts.count, 2)
+        func balance(_ id: String) -> Int { ledger.bankAccounts.first { $0.id == id }.map { ledger.bankBalance($0) } ?? -1 }
+        XCTAssertEqual(balance(cash), 0)
+        _ = try ledger.addManualReceipt(id: "handed-over", sender: "Amy", cents: 5_000, date: day, accountID: cash)
+        XCTAssertEqual(balance(cash), 5_000)
+        XCTAssertEqual(balance(bank.id), 50_000)
+        // RM80 paid into the bank out of a pocket known to hold RM50: the rest was cash never noted down.
+        let paidIn = BankTransfer(fromAccountID: cash, toAccountID: bank.id, cents: 8_000, date: day.addingTimeInterval(60))
+        try ledger.saveBankTransfer(paidIn, replacing: nil)
+        try ledger.keepCashPossible(after: paidIn)
+        XCTAssertEqual(balance(cash), 0)
+        XCTAssertEqual(balance(bank.id), 58_000)
+        XCTAssertEqual(ledger.netWorth().liabilities, 0)
+        XCTAssertTrue(ledger.expenses.isEmpty)
+        _ = try ledger.validated()
     }
 
     func testWordsOnlySayWhichWayTheMoneyWent() {

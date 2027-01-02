@@ -146,6 +146,16 @@ extension Ledger {
         return samePersonName(notice.party, other.party)
     }
 
+    /// The account at the other end of a match; empty when it isn't known.
+    private func otherSide(_ match: TransferMatch) -> String {
+        if let transfer = match.transfer { return match.incoming ? transfer.fromAccountID : transfer.toAccountID }
+        return match.notice?.bankAccountID ?? ""
+    }
+    private func distance(_ match: TransferMatch, _ notice: TNGNotice) -> TimeInterval {
+        let other: Date = match.transfer?.date ?? match.notice?.date ?? .distantPast
+        return abs(other.timeIntervalSince(notice.date))
+    }
+
     /// Whether the halves are likely enough to ask about. Close together, only recorded spending needs more than the amount.
     /// Further apart, money has to leave before it arrives and the names must not speak against it.
     private func worthAsking(_ match: TransferMatch, _ notice: TNGNotice) -> Bool {
@@ -155,6 +165,8 @@ extension Ledger {
         let gap: TimeInterval = match.incoming ? notice.date.timeIntervalSince(other) : other.timeIntervalSince(notice.date)
         if abs(gap) <= Self.transferWindow { return !recorded || names != false }
         if names == true { return gap > 0 }
+        // Typed in by hand, often with a rough time: the same day either way.
+        if let typed = match.transfer, (typed.noticeIDs ?? []).isEmpty { return !recorded && abs(gap) <= 86_400 }
         return names == nil && !recorded && gap > 0 && gap <= 86_400
     }
 
@@ -175,7 +187,8 @@ extension Ledger {
                 others.append(TransferMatch(incoming: incoming, cents: cents, transfer: nil, notice: other))
             }
         }
-        for window in [Self.transferWindow, 3 * 86_400] {
+        let windows: [TimeInterval] = [Self.transferWindow, 3 * 86_400]
+        for window in windows {
             var found: [TransferMatch] = []
             for incoming in ways {
                 for transfer in bankTransfers where transferAwaits(transfer, notice, incoming: incoming, within: window) {
@@ -189,9 +202,17 @@ extension Ledger {
                     return abs(other.date.timeIntervalSince(notice.date)) <= window && worthAsking(match, notice)
                 }
             }
-            // Two it could be: the one in the same name, if that leaves one.
-            if found.count > 1 { found = found.filter { namesAgree($0, notice) == true } + (found.contains { namesAgree($0, notice) == true } ? [] : found) }
-            if !found.isEmpty { return found.count == 1 ? found[0] : nil }
+            guard found.count > 1 else {
+                if let only = found.first { return only }
+                continue
+            }
+            // Several it could be: the one in the same name. The same amount moved twice between the same accounts comes out
+            // the same whichever halves are joined, so the nearest is taken; anything else is for the person to choose.
+            let named: [TransferMatch] = found.filter { namesAgree($0, notice) == true }
+            if named.count == 1 { return named[0] }
+            let places: Set<String> = Set(named.map { otherSide($0) })
+            guard named.count > 1, places.count == 1, !places.contains("") else { return nil }
+            return named.min { distance($0, notice) < distance($1, notice) }
         }
         return nil
     }

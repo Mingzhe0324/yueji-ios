@@ -592,7 +592,7 @@ struct CashOutForm: View {
                 }
             }
             Section {
-                BankAccountPicker(selection: Binding(get: { accountID }, set: { accountID = $0; accountByHand = true }), side: .from, suggested: !accountByHand)
+                BankAccountPicker(selection: Binding(get: { accountID }, set: { accountID = $0; accountByHand = true }), side: .from, suggested: !accountByHand, offersCash: false)
                 DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
             } footer: { Text(hint).foregroundStyle(IslandTheme.quiet) }
         }.yuejiListSurface().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
@@ -932,7 +932,7 @@ struct ManualReceiptEntryView: View {
                         let known: [IncomeEntry] = IncomeSuggestions.recent(model.ledger)
                         if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
-                    BankAccountPicker(selection: Binding(get: { accountID }, set: { accountID = $0; accountByHand = true }), side: .into, suggested: !accountByHand)
+                    BankAccountPicker(selection: Binding(get: { accountID }, set: { accountID = $0; accountByHand = true }), side: .into, suggested: !accountByHand, offersCash: !cashIn)
                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                 } footer: {
                     Text(hint).foregroundStyle(IslandTheme.quiet)

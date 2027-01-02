@@ -989,7 +989,11 @@ struct NetWorthSnapshot: Equatable {
 extension Ledger {
     func netWorth() -> NetWorthSnapshot {
         var snapshot = NetWorthSnapshot()
-        let accounts: [NetWorthSnapshot.Account] = bankAccounts.map { .init(id: $0.id, name: $0.name, cents: bankBalance($0)) }
+        let accounts: [NetWorthSnapshot.Account] = bankAccounts.map { account in
+            // Cash spent without noting where it came from isn't a debt.
+            let balance: Int = bankBalance(account)
+            return .init(id: account.id, name: account.name, cents: Self.isCash(account) ? max(0, balance) : balance)
+        }
         // The largest first, as on the Accounts page.
         snapshot.accounts = accounts.sorted { $0.cents > $1.cents }
         let balances = friendBalances

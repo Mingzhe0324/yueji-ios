@@ -36,6 +36,11 @@ struct BankAccountPicker: View {
     var side: Side = .either
     /// The app chose the usual account; nobody has picked one yet.
     var suggested = false
+    /// Cash is always among the choices, except where the money has to be at a bank.
+    var offersCash = true
+    /// Cash has no account of its own yet: choosing it makes one.
+    private var addsCash: Bool { offersCash && model.ledger.cashAccount == nil }
+    private func chooseCash() { model.addCash { selection = $0 } }
     private var title: String {
         switch side {
         case .from: return tr("付款账户", "Paid from", "Dibayar daripada")
@@ -66,7 +71,17 @@ struct BankAccountPicker: View {
             }
             ScrollViewReader { row in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { ForEach(accounts) { account in chip(account) } }
+                    HStack(spacing: 8) {
+                        ForEach(accounts) { account in chip(account) }
+                        if addsCash {
+                            let cash: String = tr("现金", "Cash", "Tunai")
+                            Button { chooseCash(); FeedbackHaptics.selection() } label: {
+                                AccountChip(name: cash, identity: BankIdentity.of(name: cash), chosen: false)
+                            }
+                            .buttonStyle(TilePressStyle())
+                            .accessibilityIdentifier("account.cash")
+                        }
+                    }
                 }
                 .scrollClipDisabled()
                 .onAppear { if let selection { row.scrollTo(selection, anchor: .center) } }
@@ -83,16 +98,18 @@ struct BankAccountPicker: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        let accounts: [BankAccount] = model.largestAccountsFirst
+        let accounts: [BankAccount] = offersCash ? model.largestAccountsFirst : model.largestAccountsFirst.filter { !Ledger.isCash($0) }
         Group {
             if accounts.isEmpty {
+                if addsCash { chips(accounts) }
                 NavigationLink { BankAccountsPage() } label: {
                     LabeledContent(title) { Text(tr("添加账户", "Add account", "Tambah akaun")) }
                 }
             } else if typeSize.isAccessibilitySize {
-                Picker(title, selection: $selection) {
+                Picker(title, selection: Binding(get: { selection }, set: { if $0 == Ledger.newCashID { chooseCash() } else { selection = $0 } })) {
                     Text(tr("未分配账户", "Unassigned", "Belum ditetapkan")).tag(String?.none)
                     ForEach(accounts) { account in Text(account.name).tag(Optional(account.id)) }
+                    if addsCash { Text(tr("现金", "Cash", "Tunai")).tag(Optional(Ledger.newCashID)) }
                 }
             } else {
                 chips(accounts)
@@ -115,6 +132,10 @@ extension LedgerModel {
 }
 
 extension LedgerModel {
+    /// Makes the Cash account when someone chooses Cash for the first time, and hands over its ID.
+    func addCash(_ chosen: @escaping @MainActor (String) -> Void) {
+        perform(key: "account-cash", postRecurring: false, action: { $0.addCash() }, completion: { chosen($0) })
+    }
     /// The accounts wherever one is chosen, in the order of the cards on the Accounts page.
     var largestAccountsFirst: [BankAccount] { AccountOrder.largestFirst(ledger.bankAccounts, accountSummaries) }
 }
@@ -316,9 +337,9 @@ struct BankAccountsPage: View {
     }
     /// What can be done here, under the page's figure as on the Overview: in reach however many cards there are. Moving
     /// money comes first: it is the everyday one, and the star that carries it from card to card is seen right below.
-    private func actions(_ count: Int) -> some View {
+    private func actions() -> some View {
         QuickActionBar {
-            if count > 1 {
+            if model.ledger.canTransfer {
                 QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
                                   identifier: "bankAccount.transfer") { editor = .transfer }
             }
@@ -400,7 +421,7 @@ struct BankAccountsPage: View {
             } else {
                 Section {
                     header(accounts, summaries)
-                    actions(accounts.count)
+                    actions()
                     WorthCard(snapshot: snapshot, hidden: hidden) { route = .netWorth }.pageRow(top: 0, bottom: 11)
                     ForEach(accounts) { account in
                         let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
@@ -758,11 +779,11 @@ private struct BankTransfersView: View {
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("记录转账", "Record transfer", "Rekod pindahan"))
-                .disabled(model.ledger.bankAccounts.count < 2)
+                .disabled(!model.ledger.canTransfer)
         }
         .safeAreaInset(edge: .bottom) {
-            if model.ledger.bankAccounts.count < 2 {
-                Text(tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu."))
+            if !model.ledger.canTransfer {
+                Text(tr("请先添加一个银行或电子钱包账户。", "Add a bank or e-wallet account first.", "Tambah akaun bank atau e-dompet dahulu."))
                     .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
             }
         }
@@ -1110,8 +1131,13 @@ struct BankTransferForm: View {
     @ViewBuilder private var routeSections: some View {
         Section {
             TransferRoute(from: side(fromID, sending: true), to: side(toID, sending: false), accounts: model.largestAccountsFirst,
-                          pickFrom: { picked in if picked == toID { turnAround() } else { fromID = picked } },
-                          pickTo: { picked in if picked == fromID { turnAround() } else { toID = picked } },
+                          addsCash: model.ledger.cashAccount == nil,
+                          pickFrom: { picked in
+                              if picked == Ledger.newCashID { model.addCash { fromID = $0 } } else if picked == toID { turnAround() } else { fromID = picked }
+                          },
+                          pickTo: { picked in
+                              if picked == Ledger.newCashID { model.addCash { toID = $0 } } else if picked == fromID { turnAround() } else { toID = picked }
+                          },
                           swap: notice == nil && !fromID.isEmpty && !toID.isEmpty ? { turnAround() } : nil,
                           add: { addingAccount = true })
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -1281,6 +1307,7 @@ struct BankTransferForm: View {
                         fromAccountID: transfer.fromAccountID, toAccountID: transfer.toAccountID,
                         cents: transfer.cents, date: transfer.date, existingTransferID: existingID, distinctConfirmed: distinct,
                         note: transfer.note, noticeIncoming: direction)
+                    if existingID == nil { try ledger.keepCashPossible(after: transfer) }
                 }, completion: { _ in finishSave() }, failure: { error = $0.localizedDescription })
                 return
             }
@@ -1289,7 +1316,10 @@ struct BankTransferForm: View {
             model.perform(key: key, action: { ledger in
                 if !moving.isEmpty { try ledger.moveOpening(accountIDs: moving, to: transfer.date, ignoringTransferID: ignoring) }
                 try ledger.saveBankTransfer(transfer, replacing: before)
-                if before == nil { ledger.joinWaitingNotices(to: transfer.id) }
+                if before == nil {
+                    ledger.joinWaitingNotices(to: transfer.id)
+                    try ledger.keepCashPossible(after: transfer)
+                }
             }, completion: { _ in finishSave() }, failure: { failed in
                 MoonStage.shared.forgetMove()
                 error = failed.localizedDescription
@@ -1384,6 +1414,8 @@ private struct TransferRoute: View {
     let from: Side
     let to: Side
     let accounts: [BankAccount]
+    /// Cash is a choice before it has an account of its own.
+    let addsCash: Bool
     let pickFrom: (String) -> Void
     let pickTo: (String) -> Void
     /// Nil where something else says which way the money went.
@@ -1442,6 +1474,7 @@ private struct TransferRoute: View {
                     if picked == other.account?.id || reduceMotion { pick(picked) } else { withAnimation(YueJiMotion.content) { pick(picked) } }
                 })) {
                     ForEach(accounts) { Text($0.name).tag($0.id) }
+                    if addsCash { Text(tr("现金", "Cash", "Tunai")).tag(Ledger.newCashID) }
                 }
                 .pickerStyle(.inline)
                 Button(tr("添加账户", "Add account", "Tambah akaun"), systemImage: "plus") { add() }
