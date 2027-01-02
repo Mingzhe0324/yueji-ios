@@ -468,9 +468,11 @@ func shouldReviewFinancialNotification(_ body: String, title: String) -> Bool {
     guard !isNonTransactionNotification(body, title: title) else { return false }
     let text = notificationText(title + " " + body)
     // Retain unfamiliar transaction formats even if the amount is absent or foreign.
-    let financial = notificationMatches(text, #"\b(?:charged|spent|paid|payment|transfer|received|deducted|credited|debited|refund|reversed|reload|top[- ]?up|purchase|transaction|cash\s?back|bayaran|pembayaran|pemindahan|pindahan|diterima|dibayar|dikreditkan|didebitkan|transaksi|pulangan)\b|付款|支付|消费|扣款|转账|转入|收款|入账|退款|充值|交易|返现"#)
+    let financial = notificationMatches(text, #"\b(?:charged|spent|paid|payment|transfer|received|deducted|credited|debited|refund|reversed|reload|top[- ]?up|purchase|transaction|cash\s?back|bayaran|pembayaran|pemindahan|pindahan|diterima|dibayar|dikreditkan|didebitkan|transaksi|pulangan|billed|sent|withdrawn|deposited|berbelanja|ditolak|dihantar)\b|刷卡|扣除|到账|收到|付款|支付|消费|扣款|转账|转入|收款|入账|退款|充值|交易|返现"#)
     let amountMentioned = notificationMatches(text, #"(?:RM|MYR|USD|SGD|EUR|GBP|CNY|RMB|JPY|AUD|THB|IDR|INR|HKD)\s*[0-9]|[$€£¥]\s*[0-9]"#)
     let completed = notificationMatches(text, #"\b(?:(?:payment|purchase|transfer|transaction) (?:successful|completed)|(?:you have|you've) (?:paid|received|sent)|(?:was|has been) (?:charged|debited|credited))\b|付款成功|支付成功|交易成功|pembayaran berjaya|transaksi berjaya"#)
+    // An amount beside the person's own card or account number is theirs, whatever the other words are.
+    if amountMentioned, PaymentWords.ownDigits(text) != nil { return true }
     return (financial && (amountMentioned || completed)) || (amountMentioned && cashMachineMove(text) != nil)
 }
 
@@ -955,13 +957,17 @@ func parseGenericBankNotification(_ body: String, title: String, provider: Strin
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let nameRange = Range(match.range(at: 2), in: text) else { continue }
-        let merchant = String(text[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = String(text[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        // "at SHOP on 2 Jan 2027 using card ending 1234 was successful": the day and the card stand inside the sentence.
+        let inner: PaymentWords.Trimmed = PaymentWords.trimmed(words)
+        guard !inner.broken else { return nil }
+        let merchant: String = inner.text.count + 3 < words.count ? inner.text.trimmingCharacters(in: .whitespacesAndNewlines) : words
         guard !merchant.isEmpty, merchant.rangeOfCharacter(from: .letters) != nil,
               !notificationMatches(merchant, #"\b(?:on|at|date|ref|balance|available|pending|failed|declined)\s*[:\d]|\b(?:please|click|tap|if you|when you|payment|transaction|credited|received|transfer|account)\b|[!?\n]|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}"#) else { return nil }
         if kind != "incoming", notificationMatches(title, #"\b(?:received|incoming|credited)\b|收款|转入"#) { return nil }
         if kind == "incoming", notificationMatches(title, #"\b(?:sent|outgoing|payment|transfer successful)\b|付款|转出"#) { return nil }
         if kind == "payment", notificationMatches(title + " " + text, movedNotSpent) { return nil }
-        return TNGParsed(kind: kind, cents: cents, party: merchant, sourceBank: provider, transactionDate: date, accountSuffix: trimmed.suffix, reference: reference)
+        return TNGParsed(kind: kind, cents: cents, party: merchant, sourceBank: provider, transactionDate: date ?? inner.date, accountSuffix: trimmed.suffix ?? inner.suffix, reference: reference)
     }
     // The same in the many other words banks use, as long as they say that it went through.
     trimmed.text = text

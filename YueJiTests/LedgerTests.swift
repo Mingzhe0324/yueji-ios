@@ -7476,7 +7476,7 @@ final class NotificationBuild58Tests: XCTestCase {
     }
     func testUnknownRetainedAndRoundTrip() throws {
         var ledger = Ledger()
-        _ = try ledger.receiveTNG(body: "Purchase successful MYR 12.00 at NEW SHOP", title: "HLB Transaction", date: nil, eventID: nil)
+        _ = try ledger.receiveTNG(body: "Purchase alert MYR 12.00 NEW SHOP", title: "HLB Transaction", date: nil, eventID: nil)
         XCTAssertEqual(ledger.expenses.count, 0)
         XCTAssertEqual(ledger.tngNotices.first?.kind, "unknown")
         XCTAssertEqual(ledger.tngNotices.first?.provider, "Hong Leong")
@@ -7516,7 +7516,7 @@ final class NotificationDuplicateScopeTests: XCTestCase {
     }
     func testUnknownNoticeDoesNotRequireParsedTransaction() throws {
         var ledger = Ledger()
-        _ = try ledger.receiveTNG(body: "Purchase successful MYR 12.00 at NEW SHOP", title: "HLB Transaction", date: nil, eventID: nil)
+        _ = try ledger.receiveTNG(body: "Purchase alert MYR 12.00 NEW SHOP", title: "HLB Transaction", date: nil, eventID: nil)
         XCTAssertEqual(ledger.tngNotices.count, 1)
         XCTAssertEqual(ledger.tngNotices[0].kind, "unknown")
         XCTAssertTrue(ledger.expenses.isEmpty)
@@ -8038,7 +8038,7 @@ final class UniversalBankAndPaymentTimeTests: XCTestCase {
             XCTAssertFalse(result.shouldNotify, body)
             XCTAssertTrue(ledger.expenses.isEmpty); XCTAssertTrue(ledger.tngNotices.isEmpty)
         }
-        for body in ["Your purchase of USD10.00 was completed.", "Payment of RM10.00 successful. Available balance RM200.00", "Cashback of RM10.00 credited to your account.", "Refund RM10.00 credited.", "Top up RM10.00 successful", "Payment successful", "Purchase successful MYR12.00 at NEW SHOP"] {
+        for body in ["Your purchase of USD10.00 was completed.", "Payment of RM10.00 successful. Available balance RM200.00", "Cashback of RM10.00 credited to your account.", "Refund RM10.00 credited.", "Top up RM10.00 successful", "Payment successful", "Purchase alert MYR12.00 NEW SHOP"] {
             var ledger = Ledger()
             _ = try ledger.processTNGNotification(body: body, date: captured, eventID: nil, sourceApp: "New Bank")
             XCTAssertTrue(ledger.expenses.isEmpty, body)
