@@ -759,7 +759,7 @@ struct LedgerRecoveryView: View {
                 Label(tr("选择备份文件…", "Choose a backup file…", "Pilih fail sandaran…"), systemImage: "arrow.down.doc")
             }
         } header: {
-            Text(tr("回到较早的账本", "Go back to an earlier copy", "Kembali ke salinan terdahulu")).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: tr("回到较早的账本", "Go back to an earlier copy", "Kembali ke salinan terdahulu"))
         } footer: {
             Text(tr("每次更改前都会自动保存一份副本，所以最近的一份通常只少了最后一次更改。",
                     "A copy is saved before every change, so the newest one usually misses only the last change.",

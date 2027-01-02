@@ -44,6 +44,10 @@
 		"D8E000000000000000000004" = { "isa" = "PBXBuildFile"; "fileRef" = "D8E000000000000000000003"; };
 		"D8E000000000000000000005" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "AppSigningTests.swift"; "sourceTree" = "<group>"; };
 		"D8E000000000000000000006" = { "isa" = "PBXBuildFile"; "fileRef" = "D8E000000000000000000005"; };
+		"D8E000000000000000000007" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "DetailCard.swift"; "sourceTree" = "<group>"; };
+		"D8E000000000000000000008" = { "isa" = "PBXBuildFile"; "fileRef" = "D8E000000000000000000007"; };
+		"D8E000000000000000000009" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "WorthItemViews.swift"; "sourceTree" = "<group>"; };
+		"D8E00000000000000000000A" = { "isa" = "PBXBuildFile"; "fileRef" = "D8E000000000000000000009"; };
 		"D8C00000000000000000000A" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyTools.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000000B" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000000A"; };
 		"D8C00000000000000000000C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyToolsViews.swift"; "sourceTree" = "<group>"; };
@@ -478,6 +482,8 @@
 				"D8D000000000000000000003",
 				"D8E000000000000000000001",
 				"D8E000000000000000000003",
+				"D8E000000000000000000007",
+				"D8E000000000000000000009",
 				"D8C00000000000000000000A",
 				"D8C00000000000000000000C",
 				"D8C00000000000000000000E",
@@ -625,6 +631,8 @@
 				"D8D000000000000000000004",
 				"D8E000000000000000000002",
 				"D8E000000000000000000004",
+				"D8E000000000000000000008",
+				"D8E00000000000000000000A",
 				"D8C00000000000000000000B",
 				"D8C00000000000000000000D",
 				"D8C00000000000000000000F",

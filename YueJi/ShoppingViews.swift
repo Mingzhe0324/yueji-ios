@@ -184,7 +184,7 @@ struct ShoppingListView: View {
             }
             if plan.remaining > 0 {
                 Section {
-                    ShoppingTotalCard(plan: plan).pageRow(top: 12, bottom: 12)
+                    ShoppingTotalCard(plan: plan).cardRow()
                 }.listSectionSpacing(8)
             }
             if !needs.names.isEmpty {
@@ -213,7 +213,7 @@ struct ShoppingListView: View {
                             .contextMenu { deleteButton(line.item.id) }
                     }
                 } header: {
-                    Text(tr("还没有价格", "No price yet", "Belum ada harga")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("还没有价格", "No price yet", "Belum ada harga"))
                 }
             }
             if !plan.done.isEmpty {
@@ -301,19 +301,14 @@ private struct ShoppingTotalCard: View {
         return line
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            PageHeadline(title: tr("预计花费", "Estimated cost", "Anggaran kos"), cents: plan.total) {
-                Text(itemsLine).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
-            }
+        DetailCard(tool: .prices, title: tr("预计花费", "Estimated cost", "Anggaran kos"), figure: .cents(plan.total)) { _ in
+            Text(itemsLine)
             if plan.saving > 0 {
                 let saving: String = money(plan.saving)
                 Label(tr("比第二便宜的店省约 \(saving)", LocalizedPhrase("Saves about \(saving) against the next cheapest shops"), "Jimat kira-kira \(saving) berbanding kedai kedua termurah"),
                       systemImage: "leaf.fill").labelStyle(.tight)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(IslandPalette.mint)
             }
         }
-        .padding(.vertical, 4)
         .animation(reduceMotion ? nil : YueJiMotion.content, value: plan.total)
     }
 }
@@ -528,7 +523,7 @@ struct NearbyBasketSection: View {
             Section {
                 ForEach(deals) { deal in NearbyDealRow(deal: deal) }
             } header: {
-                Text(tr("附近更便宜", "Cheaper nearby", "Lebih murah berdekatan")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("附近更便宜", "Cheaper nearby", "Lebih murah berdekatan"))
             } footer: {
                 Text(tr("和你上次付的价格比较，没买过的就和本地区的一般价格比较；至少便宜 RM0.50 和 10%。", "Compared with what you last paid, or with your district's usual price for things you haven't bought. At least RM0.50 and 10% less.", "Dibandingkan dengan harga terakhir yang anda bayar, atau harga biasa daerah anda bagi barang yang belum dibeli. Sekurang-kurangnya RM0.50 dan 10% kurang.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -565,7 +560,7 @@ struct NearbyBasketSection: View {
                     .accessibilityIdentifier("shopping.weeklyAlert")
             }
         } header: {
-            Text(tr("附近最便宜的商店", "Cheapest shop nearby", "Kedai termurah berdekatan")).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: tr("附近最便宜的商店", "Cheapest shop nearby", "Kedai termurah berdekatan"))
         } footer: {
             Text(tr("清单里有 \(wanted) 样能和 KPDN PriceCatcher 的官方价格对上，按名称自动配对。", LocalizedPhrase("\(wanted) things on your list match KPDN PriceCatcher's official prices, matched by name."), "\(wanted) barang dalam senarai sepadan dengan harga rasmi KPDN PriceCatcher, dipadankan mengikut nama.")).foregroundStyle(IslandTheme.quiet)
         }
@@ -666,7 +661,7 @@ struct OpenPricesView: View {
                 }
                 ForEach(shown) { price in OpenPriceRow(price: price) }
             } header: {
-                Text(tr("马来西亚（\(shown.count)）", LocalizedPhrase("Malaysia (\(shown.count))"), "Malaysia (\(shown.count))")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("马来西亚（\(shown.count)）", LocalizedPhrase("Malaysia (\(shown.count))"), "Malaysia (\(shown.count))"))
             } footer: {
                 Text(Self.attribution + " " + tr("还不多：价格由购物者自愿分享。你的物价追踪也会配对这里的价格。", "Still few: shoppers share them by choice. Your price tracker matches them with your items too.", "Masih sedikit: pembeli berkongsi secara sukarela. Penjejak harga anda turut memadankannya dengan item anda.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -818,7 +813,7 @@ struct BarcodeLookupView: View {
                         Section {
                             NavigationLink { PriceItemView(item: tracked) } label: { PriceItemRow(item: tracked) }
                         } header: {
-                            Text(tr("你买过的价格", "What you paid", "Harga yang anda bayar")).foregroundStyle(IslandTheme.quiet)
+                            DashboardSectionHeader(title: tr("你买过的价格", "What you paid", "Harga yang anda bayar"))
                         }
                     }
                     sharedSection(paid: tracked?.latest)
@@ -826,7 +821,7 @@ struct BarcodeLookupView: View {
                         Section {
                             NearbyShopsList(code: market.code, paid: nil)
                         } header: {
-                            Text(tr("附近的官方价格", "Official prices nearby", "Harga rasmi berdekatan")).foregroundStyle(IslandTheme.quiet)
+                            DashboardSectionHeader(title: tr("附近的官方价格", "Official prices nearby", "Harga rasmi berdekatan"))
                         } footer: {
                             let name: String = market.displayName
                             Text(tr("按名称最接近的官方项目：\(name)。大小或牌子可能不同。", LocalizedPhrase("The closest official item by name: \(name). Its size or brand may differ."), "Item rasmi paling hampir mengikut nama: \(name). Saiz atau jenamanya mungkin berbeza.")).foregroundStyle(IslandTheme.quiet)
@@ -905,7 +900,7 @@ struct BarcodeLookupView: View {
                 Text(code).font(.caption.monospacedDigit()).foregroundStyle(IslandTheme.quiet)
             }
         } header: {
-            Text(tr("商品", "Product", "Produk")).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: tr("商品", "Product", "Produk"))
         } footer: {
             if product != nil && fromOpenFoodFacts {
                 Text(tr("商品资料来自 Open Food Facts（ODbL）。", "Product details from Open Food Facts (ODbL).", "Butiran produk daripada Open Food Facts (ODbL).")).foregroundStyle(IslandTheme.quiet)
@@ -924,7 +919,7 @@ struct BarcodeLookupView: View {
                 ForEach(shared) { price in OpenPriceRow(price: price, paid: paid) }
             }
         } header: {
-            Text(tr("其他人分享的这件商品", "Shared for this barcode", "Dikongsi untuk kod bar ini")).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: tr("其他人分享的这件商品", "Shared for this barcode", "Dikongsi untuk kod bar ini"))
         } footer: {
             if !shared.isEmpty { Text(OpenPricesView.attribution).foregroundStyle(IslandTheme.quiet) }
         }
@@ -953,7 +948,7 @@ struct BarcodeLookupView: View {
                 Label(tr("加入购物清单", "Add to the shopping list", "Tambah ke senarai beli-belah"), systemImage: "cart.badge.plus")
             }
         } header: {
-            Text(tr("在店里看到的价格", "The price in the shop", "Harga di kedai")).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: tr("在店里看到的价格", "The price in the shop", "Harga di kedai"))
         } footer: {
             Text(tr("记作“\(name)”，只保存价格，不算消费。", LocalizedPhrase("Kept as \u{201C}\(name)\u{201D}: only the price, not spending."), "Disimpan sebagai \u{201C}\(name)\u{201D}: hanya harga, bukan perbelanjaan.")).foregroundStyle(IslandTheme.quiet)
         }

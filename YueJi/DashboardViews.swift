@@ -849,10 +849,8 @@ struct CategoryPaymentsView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
     let category: String
     let month: Date
-    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 40
     private var tint: Color { model.ledger.categoryTint(category) }
     @State private var summary = OverviewSnapshot()
     @State private var entries: [Expense] = []
@@ -875,37 +873,25 @@ struct CategoryPaymentsView: View {
         let query = model.overviewQuery(month: month)
         List {
             Section {
-                // The month's total on the page itself, like every other one, beside the donut of where it went.
-                headerLayout {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
-                            .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
-                        // Its space is kept, but no figure shows until the month's own is known.
-                        HeroAmount(cents: summary.categoryTotals[category] ?? 0, size: heroSize)
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                            .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
-                            .id(loadedQuery == nil)
-                            .accessibilityLabel(money(summary.categoryTotals[category] ?? 0))
-                        HStack(spacing: 0) {
-                            if loadedQuery == query {
-                                Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
-                                    .fontWeight(.semibold).foregroundStyle(Color.primary).monospacedDigit()
-                                    .accessibilityIdentifier("category.spending.percent")
-                                Text(verbatim: " · ")
-                            }
-                            Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran"))
-                                .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
-                        }
-                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if !merchants.isEmpty { MerchantDonutChart(slices: merchants, selection: $selectedMerchant) }
+                let spent: Int = summary.categoryTotals[category] ?? 0
+                let part: String = String(format: "%.1f%%", Double(spent) / Double(max(summary.personal, 1)) * 100)
+                // Its space is kept, but no figure shows until the month's own is known.
+                DetailCard(symbol: model.ledger.categorySymbol(category), color: tint, title: categoryLabel(category),
+                           line: month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))),
+                           label: tr("我的份额", "My spending", "Belanja saya"), figure: .cents(spent)) { _ in
+                    Text((loadedQuery == query ? tr("占全月 \(part)", LocalizedPhrase("\(part) of the month"), "\(part) daripada bulan ini") + " · " : "")
+                         + tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran"))
+                        .monospacedDigit()
                 }
-                .pageRow(top: 12, bottom: 12)
+                .id(loadedQuery == nil).opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
+                .cardRow()
             }.listSectionSpacing(8)
             if !merchants.isEmpty {
                 // The donut's legend and its figures: one row per merchant, largest first.
                 Section {
+                    if merchants.count > 1 {
+                        MerchantDonutChart(slices: merchants, selection: $selectedMerchant).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
                     ForEach(merchants) { slice in merchantRow(slice) }
                 } header: {
                     DashboardSectionHeader(title: tr("按商户", "By merchant", "Mengikut peniaga"))
@@ -952,12 +938,6 @@ struct CategoryPaymentsView: View {
                 } catch is CancellationError { return }
                 catch { model.error = error.localizedDescription }
             }
-    }
-    /// The total beside the donut; stacked above it at accessibility text sizes.
-    private var headerLayout: AnyLayout {
-        typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
     }
     private func share(_ cents: Int) -> String {
         String(format: "%.0f%%", Double(cents) / Double(max(merchants.reduce(0) { $0 + $1.cents }, 1)) * 100)

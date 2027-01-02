@@ -1125,7 +1125,7 @@ struct AccountSecurityView: View {
     var body: some View {
         Form {
             if cloud.signedIn {
-                Section(tr("设置 / 修改密码", "Set / change password", "Tetapkan / tukar kata laluan")) {
+                Section(titled: tr("设置 / 修改密码", "Set / change password", "Tetapkan / tukar kata laluan")) {
                     CloudPasswordForm(creating: false, changingPassword: true)
                         .id(cloud.link?.userID.uuidString ?? cloud.email)
                 }
@@ -1170,7 +1170,7 @@ struct CloudAccountView: View {
                     }.disabled(cloud.busy || cloud.codeSent || cloud.resettingPassword)
                 }
             } else {
-                Section(tr("账号", "Account", "Akaun")) {
+                Section(titled: tr("账号", "Account", "Akaun")) {
                     AccountProfileHeader(accountID: cloud.link?.userID.uuidString ?? cloud.email, email: cloud.email)
                         .id(cloud.link?.userID.uuidString ?? cloud.email)
                     Label(cloud.status, systemImage: cloud.dirty ? "icloud.and.arrow.up" : "icloud")
@@ -1186,7 +1186,7 @@ struct CloudAccountView: View {
                         }
                 }
                 if let conflict = cloud.conflict {
-                    Section(tr("选择保留的账本", "Choose the ledger to keep", "Pilih lejar untuk dikekalkan")) {
+                    Section(titled: tr("选择保留的账本", "Choose the ledger to keep", "Pilih lejar untuk dikekalkan")) {
                         LabeledContent(tr("本机账目", "Local entries", "Rekod setempat"), value: String(conflict.localCount))
                         LabeledContent(tr("云端账目", "Cloud entries", "Rekod awan"), value: conflict.remoteCount.map(String.init) ?? "—")
                         if let date = conflict.remoteDate { Text(date).font(.caption) }

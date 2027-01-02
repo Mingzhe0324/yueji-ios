@@ -711,6 +711,23 @@ nobody knows yet whether the ones after it will hold. The last of the fourteen s
 peace until they open the app again. "Nothing spent" on the notification gives the day its star without opening the app;
 "Add it" opens a new entry. Settings show the next one as it will look (`ReminderPreview`), with the icon that is worn.
 
+**Every details page is built like an account's** (3.13.0). `DetailCard` in `DetailCard.swift` opens it: the thing's own
+symbol on a white tile, its name and a line about it, then one figure in large type and what belongs to that figure, all
+in the ink of a card made from the colour of its row (`BankCardLook.tinted`; `testEveryDetailsCardIsEasyToRead` keeps the
+contrast). Under it come the round buttons, then sections titled with `Section(titled:)` or `DashboardSectionHeader`, and
+Delete as the last row; Edit is the pencil in the top corner. Nothing floats over the foot of a page. Sections inside a
+`Picker` or a `Menu` keep `Section("…")`, because a menu shows only plain text.
+
+**The Accounts tab** shows, from top to bottom: the total, four buttons, chips (All, Accounts, Assets, Liabilities,
+Activity), assets against liabilities, the cards, the latest movements, other assets and liabilities. A chip only hides;
+All leaves nothing out. An asset or a liability is added in the order of an expense: side, amount, kind, name, terms.
+
+**A health result is never called high or low on a guess** (3.13.0). `HealthReader` works the healthy range out from every
+range printed beside a result: bands by their words (desirable, borderline, deficient), ranges for men and women by the
+sex on the report, lines that go on with a range above or below. What can't be settled gets `doubt`: it isn't judged or
+scored, and the person is shown the printed line and asked. In a report read from a file everything outside its range is
+asked about, unless the lab marked it with its own H or L. Photos are straightened and read twice at two sizes.
+
 ## Validation
 
 Windows project checks and tree-sitter Swift syntax parsing are available locally;

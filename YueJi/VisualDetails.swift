@@ -225,9 +225,16 @@ struct ChipPicker<Choice: Hashable>: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     private var motion: Animation? { reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press }
     var body: some View {
-        ChipRow {
-            HStack(spacing: 8) {
-                ForEach(choices, id: \.choice) { entry in chip(entry.choice, entry.name) }
+        ScrollViewReader { row in
+            ChipRow {
+                HStack(spacing: 8) {
+                    ForEach(choices, id: \.choice) { entry in chip(entry.choice, entry.name) }
+                }
+            }
+            // The last one may be half out of sight; once chosen it is shown whole.
+            .onAppear { if selection != choices.first?.choice { row.scrollTo(selection, anchor: .center) } }
+            .onChange(of: selection) { _, chosen in
+                withAnimation(reduceMotion ? nil : YueJiMotion.content) { row.scrollTo(chosen, anchor: .center) }
             }
         }
         .accessibilityElement(children: .contain)
@@ -317,6 +324,8 @@ struct DrawnCheckmark: View {
 /// Amounts and confirmation text stay readable throughout; this never delays saving.
 struct SettlementConfirmationMark: View {
     let animate: Bool
+    /// On a coloured card the green tick takes the card's ink.
+    var ink: Color? = nil
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     @State private var revealed = false
@@ -331,7 +340,7 @@ struct SettlementConfirmationMark: View {
             Circle().fill(IslandPalette.pumpkin).frame(width: 7, height: 7)
                 .offset(x: showsResult ? 0 : 8, y: showsResult ? 0 : 3)
                 .opacity(showsResult ? 0 : 1)
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(IslandPalette.mint)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(ink ?? IslandPalette.mint)
                 .scaleEffect(showsResult ? 1 : 0.75).opacity(showsResult ? 1 : 0)
         }
         .frame(width: 24, height: 24).accessibilityHidden(true)

@@ -72,7 +72,7 @@ struct PriceScanView: View {
                 // The same reader as receipt scanning: Apple on-device (free, offline) or Gemini.
                 if !tags { Section { ReceiptReaderRow(provider: aiProvider, on: $receiptAI, busy: busy) } }
                 if scanned {
-                    Section(tr("收据", "Receipt", "Resit")) {
+                    Section(titled: tr("收据", "Receipt", "Resit")) {
                         TextField(tr("商店名称", "Shop name", "Nama kedai"), text: $shop)
                         DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date(), displayedComponents: .date)
                         if !notice.isEmpty { Text(notice).font(.caption).foregroundStyle(IslandPalette.pumpkin) }
@@ -92,7 +92,7 @@ struct PriceScanView: View {
                             Label(tr("添加商品", "Add item", "Tambah item"), systemImage: "plus.circle")
                         }
                     } header: {
-                        Text(tr("商品单价", "Price of each item", "Harga setiap item")).foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: tr("商品单价", "Price of each item", "Harga setiap item"))
                     } footer: {
                         Text(tr("不想追踪的商品，按叉号删掉。", "Tap the cross on an item you don't want to follow.", "Ketik pangkah pada item yang tidak mahu dijejak.")).foregroundStyle(IslandTheme.quiet)
                     }
@@ -340,7 +340,7 @@ struct PriceHiddenView: View {
                         }
                     }
                 } header: {
-                    Text(tr("商店", "Shops", "Kedai")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("商店", "Shops", "Kedai"))
                 }
             }
             if !items.isEmpty {
@@ -351,7 +351,7 @@ struct PriceHiddenView: View {
                         }
                     }
                 } header: {
-                    Text(tr("商品", "Items", "Item")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("商品", "Items", "Item"))
                 }
             }
         }
@@ -425,21 +425,21 @@ struct PriceItemView: View {
         let shops: [ShopPrice] = item.shopPrices
         List {
             Section {
-                Label(verdict, systemImage: item.trend.symbol)
-                    .font(.headline)
-                    .foregroundStyle(item.trend.color)
-                if let sinceLast {
-                    Text(sinceLast).font(.subheadline)
+                DetailCard(tool: .prices, title: item.name, label: tr("最新价格", "Latest price", "Harga terkini"), figure: .cents(item.latest)) { _ in
+                    Label(verdict, systemImage: item.trend.symbol).labelStyle(.tight)
+                    if let sinceLast { Text(sinceLast) }
                 }
-                LabeledContent(tr("最新", "Latest", "Terkini"), value: money(item.latest))
-                if !item.seenOnce {
+                .cardRow()
+            }
+            if !item.seenOnce {
+                Section {
                     LabeledContent(tr("平均", "Average", "Purata"), value: money(item.average))
                     if let low = item.lowest {
                         LabeledContent(tr("最便宜", "Cheapest", "Termurah"), value: "\(money(low.unitCents)) · \(low.shop)")
                     }
+                } header: {
+                    DashboardSectionHeader(title: tr("价格分析", "Price analysis", "Analisis harga"))
                 }
-            } header: {
-                Text(tr("价格分析", "Price analysis", "Analisis harga")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 if let code = marketCode {
@@ -456,7 +456,7 @@ struct PriceItemView: View {
                     }, browse: { linking = true })
                 }
             } header: {
-                Text(tr("市场价格", "Market price", "Harga pasaran")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("市场价格", "Market price", "Harga pasaran"))
             } footer: {
                 Text(tr("来源：KPDN PriceCatcher（data.gov.my），各商店价格的中位数。", "Source: KPDN PriceCatcher (data.gov.my), the median across shops.", "Sumber: KPDN PriceCatcher (data.gov.my), median merentas kedai.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -464,7 +464,7 @@ struct PriceItemView: View {
                 Section {
                     NearbyShopsList(code: code, paid: item.latest)
                 } header: {
-                    Text(tr("附近商店", "Shops near you", "Kedai berdekatan")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("附近商店", "Shops near you", "Kedai berdekatan"))
                 } footer: {
                     Text(tr("KPDN 人员最近在你的地区查到的价格，最便宜的在前。地区可在“官方市场价格”里更改。", "Prices KPDN's officers checked recently in your district, cheapest first. Change the area under Official market prices.", "Harga yang disemak pegawai KPDN baru-baru ini di daerah anda, termurah dahulu. Tukar kawasan di Harga pasaran rasmi.")).foregroundStyle(IslandTheme.quiet)
                 }
@@ -494,7 +494,7 @@ struct PriceItemView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } header: {
-                    Text(tr("各商店平均价", "Average by shop", "Purata mengikut kedai")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("各商店平均价", "Average by shop", "Purata mengikut kedai"))
                 }
             }
             // Prices for this item's own barcode when one was scanned for it, otherwise matched by name.
@@ -504,12 +504,12 @@ struct PriceItemView: View {
                 Section {
                     ForEach(others) { price in OpenPriceRow(price: price, paid: item.latest) }
                 } header: {
-                    Text(tr("其他人分享的价格", "Shared by other shoppers", "Dikongsi pembeli lain")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("其他人分享的价格", "Shared by other shoppers", "Dikongsi pembeli lain"))
                 } footer: {
                     Text(OpenPricesView.attribution).foregroundStyle(IslandTheme.quiet)
                 }
             }
-            Section(tr("购买记录", "Purchases", "Pembelian")) {
+            Section(titled: tr("购买记录", "Purchases", "Pembelian")) {
                 ForEach(purchases) { point in
                     if point.priceOnly {
                         PricePurchaseRow(point: point)
@@ -544,7 +544,7 @@ struct PriceItemView: View {
                     }
                 }
             } header: {
-                Text(tr("不是你买的东西？", "Not something you buy?", "Bukan barang yang anda beli?")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("不是你买的东西？", "Not something you buy?", "Bukan barang yang anda beli?"))
             } footer: {
                 Text(tr("例如餐厅的菜。付款记录会保留，随时可以在“已隐藏”里恢复。", "For things like restaurant dishes. The payments are kept, and you can bring it back under Hidden.", "Untuk perkara seperti hidangan restoran. Bayaran disimpan, dan anda boleh memulihkannya di Disembunyikan.")).foregroundStyle(IslandTheme.quiet)
             }

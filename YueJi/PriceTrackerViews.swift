@@ -77,7 +77,7 @@ struct PriceTrackerView: View {
                             }
                         }
                     } header: {
-                        Text(tr("价格提醒", "Price alerts", "Amaran harga")).foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: tr("价格提醒", "Price alerts", "Amaran harga"))
                     }
                     .transition(.opacity)
                 }
@@ -85,7 +85,7 @@ struct PriceTrackerView: View {
                     Section {
                         PriceSummaryCard(summary: summary)
                     } header: {
-                        Text(tr("价格分析", "Price analysis", "Analisis harga")).foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: tr("价格分析", "Price analysis", "Analisis harga"))
                     } footer: {
                         Text(tr("每样商品和你第一次买的价格比较；上下 5% 以内算持平。", "Each item is compared with the first time you bought it; within 5% counts as steady.", "Setiap item dibandingkan dengan kali pertama anda membelinya; dalam 5% dikira stabil.")).foregroundStyle(IslandTheme.quiet)
                     }
@@ -101,7 +101,7 @@ struct PriceTrackerView: View {
                             }
                         }
                     } header: {
-                        Text(tr("扫描过的收据", "Scanned receipts", "Resit diimbas")).foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: tr("扫描过的收据", "Scanned receipts", "Resit diimbas"))
                     }
                 }
             }
@@ -131,7 +131,7 @@ struct PriceTrackerView: View {
                             }
                     }
                 } header: {
-                    Text(tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))"))
                 } footer: {
                     if active == .once {
                         Text(tr("这些只出现过一次；再买或再扫描一次，就能比较价格。", "These have been seen once. Buy or scan them again to compare prices.", "Item ini dilihat sekali. Beli atau imbas lagi untuk membandingkan harga.")).foregroundStyle(IslandTheme.quiet)
@@ -151,7 +151,7 @@ struct PriceTrackerView: View {
                               title: tr("看价格变化", "See the change", "Lihat perubahan"),
                               detail: tr("这里会分析价格是涨了还是降了。", "See whether each price went up or down.", "Lihat sama ada setiap harga naik atau turun."))
                 } header: {
-                    Text(tr("怎么用", "How it works", "Cara ia berfungsi")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("怎么用", "How it works", "Cara ia berfungsi"))
                 } footer: {
                     Text(tr("按商品记账的付款也会算进来。餐厅、咖啡馆、小贩和外卖的收据不算。", "Payments recorded with items count too. Restaurant, café, stall and food delivery receipts are left out.", "Bayaran yang direkod dengan item turut dikira. Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira.")).foregroundStyle(IslandTheme.quiet)
                 }
@@ -429,14 +429,14 @@ struct PriceCheckDetailView: View {
         List {
             if let check {
                 Section {
-                    LabeledContent(tr("商店", "Shop", "Kedai"), value: check.shop)
-                    LabeledContent(tr("日期", "Date", "Tarikh"), value: dateLabel(check.date))
-                    LabeledContent(tr("合计", "Total", "Jumlah")) { Text(money(check.total)).monospacedDigit() }
-                } footer: {
-                    Text(tr("只记价格，不算消费。", "Kept for prices only; not counted as spending.", "Untuk harga sahaja; tidak dikira sebagai perbelanjaan.")).foregroundStyle(IslandTheme.quiet)
+                    DetailCard(tool: .prices, title: check.shop, label: tr("合计", "Total", "Jumlah"), figure: .cents(check.total)) { _ in
+                        Text(dateLabel(check.date))
+                        Text(tr("只记价格，不算消费。", "Kept for prices only; not counted as spending.", "Untuk harga sahaja; tidak dikira sebagai perbelanjaan."))
+                    }
+                    .cardRow()
                 }
                 if let photo {
-                    Section(tr("收据照片", "Receipt photo", "Foto resit")) {
+                    Section(titled: tr("收据照片", "Receipt photo", "Foto resit")) {
                         Button { showingPhoto = true } label: {
                             Image(uiImage: photo).resizable().scaledToFit()
                                 .frame(maxWidth: .infinity, maxHeight: 280)
@@ -446,7 +446,7 @@ struct PriceCheckDetailView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Section(tr("商品", "Items", "Item")) {
+                Section(titled: tr("商品", "Items", "Item")) {
                     ForEach(check.items) { line in
                         if let item = Self.match(line, in: tracked) {
                             NavigationLink { PriceItemView(item: item) } label: { PriceCheckLineRow(line: line, trend: item.trend) }
@@ -471,7 +471,7 @@ struct PriceCheckDetailView: View {
             }
         }
         .yuejiListSurface()
-        .navigationTitle(check?.shop ?? tr("收据", "Receipt", "Resit"))
+        .navigationTitle(tr("收据", "Receipt", "Resit"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if photo == nil { photo = PriceReceiptPhotos.image(id) } }
         .sheet(isPresented: $showingPhoto) {

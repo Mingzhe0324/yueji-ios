@@ -105,7 +105,7 @@ struct ReceiptSplitSections: View {
                         withAnimation(reduceMotion ? nil : YueJiMotion.rows) { split.parts.removeAll { $0.id == draft.id } }
                     }
                 }
-            } header: { Text(tr("第 \(number) 份", LocalizedPhrase("Part \(number)"), "Bahagian \(number)")).foregroundStyle(IslandTheme.quiet) }
+            } header: { DashboardSectionHeader(title: tr("第 \(number) 份", LocalizedPhrase("Part \(number)"), "Bahagian \(number)")) }
         }
         if split.parts.count < 19 {
             Section {
@@ -118,7 +118,7 @@ struct ReceiptSplitSections: View {
         Section {
             ReceiptPartRows(draft: $split.rest, date: date, rest: max(0, left))
         } header: {
-            Text(tr("剩下的", "The rest", "Selebihnya")).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: tr("剩下的", "The rest", "Selebihnya"))
         } footer: {
             if let problem { Text(problem).foregroundStyle(IslandPalette.pumpkin).accessibilityIdentifier("receipt.split.problem") }
             else if total > 0 { Text(split.summary(total: total)).foregroundStyle(IslandTheme.quiet) }
@@ -262,7 +262,7 @@ struct ReceiptAllocationView: View {
                         }
                     }
                     if !(notice.creditUses ?? []).isEmpty {
-                        Section(tr("去了哪里", "Where it went", "Ke mana ia pergi")) {
+                        Section(titled: tr("去了哪里", "Where it went", "Ke mana ia pergi")) {
                             ForEach(notice.creditUses ?? []) { use in
                                 VStack(alignment: .leading, spacing: 6) {
                                     LabeledContent(use.returnNoticeID == nil ? tr("抵扣账款", "Applied to debt", "Ditolak daripada hutang") : tr("已转给对方", "Passed on", "Diserahkan"), value: money(use.cents))
@@ -491,7 +491,7 @@ struct PassOnForm: View {
                 }
                 Section {
                     HeldMoneyRows(held: held, selection: heldID) { pick($0) }
-                } header: { Text(tr("谁的钱？", "Whose money is it?", "Wang siapa?")).foregroundStyle(IslandTheme.quiet) }
+                } header: { DashboardSectionHeader(title: tr("谁的钱？", "Whose money is it?", "Wang siapa?")) }
                 Section {
                     BankAccountPicker(selection: $accountID, side: .from)
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
@@ -885,7 +885,7 @@ struct ManualReceiptEntryView: View {
         }, completion: { savedID = $0 })
     }
     private var paybackSection: some View {
-        Section(tr("还的是", "This pays back", "Ini membayar balik")) {
+        Section(titled: tr("还的是", "This pays back", "Ini membayar balik")) {
             ForEach(payback) { line in PaybackRow(line: line) }
             if otherDebts {
                 Button(tr("换成别的账目", "Choose other entries", "Pilih rekod lain")) { goOn() }
@@ -918,7 +918,7 @@ struct ManualReceiptEntryView: View {
                     Section {
                         let ids: [String] = ["cash", "income", "held", "repayment", "allowance", "several"]
                         PurposeTiles(answers: ids.map { PurposeAnswer.answer($0, incoming: true) }, selection: $cashWas).padding(.vertical, 4)
-                    } header: { Text(tr("这笔现金是什么？", "What was this cash?", "Tunai ini wang apa?")).foregroundStyle(IslandTheme.quiet) }
+                    } header: { DashboardSectionHeader(title: tr("这笔现金是什么？", "What was this cash?", "Tunai ini wang apa?")) }
                 }
                 if answer == "income" { Section { IncomeKindGrid(selection: $incomeKind).padding(.vertical, 4) } }
                 Section {
@@ -1249,7 +1249,6 @@ struct FriendDetailView: View {
     @State private var wasSettled: Bool?
     @State private var visible = false
     @State private var allSettled = false
-    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 40
     private enum FriendRoute: Hashable { case settle, repayment, statement }
     private var isSettled: Bool {
         for friend in model.friends where friend.id == key { return friend.owed == 0 && friend.payable == 0 }
@@ -1322,21 +1321,13 @@ struct FriendDetailView: View {
                 let net = friend.owed - friend.payable
                 let settled = friend.owed == 0 && friend.payable == 0
                 Section {
-                    VStack(spacing: 4) {
-                        IslandAvatar(name: friend.name, settled: settled, size: 72)
-                            .accessibilityHidden(true)
-                        Text(friend.name).font(.title2.bold()).padding(.top, 4)
-                        Text(!settled && net == 0 ? tr("双方欠款相同 · 可抵扣结清", "Equal debts · ready to offset", "Hutang sama · sedia ditolak") : FriendWords.owes(net))
-                            .font(.subheadline).foregroundStyle(IslandTheme.quiet)
-                        if net != 0 {
-                            HeroAmount(cents: abs(net), size: amountSize).minimumScaleFactor(0.5).lineLimit(1)
-                                .accessibilityLabel(money(abs(net)))
+                    let standing: String = !settled && net == 0 ? tr("双方欠款相同 · 可抵扣结清", "Equal debts · ready to offset", "Hutang sama · sedia ditolak") : FriendWords.owes(net)
+                    DetailCard(person: friend.name, settled: settled, label: net == 0 ? "" : standing, figure: net == 0 ? .words(standing) : .cents(abs(net))) { _ in
+                        if net > 0, let days = overdueDays {
+                            Label(tr("已等 \(days) 天", LocalizedPhrase("Waiting \(days) days"), "Menunggu \(days) hari"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
                         }
-                        if net > 0, let days = overdueDays { OverdueChip(days: days) }
                     }
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .pageRow(top: 8, bottom: 9)
+                    .cardRow()
                     // The same four for everyone, each always in its place. What has nothing to do right now is grey:
                     // settling with someone who is settled, reminding someone who owes nothing.
                     QuickActionBar {
@@ -1355,7 +1346,7 @@ struct FriendDetailView: View {
                             route = .statement
                         }
                     }
-                    .pageRow(top: 9, bottom: 4)
+                    .pageRow(top: 10, bottom: 10)
                 }
                 // The figure above is what is left after offsetting; debts both ways also need their two sides.
                 if friend.owed > 0 && friend.payable > 0 {
@@ -1369,7 +1360,7 @@ struct FriendDetailView: View {
                 }
                 let open: [FriendDebtItem] = items.filter { $0.balance != 0 }
                 if !open.isEmpty {
-                    Section(tr("未结清", "Outstanding", "Belum selesai")) {
+                    Section(titled: tr("未结清", "Outstanding", "Belum selesai")) {
                         ForEach(open) { item in debtLink(item) }
                     }
                 }
@@ -1393,7 +1384,7 @@ struct FriendDetailView: View {
                 }
                 let together: FriendInsight = insight
                 if together.sharedThisYear > 0 || together.repayDays != nil {
-                    Section(tr("往来概况", "Together", "Bersama")) {
+                    Section(titled: tr("往来概况", "Together", "Bersama")) {
                         LabeledContent(tr("今年分摊", "Shared this year", "Dikongsi tahun ini")) { Text(money(together.sharedThisYear)).monospacedDigit() }
                         if together.youPaid + together.theyPaid > 0 {
                             LabeledContent(tr("谁先付钱", "Who usually pays", "Siapa biasa bayar")) { Text(whoPays(together, name: friend.name)) }
@@ -1407,7 +1398,7 @@ struct FriendDetailView: View {
                 }
                 let done: [FriendDebtItem] = items.filter { $0.balance == 0 }
                 if !done.isEmpty {
-                    Section(tr("已结清", "Settled", "Selesai")) {
+                    Section(titled: tr("已结清", "Settled", "Selesai")) {
                         ForEach(allSettled ? done : Array(done.prefix(Self.settledShown))) { item in debtLink(item) }
                         if !allSettled && done.count > Self.settledShown {
                             Button(tr("显示全部", "Show all", "Tunjuk semua")) { allSettled = true }
@@ -1416,7 +1407,7 @@ struct FriendDetailView: View {
                 }
                 let records: [FriendSettlement] = model.settlements(friend: key)
                 if !records.isEmpty {
-                    Section(tr("结算记录", "Settlements", "Penyelesaian")) {
+                    Section(titled: tr("结算记录", "Settlements", "Penyelesaian")) {
                         ForEach(records) { record in
                             NavigationLink { SettlementDetailView(id: record.id) } label: {
                                 RecordRow(symbol: record.active ? "checkmark" : "arrow.uturn.backward", color: record.active ? IslandPalette.mint : IslandPalette.pebble, title: record.paymentTitle) {
@@ -2139,10 +2130,9 @@ struct SettlementReviewView: View {
             else {
                 Form {
                     Section {
-                        PageHeadline(title: settlementDirection(plan.transfer, name: plan.name), cents: plan.transfer == 0 ? plan.offset : abs(plan.transfer)) {
-                            Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(IslandTheme.quiet)
-                        }
-                        .pageRow(top: 12, bottom: 12)
+                        DetailCard(symbol: "checkmark", color: IslandPalette.mint, title: settlementDirection(plan.transfer, name: plan.name), line: dateLabel(plan.date),
+                                   figure: .cents(plan.transfer == 0 ? plan.offset : abs(plan.transfer))) { _ in EmptyView() }
+                            .cardRow()
                     }.listSectionSpacing(8)
                     if let paymentNoticeID, let notice = model.notice(id: paymentNoticeID) {
                         NoticeAccountSection(notice: notice)
@@ -2176,14 +2166,14 @@ struct SettlementReviewView: View {
                     }
                     let left: Int = abs(plan.fullNet - plan.transfer)
                     if plan.offset > 0 || left > 0 {
-                        Section(tr("怎么算出来的", "How it adds up", "Cara pengiraan")) {
+                        Section(titled: tr("怎么算出来的", "How it adds up", "Cara pengiraan")) {
                             LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya"), value: money(plan.receivable))
                             LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka"), value: money(plan.payable))
                             if plan.offset > 0 { LabeledContent(tr("相互抵扣", "Offset", "Tolakan"), value: money(plan.offset)) }
                             LabeledContent(tr("付款后所选余额", "Selected balance after payment", "Baki dipilih selepas bayaran"), value: money(left))
                         }
                     }
-                    Section(tr("结算明细", "Settlement details", "Butiran penyelesaian")) {
+                    Section(titled: tr("结算明细", "Settlement details", "Butiran penyelesaian")) {
                         ForEach(plan.lines) { line in SettlementLineRow(line: line) }
                     }
                 }.disabled(saving).interactiveDismissDisabled(saving)
@@ -2278,20 +2268,19 @@ struct SettlementDetailView: View {
             if let record {
                 Section {
                     let offset: Int = record.lines.reduce(0) { $0 + max(0, $1.applied) }
-                    PageHeadline(title: settlementDirection(record.transfer, name: record.name), cents: record.transfer == 0 ? offset : abs(record.transfer)) {
-                        Text(dateLabel(record.date)).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+                    DetailCard(symbol: record.active ? "checkmark" : "arrow.uturn.backward", color: record.active ? IslandPalette.mint : IslandPalette.pebble,
+                               title: settlementDirection(record.transfer, name: record.name), line: dateLabel(record.date), figure: .cents(record.transfer == 0 ? offset : abs(record.transfer))) { ink in
                         if record.active {
                             Label {
                                 Text(tr("已确认", "Confirmed", "Disahkan"))
                             } icon: {
-                                SettlementConfirmationMark(animate: celebrateConfirmation)
-                            }.labelStyle(.tight).font(.subheadline.weight(.medium)).padding(.top, 4)
+                                SettlementConfirmationMark(animate: celebrateConfirmation, ink: ink)
+                            }.labelStyle(.tight)
                         } else {
-                            Label(tr("已撤销，欠款已恢复", "Undone · debts restored", "Dibatalkan · hutang dipulihkan"), systemImage: "arrow.uturn.backward")
-                                .labelStyle(.tight).font(.subheadline.weight(.medium)).foregroundStyle(IslandPalette.pumpkin).padding(.top, 4)
+                            Label(tr("已撤销，欠款已恢复", "Undone · debts restored", "Dibatalkan · hutang dipulihkan"), systemImage: "arrow.uturn.backward").labelStyle(.tight)
                         }
                     }
-                    .pageRow(top: 12, bottom: 12)
+                    .cardRow()
                 }.listSectionSpacing(8)
                 if let notice = model.ledger.tngNotices.first(where: { $0.settlementID == record.id }), let rounding = notice.settlementRoundingCents {
                     Section {
@@ -2301,12 +2290,12 @@ struct SettlementDetailView: View {
                 }
                 if record.active, record.transfer != 0 {
                     Section { payment(record) } header: {
-                        Text(record.transfer > 0 ? tr("钱进了", "Went into", "Masuk ke") : tr("从哪付的", "Paid from", "Dibayar dari")).foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: record.transfer > 0 ? tr("钱进了", "Went into", "Masuk ke") : tr("从哪付的", "Paid from", "Dibayar dari"))
                     }
                 }
                 Section {
                     ForEach(record.lines.filter { $0.applied != 0 }) { line in covered(line) }
-                } header: { Text(tr("包括这些账目", "What it covered", "Rekod yang diliputi")).foregroundStyle(IslandTheme.quiet) }
+                } header: { DashboardSectionHeader(title: tr("包括这些账目", "What it covered", "Rekod yang diliputi")) }
                 Section {
                     DisclosureGroup(tr("完整计算", "Full calculation", "Pengiraan penuh"),
                                     isExpanded: $calculationExpanded.animation(reduceMotion || !animations ? nil : YueJiMotion.detail)) {
@@ -2396,7 +2385,7 @@ struct SettlementPaymentLinkView: View {
                 if candidates.isEmpty { Text(tr("没有可关联的付款。可稍后从银行通知详情关联。", "No eligible payment yet. Link it later from the bank notification details.", "Belum ada bayaran layak. Pautkan kemudian daripada butiran notifikasi bank.")) }
             }
             if let notice = candidates.first(where: { $0.id == selectedID }) {
-                Section(tr("核对付款", "Review payment", "Semak bayaran")) {
+                Section(titled: tr("核对付款", "Review payment", "Semak bayaran")) {
                     Text(notice.body).textSelection(.enabled)
                     if notice.expenseID != nil {
                         Text(tr("这笔付款之前自动记成了消费。确认后会改成结算，那笔消费会移除。", "This payment was recorded as spending. Confirming turns it into a settlement and removes that spending.", "Bayaran ini direkod sebagai belanja. Pengesahan menukarnya kepada penyelesaian dan membuang belanja itu."))
@@ -2466,10 +2455,9 @@ struct NoticeNetSettlementView: View {
                 Form {
                     if let plan {
                         Section {
-                            PageHeadline(title: settlementDirection(plan.transfer, name: plan.name), cents: abs(plan.transfer) + rounding) {
-                                Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(IslandTheme.quiet)
-                            }
-                            .pageRow(top: 18, bottom: 12)
+                            DetailCard(symbol: "checkmark", color: IslandPalette.mint, title: settlementDirection(plan.transfer, name: plan.name), line: dateLabel(plan.date),
+                                       figure: .cents(abs(plan.transfer) + rounding)) { _ in EmptyView() }
+                                .cardRow()
                         }.listSectionSpacing(8)
                         if let notice = model.notice(id: noticeID) { NoticeAccountSection(notice: notice) }
                         let duplicate: Bool = model.notice(id: noticeID)?.possibleDuplicate == true
@@ -2495,12 +2483,12 @@ struct NoticeNetSettlementView: View {
                             .disabled(model.isWorking("notice-" + noticeID) || (rounding > 0 && !acceptRounding) || model.notice(id: noticeID)?.bankAccountID == nil || (duplicate && !distinct))
                             .pageRow(top: 3, bottom: 3)
                         }
-                        Section(tr("怎么算出来的", "How it adds up", "Cara pengiraan")) {
+                        Section(titled: tr("怎么算出来的", "How it adds up", "Cara pengiraan")) {
                             LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya"), value: money(plan.receivable))
                             LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka"), value: money(plan.payable))
                             LabeledContent(tr("剩余欠款", "Remaining debt", "Baki hutang"), value: money(abs(plan.fullNet - plan.transfer)))
                         }
-                        Section(tr("结算明细", "Settlement details", "Butiran penyelesaian")) {
+                        Section(titled: tr("结算明细", "Settlement details", "Butiran penyelesaian")) {
                             ForEach(plan.lines) { line in SettlementLineRow(line: line) }
                         }
                     } else {
@@ -2541,7 +2529,7 @@ struct SettlementNoticeSection: View {
                     }
                 }
             } header: {
-                Text(tr("付的是这笔结算？", "Does it pay this settlement?", "Adakah ini bayaran penyelesaian ini?")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("付的是这笔结算？", "Does it pay this settlement?", "Adakah ini bayaran penyelesaian ini?"))
             }
         }
     }

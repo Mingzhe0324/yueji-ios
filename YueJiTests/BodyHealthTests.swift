@@ -137,6 +137,87 @@ final class BodyHealthTests: XCTestCase {
         XCTAssertEqual(HealthReader.pressure("Blood pressure: 118/76").map(\.level), [.inRange, .inRange])
     }
 
+    /// Results that are normal on paper and once came out "a little low" or "a little high".
+    func testANormalResultIsNeverCalledAbnormal() {
+        for line in ["Sodium 141 mmol / L 135 - 145", "Urea 5.2 mmol L 2.8-7.2", "Urea 5.2 mmol/I 2.8-7.2", "Neutrophils 55 % 3.9 x10^9/L 2.0 - 7.5", "Neutrophils 3.9 x10^9/L 55 % 2.0 - 7.5",
+                     "Neutrophils 55 % 40 - 75 3.9 x10^9/L 2.0 - 7.5", "Total Cholesterol 5.0 mmol/L Desirable: <5.2 Borderline: 5.2 - 6.2 High: >6.2",
+                     "Total Cholesterol 5.0 mmol/L <5.2 Desirable 5.2 - 6.2 Borderline >6.2 High", "Total Cholesterol 5.0 mmol/L Borderline: 5.2 - 6.2 High: >6.2",
+                     "25-OH Vitamin D 92 nmol/L Deficient: <50 Insufficient: 50 - 75 Sufficient: >75", "25-OH Vitamin D 92 nmol/L Deficiency < 50 Insufficiency 50 - 75",
+                     "HDL Cholesterol 1.4 mmol/L Low: <1.0 High: >1.5", "LDL Cholesterol 2.9 mmol/L Optimal < 2.6 Near optimal 2.6 - 3.3 Borderline high 3.4 - 4.1 High > 4.1",
+                     "HbA1c 5.3 % Normal: <5.7 Prediabetes: 5.7 - 6.2 Diabetes: >=6.3", "eGFR 96 mL/min/1.73m2 Normal >90 Mild 60 - 89 Severe <30",
+                     "Glucose, Fasting 5.1 mmol/L Adult >18 years: 3.9 - 6.0", "Creatinine* 88 umol/L 62 - 106", "总胆固醇 5.0 mmol/L 理想 <5.2 边缘 5.2-6.2 偏高 >6.2"] {
+            guard let result = HealthReader.result(line) else { XCTFail("Not read: " + line); continue }
+            XCTAssertEqual(result.level, .inRange, line + " → \(result.figure) \(result.rangeText)")
+            XCTAssertNil(result.doubt, line)
+        }
+        XCTAssertEqual(HealthReader.result("Neutrophils 55 % 3.9 x10^9/L 2.0 - 7.5")?.value, 3.9)
+        XCTAssertEqual(HealthReader.result("25-OH Vitamin D 92 nmol/L Deficient: <50 Insufficient: 50 - 75 Sufficient: >75")?.low, 75)
+        XCTAssertEqual(HealthReader.result("LDL Cholesterol 2.9 mmol/L Optimal < 2.6 Near optimal 2.6 - 3.3 Borderline high 3.4 - 4.1 High > 4.1")?.high, 3.3)
+    }
+
+    func testWhatIsReallyOutsideStillIs() {
+        XCTAssertEqual(level("Total Cholesterol 5.6 mmol/L Desirable: <5.2 Borderline: 5.2 - 6.2 High: >6.2"), .slight)
+        XCTAssertEqual(level("Total Cholesterol 5.6 mmol/L Borderline: 5.2 - 6.2 High: >6.2"), .slight)
+        XCTAssertEqual(level("25-OH Vitamin D 42 nmol/L Deficient: <50 Insufficient: 50 - 75 Sufficient: >75"), .slight)
+        XCTAssertEqual(level("HDL Cholesterol 0.8 mmol/L Low: <1.0 High: >1.5"), .clear)
+        XCTAssertEqual(level("Glucose, Fasting 6.4 High mmol/L 3.9 - 6.0"), .slight)
+        XCTAssertEqual(HealthReader.result("Glucose, Fasting 6.4 mmol/L 3.9 - 6.0 H")?.mark, "high")
+        XCTAssertEqual(HealthReader.result("Haemoglobin 120 L g/L 130 - 180")?.mark, "low")
+        XCTAssertNil(HealthReader.result("Sodium 141 mmol / L 135 - 145")?.mark, "The end of a unit is no mark")
+        XCTAssertEqual(level("总胆固醇 5.6 mmol/L 理想 <5.2 边缘 5.2-6.2 偏高 >6.2"), .slight)
+        XCTAssertEqual(HealthReader.result("总胆固醇 5.6 mmol/L <5.2 偏高")?.mark, "high", "After the only range, it is the lab's mark")
+    }
+
+    /// What can't be trusted is asked about, not judged.
+    func testWhatIsntClearIsLeftForThePersonToCheck() {
+        for line in ["Potassium 42 mmol/L 3.5 - 5.1", "Glucose, Fasting 6.4 5.4 mmol/L 3.9 - 6.0", "Sodium 141 H mmol/L 135 - 145", "Sodium 141 * mmol/L 135 - 145", "Potassium 5.4 mmol/L 35 - 51"] {
+            guard let result = HealthReader.result(line) else { XCTFail("Not read: " + line); continue }
+            XCTAssertEqual(result.doubt, true, line)
+            XCTAssertNil(result.level, line)
+        }
+        var result: HealthResult = HealthResult(test: "ldl", name: "LDL", value: 3.6, unit: "mmol/L", high: 3.4, doubt: true)
+        XCTAssertNil(result.level)
+        XCTAssertNil(HealthScore(HealthReport(date: Date(), results: [result, result, result])).score)
+        result.doubt = nil
+        XCTAssertEqual(result.level, .slight)
+        result.mark = "normal"
+        XCTAssertEqual(result.level, .inRange, "The paper has the last word")
+        // Nothing read from a file counts as outside before someone has looked, unless the lab marked it.
+        let draft = HealthReportDraft(HealthReader.read(["Sodium 141 mmol/L 135 - 145", "LDL Cholesterol 4.2 mmol/L <3.4"], now: day(2027, 1, 2)))
+        XCTAssertEqual(draft.report.results.map(\.doubt), [nil, true])
+        XCTAssertEqual(draft.report.results.last?.line, "LDL Cholesterol 4.2 mmol/L <3.4")
+        let marked = HealthReportDraft(HealthReader.read(["LDL Cholesterol 4.2 H mmol/L <3.4"], now: day(2027, 1, 2)))
+        XCTAssertEqual(marked.report.results.first?.level, .clear)
+    }
+
+    func testRangesThatStandOnLinesOfTheirOwn() {
+        let men = ["Age: 34 Years  Sex: M", "Haemoglobin 148 g/L Male: 130 - 180", "Female: 120 - 160", "HDL Cholesterol 1.1 mmol/L", "Male: >1.0", "Female: >1.3"]
+        let women = ["Sex / Age : F / 34", "Haemoglobin 122 g/L Male: 130 - 180", "Female: 120 - 160", "HDL Cholesterol 1.4 mmol/L", "Male: >1.0", "Female: >1.3"]
+        let unknown = ["Haemoglobin 122 g/L Male: 130 - 180", "Female: 120 - 160"]
+        XCTAssertEqual(HealthReader.read(men).results.map(\.level), [.inRange, .inRange])
+        XCTAssertEqual(HealthReader.read(women).results.map(\.low), [120, 1.3])
+        XCTAssertEqual(HealthReader.read(women).results.map(\.level), [.inRange, .inRange], "The men's range never judges a woman")
+        XCTAssertEqual(HealthReader.read(unknown).results.map(\.level), [nil])
+        // The range in three lines with the result beside the middle one.
+        let middle = HealthReader.read(["LIPID PROFILE", "Desirable: <5.2", "Total Cholesterol 5.0 mmol/L Borderline: 5.2 - 6.2", "High: >6.2", "Desirable: <1.7", "Triglycerides 1.5 mmol/L Borderline: 1.7 - 2.2", "High: >2.2"])
+        XCTAssertEqual(middle.results.map(\.test), ["cholesterol", "triglycerides"])
+        XCTAssertEqual(middle.results.map(\.high), [5.2, 1.7])
+        XCTAssertEqual(middle.results.map(\.level), [.inRange, .inRange])
+    }
+
+    func testAPictureIsReadTwice() {
+        var draft = HealthReader.read(["Sodium 141 mmol/L 135 - 145", "LDL Cholesterol 4.2 mmol/L <3.4", "Urea 5.2 mmol/L 2.8 - 7.2"])
+        HealthReader.compare(&draft, with: HealthReader.read(["Sodium 141 mmol/L 135 - 145", "LDL Cholesterol 4.2 mmol/L <8.4", "Urea 52 mmol/L 2.8 - 7.2"]))
+        XCTAssertEqual(draft.results.map(\.doubt), [nil, true, true])
+        // Held at an angle, the range of one row would stand beside the value of the next.
+        func piece(_ text: String, _ x: Double, _ y: Double, _ width: Double) -> HealthReader.Slanted {
+            HealthReader.Slanted(text: text, left: CGPoint(x: x, y: y + x * 0.05), right: CGPoint(x: x + width, y: y + (x + width) * 0.05), height: 20)
+        }
+        let rows: [String] = HealthReader.rows(HealthReader.straight([piece("Sodium serum", 50, 100, 200), piece("141 mmol/L", 500, 100, 160), piece("135 - 145", 900, 100, 150),
+                                                                     piece("Potassium serum", 50, 145, 220), piece("4.1 mmol/L", 500, 145, 160), piece("3.5 - 5.1", 900, 145, 150)]))
+        XCTAssertEqual(rows, ["Sodium serum  141 mmol/L  135 - 145", "Potassium serum  4.1 mmol/L  3.5 - 5.1"])
+    }
+
     func testTheScoreIsPlainArithmetic() {
         let results: [HealthResult] = HealthReader.read(report, now: day(2027, 1, 2)).results
         let score = HealthScore(HealthReport(date: day(2026, 11, 5), results: results))
@@ -221,6 +302,7 @@ final class BodyHealthTests: XCTestCase {
         XCTAssertTrue(HealthAI.allowed("Your LDL is 4.3 mmol/L. Walk for 30 minutes, 5 days a week.", facts: facts))
         XCTAssertFalse(HealthAI.allowed("Your LDL is 5.3 mmol/L.", facts: facts), "A figure that isn't in the results")
         XCTAssertFalse(HealthAI.allowed("You have diabetes.", facts: facts))
+        XCTAssertFalse(HealthAI.allowed("Your triglycerides are a bit high.", facts: facts), "They are in range")
         XCTAssertFalse(HealthAI.allowed("Take 20 mg every night.", facts: facts))
         XCTAssertNil(HealthAI.accepted(summary: "This may be cancer.", suggestions: [], facts: facts))
         XCTAssertEqual(HealthAI.accepted(summary: "Your sugar is a little high.", suggestions: ["Walk after dinner.", "Aim for 3.9."], facts: facts)?.suggestions, ["Walk after dinner."])

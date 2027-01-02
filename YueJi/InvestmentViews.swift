@@ -815,11 +815,11 @@ private struct StockImportForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(tr("这些资料是什么？", "What are these materials?", "Apakah bahan ini?")) {
+                Section(titled: tr("这些资料是什么？", "What are these materials?", "Apakah bahan ini?")) {
                     Text(tr("股价文件：记录每天开盘价、最高价、最低价、收盘价和成交量。财报文字：公司公开说明赚了多少、欠了多少，以及有什么风险。都不是你的银行账单或持仓截图。", "Price files record daily open, high, low, close and trading volume. Financial reports explain company earnings, debt and risks. Neither is your bank statement or a screenshot of your holdings.", "Fail harga mencatat harga buka, tinggi, rendah, tutup dan volum harian. Laporan kewangan menerangkan pendapatan, hutang dan risiko syarikat. Bukan penyata bank atau tangkap layar pegangan anda."))
                     Text(tr("1. 从你使用的行情服务导出历史日线 CSV；服务不提供导出时，可直接取消。\n2. 按下方表头整理至少 20 个交易日，使用当前股票代码、同一币种，并按日期从旧到新排列。\n3. 财报文字可从公司官网的「投资者关系／财务业绩」复制，保留标题、日期和单位。不知道怎么准备时，请返回自动研究。", "1. Export historical daily prices as CSV from your market-data service; cancel if export is unavailable.\n2. Match the header below with at least 20 trading days, this symbol, one currency, oldest date first.\n3. Copy financial text from the company's Investor Relations / Financial Results page, keeping headings, dates and units. If unsure, return to automatic research.", "1. Eksport harga harian sejarah sebagai CSV daripada perkhidmatan harga anda; batalkan jika tiada eksport.\n2. Ikuti pengepala di bawah dengan sekurang-kurangnya 20 hari dagangan, kod ini, satu mata wang dan tarikh paling lama dahulu.\n3. Salin teks daripada Hubungan Pelabur / Keputusan Kewangan laman syarikat, bersama tajuk, tarikh dan unit. Jika tidak pasti, kembali ke kajian automatik."))
                 }
-                Section(symbol) {
+                Section(titled: symbol) {
                     Text(tr("导入 UTF-8 CSV，20–1000 个交易日，日期从旧到新。每行股票代码必须与当前股票一致。", "Import UTF-8 CSV with 20–1000 daily bars, oldest first. Every row must match this stock symbol.", "Import CSV UTF-8 dengan 20–1000 bar harian, paling lama dahulu. Setiap baris mesti sepadan dengan kod saham ini."))
                     Text("symbol,currency,date,open,high,low,close,volume").font(.caption.monospaced()).textSelection(.enabled)
                     Text(tr("下行仅演示格式，数字是虚构的，不可用于分析；正式文件需至少 20 行真实记录。", "The row below only illustrates the format. Numbers are fictional and must not be analyzed; use at least 20 real rows.", "Baris di bawah hanya contoh format. Angka rekaan tidak boleh dianalisis; gunakan sekurang-kurangnya 20 baris sebenar.")).font(.caption).foregroundStyle(IslandTheme.quiet)
@@ -830,7 +830,7 @@ private struct StockImportForm: View {
                     }
                     TextField(tr("资料来源及复权方式", "Source and price adjustment method", "Sumber dan kaedah pelarasan harga"), text: $source)
                 }
-                Section(tr("财报文本（可选）", "Financial statement text (optional)", "Teks penyata kewangan (pilihan)")) {
+                Section(titled: tr("财报文本（可选）", "Financial statement text (optional)", "Teks penyata kewangan (pilihan)")) {
                     Text(tr("粘贴公司名称、报告期间、发布日期、币种和单位，以及盈利、现金流、负债、每股数据和风险说明。缺少资料时不计算综合分。", "Paste company identity, reporting period, publication date, currency and units, earnings, cash flow, debt, per-share data and risk disclosures. Missing evidence means no overall score.", "Tampal identiti syarikat, tempoh laporan, tarikh terbit, mata wang dan unit, pendapatan, aliran tunai, hutang, data sesaham dan risiko. Bukti tidak lengkap bermakna tiada skor keseluruhan."))
                     TextEditor(text: $notes).frame(minHeight: 180)
                 }
@@ -921,7 +921,7 @@ private struct LocalMarketScanView: View {
                 if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
             }
             if let snapshot {
-                Section(tr("文件中的采集进度", "Progress in this file", "Kemajuan dalam fail")) {
+                Section(titled: tr("文件中的采集进度", "Progress in this file", "Kemajuan dalam fail")) {
                     Text(snapshot.generatedAt).font(.caption).foregroundStyle(IslandTheme.quiet)
                     Text(tr("离线快照，不会自动更新。下列状态以文件生成时为准。", "Offline snapshot; does not update automatically. Statuses are as of file generation.", "Petikan luar talian; tidak dikemas kini automatik. Status pada masa fail dijana.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     ForEach(snapshot.markets) { market in
@@ -937,7 +937,7 @@ private struct LocalMarketScanView: View {
                         }.padding(.vertical, 4)
                     }
                 }
-                Section(tr("已尝试的股票 · 非排名，最多显示 200 条", "Attempted stocks · Unranked, up to 200", "Saham dicuba · Tanpa kedudukan, sehingga 200")) {
+                Section(titled: tr("已尝试的股票 · 非排名，最多显示 200 条", "Attempted stocks · Unranked, up to 200", "Saham dicuba · Tanpa kedudukan, sehingga 200")) {
                     ForEach(Array(snapshot.rows.filter { !["pending", "excluded"].contains($0.status) }.prefix(200))) { row in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(row.name).font(.headline)
@@ -1039,12 +1039,12 @@ private struct InvestmentCoverageView: View {
                 if running { ProgressView(); Button(tr("取消", "Cancel", "Batal")) { task?.cancel() } }
                 if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
             }
-            Section(tr("当前结论", "Current conclusion", "Kesimpulan semasa")) {
+            Section(titled: tr("当前结论", "Current conclusion", "Kesimpulan semasa")) {
                 Label(tr("暂不推荐买入或卖出时机", "No entry or exit recommendation yet", "Belum ada cadangan masa beli atau jual"), systemImage: "clock").foregroundStyle(IslandPalette.pumpkin)
                 Text(tr("仍缺三个市场的完整股票目录、近期股价、可比估值及完整风险资料。财报能读取不代表今天值得买；没有资料也不等于公司不好。", "Complete stock directories, recent prices, comparable valuations and full risk evidence are still missing. Readable reports do not establish a good entry today; missing evidence does not mean a bad company.", "Senarai saham lengkap, harga terkini, penilaian setanding dan bukti risiko lengkap masih tiada. Laporan boleh dibaca tidak bermakna sesuai dibeli hari ini; kekurangan bukti bukan syarikat buruk."))
             }
             if let result {
-                Section(tr("实际检查范围", "Actual check coverage", "Liputan semakan sebenar")) {
+                Section(titled: tr("实际检查范围", "Actual check coverage", "Liputan semakan sebenar")) {
                     Text(result.checkedAt).font(.caption).foregroundStyle(IslandTheme.quiet)
                     Text(tr("以下数量仅指已配置来源。全市场股票总数未知，未计算全市场覆盖率。", "Counts refer only to configured sources. Total market stock counts are unknown; no whole-market coverage rate is calculated.", "Bilangan hanya merujuk sumber dikonfigurasi. Jumlah saham seluruh pasaran tidak diketahui; kadar liputan tidak dikira."))
                     ForEach(result.markets) { market in
@@ -1052,7 +1052,7 @@ private struct InvestmentCoverageView: View {
                     }
                     Text(tr("可读取来源数／已配置来源数；读取成功不代表资料最新或完整。", "Readable / configured sources; success does not establish freshness or completeness.", "Sumber boleh dibaca / dikonfigurasi; kejayaan tidak membuktikan data terkini atau lengkap.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
-                Section(tr("逐项结果 · 不是推荐排名", "Per-source results · Not a ranking", "Keputusan sumber · Bukan kedudukan")) {
+                Section(titled: tr("逐项结果 · 不是推荐排名", "Per-source results · Not a ranking", "Keputusan sumber · Bukan kedudukan")) {
                     ForEach(result.rows) { row in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(row.company).font(.headline)
@@ -1094,7 +1094,7 @@ private struct BeginnerInvestmentView: View {
                 Text(tr("先了解怎样开始，再考虑买什么。这里准备的是学习问题，不会自动选股或下单。", "Learn how to start before choosing investments. This prepares a learning question; it does not pick stocks or place orders.", "Belajar cara bermula sebelum memilih pelaburan. Ini menyediakan soalan pembelajaran, bukan memilih saham atau membuat pesanan."))
                 Text(tr("选择暂留在本页；下一步可以检查问题，点击发送才会交给 Gemini。无需填写金额、银行资料或上传账单。", "Selections stay on this screen. Review the question next; only Send shares it with Gemini. No amounts, bank details or statements needed.", "Pilihan kekal di halaman ini. Semak soalan seterusnya; hanya Hantar berkongsi dengan Gemini. Tidak perlu amaun, butiran bank atau penyata.")) .font(.caption).foregroundStyle(IslandTheme.quiet)
             }
-            Section(tr("了解你的准备情况", "Your starting point", "Persediaan anda")) {
+            Section(titled: tr("了解你的准备情况", "Your starting point", "Persediaan anda")) {
                 Picker(tr("资金多久要用", "When money is needed", "Bila wang diperlukan"), selection: $horizon) { ForEach(horizons.indices, id: \.self) { Text(horizons[$0]).tag($0) } }
                 Picker(tr("应急储蓄", "Emergency savings", "Simpanan kecemasan"), selection: $reserve) { ForEach(reserves.indices, id: \.self) { Text(reserves[$0]).tag($0) } }
                 Picker(tr("高息债务", "High-interest debt", "Hutang faedah tinggi"), selection: $debt) { ForEach(debts.indices, id: \.self) { Text(debts[$0]).tag($0) } }

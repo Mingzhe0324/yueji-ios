@@ -170,7 +170,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
             } header: {
-                Text(tr("动画", "Motion", "Gerakan")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("动画", "Motion", "Gerakan"))
             } footer: {
                 Text(tr("开启系统“减弱动态效果”或低电量模式时，动画会自动减少。", "Animations are reduced automatically with Reduce Motion or Low Power Mode.", "Animasi dikurangkan secara automatik dengan Kurangkan Gerakan atau Mod Kuasa Rendah.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -179,7 +179,7 @@ struct SettingsView: View {
                 Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
                 if sounds || haptics { FeedbackSamples().padding(.vertical, 6) }
             } header: {
-                Text(tr("声音与触感", "Sound & touch", "Bunyi & sentuhan")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("声音与触感", "Sound & touch", "Bunyi & sentuhan"))
             } footer: {
                 Text(tr("金额越大，声音越低沉，触感越厚重。声音会听从 iPhone 的静音开关，也不会打断你的音乐。", "The more money it was, the deeper it sounds and the heavier it feels. Sounds obey your iPhone's silent switch and never stop your music.", "Lebih besar jumlahnya, lebih dalam bunyinya dan lebih berat rasanya. Bunyi mengikut suis senyap iPhone dan tidak menghentikan muzik anda.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -247,7 +247,7 @@ struct SettingsView: View {
                                    value: String(max(0, news.count - WhatsNew.fresh)))
                 }
             } header: {
-                Text(tr("新功能", "What's new", "Yang baharu")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("新功能", "What's new", "Yang baharu"))
             }
             Section {
                 let group: String? = SharedStore.connectedGroup
@@ -362,7 +362,13 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "arrow.clockwise", color: IslandPalette.sky, title: tr("该刷新时提醒你", "Reminded before it stops opening", "Diingatkan sebelum ia berhenti dibuka"),
+        [WhatsNew(symbol: "cross.case.fill", color: IslandPalette.berry, title: tr("体检报告读得更准", "Health reports read more carefully", "Laporan kesihatan dibaca dengan lebih teliti"),
+                  detail: tr("看起来在范围外的结果，月记会先给你看报告上的那一行，你核对后才计分。旧报告请删除后再读一次。", "When a result looks outside its range, YueJi first shows you the line on your report, and counts it only once you have checked it. Delete an older report and read it again.", "Apabila satu keputusan nampak di luar julat, YueJi menunjukkan baris pada laporan dahulu dan hanya mengiranya selepas anda semak. Padam laporan lama dan baca semula.")),
+         WhatsNew(symbol: "rectangle.stack.fill", color: IslandPalette.sky, title: tr("每一页同一个样子", "Every page works the same way", "Setiap halaman sama caranya"),
+                  detail: tr("报销、账单、旅行、人、收入、资产和账目详情都和账户详情一样：上面一张卡片，下面是按钮；右上角的铅笔是编辑，删除在最下面。", "Reimbursements, bills, trips, people, income, assets and entries now look like an account's page: a card on top, the buttons under it, the pencil in the corner to edit, and Delete at the end.", "Tuntutan, bil, perjalanan, orang, pendapatan, aset dan rekod kini seperti halaman akaun: kad di atas, butang di bawahnya, pensel di penjuru untuk edit, dan Padam di hujung.")),
+         WhatsNew(symbol: "building.columns.fill", color: IslandPalette.leaf, title: tr("账户页整理好了", "A tidier Accounts tab", "Tab Akaun yang lebih kemas"),
+                  detail: tr("用上面的按钮只看账户、资产、负债或进出。添加资产或负债就像记一笔账：先填金额，再点种类。停车助手在工具页。", "The chips at the top show only accounts, assets, liabilities or activity. Adding an asset or a debt works like adding an expense: the amount first, then tap what it is. Parking is on Tools.", "Cip di atas menunjukkan akaun, aset, liabiliti atau aktiviti sahaja. Menambah aset atau hutang seperti menambah belanja: amaun dahulu, kemudian ketik jenisnya. Parkir ada di Alat.")),
+         WhatsNew(symbol: "arrow.clockwise", color: IslandPalette.sky, title: tr("该刷新时提醒你", "Reminded before it stops opening", "Diingatkan sebelum ia berhenti dibuka"),
                   detail: tr("设置里可以看到月记还能打开几天。到期前两天和前一天会提醒你用 AltStore 刷新；刷新后回来点一下“我今天刷新了”。", "Settings shows how many more days YueJi opens. Two days and one day before, it reminds you to refresh it in AltStore; afterwards tap I refreshed it today.", "Tetapan menunjukkan berapa hari lagi YueJi boleh dibuka. Dua hari dan sehari sebelumnya, ia mengingatkan anda untuk menyegarkannya dalam AltStore; selepas itu ketik Saya segarkan hari ini.")),
          WhatsNew(symbol: "magnifyingglass", color: IslandPalette.mint, title: tr("搜索工具和设置", "Search tools and settings", "Cari alat dan tetapan"),
                   detail: tr("在工具页输入一个词，例如“验血”“备份”“停车”，就能直接打开。三种语言都可以。", "On Tools, type a word such as blood, backup or parking and open it straight away. All three languages work.", "Di Alat, taip perkataan seperti darah, sandaran atau parkir dan buka terus. Ketiga-tiga bahasa boleh digunakan.")),
@@ -482,7 +488,7 @@ struct AutomationSetupView: View {
                     IslandRowLabel(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
                 }
             } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")).foregroundStyle(IslandTheme.quiet) }
-            Section(tr("已收到的付款", "Payments received", "Bayaran diterima")) {
+            Section(titled: tr("已收到的付款", "Payments received", "Bayaran diterima")) {
                 NavigationLink { LedgerReviewQueue() } label: {
                     IslandRowLabel(title: tr("需要核对", "Needs review", "Perlu semakan"), symbol: "checklist", color: IslandPalette.pumpkin, value: "\(model.readIndex.reviewItems.count)")
                 }

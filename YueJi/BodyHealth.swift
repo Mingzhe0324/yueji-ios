@@ -21,8 +21,12 @@ struct HealthResult: Codable, Identifiable, Equatable, Sendable {
     var open: Bool? = nil
     /// No range was printed: this is the usual one for adults.
     var usual: Bool? = nil
-    /// The report's own mark, "high" or "low".
+    /// The report's own mark, "high" or "low"; "normal" when the person says the report finds it normal.
     var mark: String? = nil
+    /// It wasn't clear from the report. It isn't judged or scored until the person has looked.
+    var doubt: Bool? = nil
+    /// The line as it was printed, to compare with.
+    var line: String? = nil
 }
 
 struct HealthReport: Codable, Identifiable, Equatable, Sendable {
@@ -60,7 +64,7 @@ struct HealthData: Codable, Equatable, Sendable {
                   report.date.timeIntervalSince1970.isFinite, text(report.summary ?? "", 2_000),
                   (report.suggestions ?? []).count <= 12, (report.suggestions ?? []).allSatisfy({ text($0, 600) }) else { return false }
             for result in report.results {
-                guard text(result.name, 200), text(result.unit, 40), text(result.test, 60),
+                guard text(result.name, 200), text(result.unit, 40), text(result.test, 60), text(result.mark ?? "", 20), text(result.line ?? "", 400),
                       number(result.value), number(result.low), number(result.high) else { return false }
             }
         }
@@ -137,16 +141,25 @@ enum HealthLevel: Int, Comparable, Sendable {
 extension HealthResult {
     var known: BodyTest? { BodyTest.find(test) }
     var title: String { known?.name() ?? name }
-    /// -1 under the range, 0 inside, 1 over it; nil when there is nothing to judge by. A mark the lab printed counts,
-    /// whatever the numbers say.
-    var side: Int? {
+    /// -1 under the range, 0 inside, 1 over it; nil when there is no range.
+    var byFigures: Int? {
         let strict: Bool = open == true
         if let high, value > high || (strict && low == nil && value == high) { return 1 }
         if let low, value < low || (strict && high == nil && value == low) { return -1 }
-        if mark == "high" { return 1 }
-        if mark == "low" { return -1 }
         return low == nil && high == nil ? nil : 0
     }
+    /// What the figures and the lab's own mark say, sure or not.
+    var reading: Int? {
+        if mark == "normal" { return 0 }
+        let figures: Int? = byFigures
+        if let figures, figures != 0 { return figures }
+        if mark == "high" { return 1 }
+        if mark == "low" { return -1 }
+        return figures
+    }
+    var isOutside: Bool { reading == 1 || reading == -1 }
+    /// The same, and nil until a doubt is settled.
+    var side: Int? { doubt == true ? nil : reading }
     var level: HealthLevel? {
         guard let side else { return nil }
         guard side != 0 else { return .inRange }
@@ -662,7 +675,10 @@ enum HealthReader {
         let rules: [(String, String)] = [
             (#"(?:x\s*|\*\s*|(?<![\d.]))10\s*(?:\^|\*|e)?\s*\(?\s*9\s*\)?\s*/\s*l\b"#, " giga/l "), (#"(?:x\s*|\*\s*|(?<![\d.]))10\s*(?:\^|\*|e)?\s*\(?\s*3\s*\)?\s*/\s*(?:ul|mm3|cmm)\b"#, " giga/l "),
             (#"(?:x\s*|\*\s*|(?<![\d.]))10\s*(?:\^|\*|e)?\s*\(?\s*12\s*\)?\s*/\s*l\b"#, " tera/l "), (#"(?:x\s*|\*\s*|(?<![\d.]))10\s*(?:\^|\*|e)?\s*\(?\s*6\s*\)?\s*/\s*(?:ul|mm3|cmm)\b"#, " tera/l "),
-            (#"/\s*1\.73\s*m\s*\^?\s*2?"#, ""), (#"\bkg\s*/\s*m\s*\^?\s*2\b"#, "kg/m2"), (#"\b25\s*-?\s*\(?\s*oh\s*\)?"#, "hydroxy"), (#"\b25\s*-?\s*hydroxy"#, "hydroxy"),
+            (#"\*+"#, " * "), (#"/\s*1\.73\s*m\s*\^?\s*2?"#, ""),
+            // "mmol / L" and a photo's "mmol/I" are one unit, and no "L" for low. An age is no figure.
+            (#"\s*/\s*(?=(?:l|ul|dl|ml|hr|h|hour|min)\b)"#, "/"), (#"\b([munp]?mol|meq|[mu]?i?u|[munp]?g)\s*/\s*[i1|](?![\w/.])"#, "$1/l"),
+            (#"(?:[<>]=?\s*)?\b\d{1,3}(?:\s*-\s*\d{1,3})?\s*(?:years?|yrs?|tahun)\b|(?:[<>]=?\s*)?\d{1,3}(?:\s*-\s*\d{1,3})?\s*岁"#, " "), (#"\bkg\s*/\s*m\s*\^?\s*2\b"#, "kg/m2"), (#"\b25\s*-?\s*\(?\s*oh\s*\)?"#, "hydroxy"), (#"\b25\s*-?\s*hydroxy"#, "hydroxy"),
             (#"\bca\s*-?\s*19\s*[-.]\s*9\b"#, "ca199"), (#"\bca\s*-?\s*125\b"#, "ca125"), (#"\bhb\s*a\s*1\s*c\b"#, "hba1c"), (#"\bvitamin\s+b\s*-?\s*12\b"#, "vitamin b12"),
             (#"\bt\s*-?\s*([34])\b(?!\.\d)"#, "t$1"), (#"\b\d{1,2}\s*-?\s*(?:hours?|hrs?|jam)\b"#, "hour"), (#"^\s*\d{1,2}\s*[.)]\s+(?=\S*[^\d\s.])"#, ""), (#"\s+"#, " "),
         ]
@@ -688,7 +704,7 @@ enum HealthReader {
 
     private static let number = #"(?<![\p{L}\d.,^*/])(\d{1,6}(?:,\d{3})*(?:\.\d+)?)(?![\d^*]|[.,]\d|/\d)"#
     private static let span = #"(?<![\d.\p{L}])(\d+(?:\.\d+)?)\s*(?:-|~|to|hingga|至)\s*(\d+(?:\.\d+)?)(?![\d.]|\s*[-/]\s*\d)"#
-    private static let limit = #"(<=|>=|<|>|up to|less than|below|above|more than|at least|低于|高于|小于|大于)\s*(\d+(?:\.\d+)?)(?!\d)"#
+    private static let limit = #"(<=|>=|<|>|up to|less than|kurang daripada|lebih daripada|below|above|more than|at least|低于|高于|小于|大于)\s*(\d+(?:\.\d+)?)(?!\d)"#
     private static let urine = #"\b(?:urine|urinary|urinalysis|feme|air kencing|stool|faeces|najis)\b|尿液|尿常规|粪便"#
     private static let heading = #"\b(?:blood|haematology|hematology|lipid|liver|renal|kidney|serum|plasma|biochemistry|thyroid|diabetes|darah|hati|electrolytes|vitamin|tumou?r|serology)\b|血|肝|肾"#
     /// "Blood  Negative" is a line of a urine test, not the heading of the next one.
@@ -740,86 +756,327 @@ enum HealthReader {
     }
     private static func amount(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: "")) }
 
-    /// The figures of one line: its value, its range and where the name ends.
-    private struct Figures {
-        var value: Double
-        var end: Int
-        var nameEnd: Int
+    // MARK: Ranges
+
+    enum Sex: Equatable, Sendable { case male, female }
+    /// Between a line and the ones that go on with its range.
+    private static let seam = "¦"
+
+    /// A range or a limit printed on a line, with the words that belong to it.
+    private struct Band {
+        var place: NSRange
         var low: Double?
         var high: Double?
-        var open: Bool
+        var open = false
+        var label = ""
+        /// 1 is a range for healthy people, -1 one for what is too high or too low, 0 doesn't say.
+        var tier = 0
+        var sex: Sex? = nil
+        func holds(_ value: Double) -> Bool { Limits(low: low, high: high, open: open).hold(value) }
+    }
+    private struct Amount {
+        var place: NSRange
+        var figure: Double
+        var whole: Bool
+    }
+    private struct Parts {
+        var free: [Amount]
+        var bands: [Band]
         /// The value itself was printed as a limit, "< 0.5".
         var least = false
     }
-    private static func figures(_ text: String) -> Figures? {
+    /// What a result is judged by, put together from everything printed beside it.
+    private struct Limits {
+        var low: Double? = nil
+        var high: Double? = nil
+        var open = false
+        var found: Bool { low != nil || high != nil }
+        func hold(_ value: Double) -> Bool {
+            if let low, value < low || (open && high == nil && value == low) { return false }
+            if let high, value > high || (open && low == nil && value == high) { return false }
+            return found
+        }
+    }
+
+    private static let healthy = #"\b(?:normal|desirable|optimal|optimum|sufficient|sufficiency|adequate|acceptable|ideal|healthy|negative|recommended|reference|ref|target|baik|disyorkan|rujukan|nondiabetic)\b|正常|理想|合适|参考|充足"#
+    private static let healthyPhrase = #"\b(?:non|not|no|bukan)\s+diab\w*|\blow(?:er)? (?:\w+ ){0,2}risk\b|\brisiko rendah\b|\bnear optimal\b|低风险|非糖尿病"#
+    private static let unhealthy = #"\b(?:borderline|deficien\w*|insufficien\w*|inadequate|risk|risiko|diabet\w*|prediabet\w*|impaired|elevated|increased|raised|reduced|decreased|abnormal|undesirable|overweight|obes\w*|underweight|severe|moderate|mild|failure|toxic\w*|poor|very|above optimal|hyper\w*|hypo\w*|sempadan|kurang|berisiko|kencing manis)\b|边缘|临界|糖尿病|缺乏|不足|升高|过高|过低|风险"#
+    private static let highOrLow = #"\b(?:high|low|tinggi|rendah)\b|偏高|偏低|^[高低]$"#
+    private static let lowWords = #"\b(?:low|deficien\w*|insufficien\w*|inadequate|under\w*|reduced|decreased|hypo\w*|rendah|kurang)\b|偏低|不足|缺乏|过低|低"#
+    private static func quality(_ text: String) -> Int {
+        let plain: String = words(text).joined(separator: " ")
+        guard !plain.isEmpty else { return 0 }
+        if has(healthyPhrase, plain) { return 1 }
+        if has(unhealthy, plain) || has(highOrLow, plain) { return -1 }
+        return has(healthy, plain) ? 1 : 0
+    }
+    /// "High" beside a range may be the lab's mark on the value, not the name of the range: only "High > 6.2" and
+    /// "Low < 1.0" name theirs, and a range with two ends further along the line.
+    private static func tier(_ band: Band, _ text: String, outermost: Bool) -> Int {
+        let kind: Int = quality(text)
+        let plain: String = words(text).joined(separator: " ")
+        guard kind < 0, !has(unhealthy, plain) else { return kind }
+        let under: Bool = has(lowWords, plain)
+        if band.low != nil, band.high != nil { return outermost ? 0 : -1 }
+        return under == (band.high != nil) ? -1 : 0
+    }
+    private static func sexed(_ text: String) -> Sex? {
+        let list: Set<String> = Set(words(text))
+        let women: Bool = !list.isDisjoint(with: ["female", "females", "women", "woman", "perempuan", "wanita", "f", "女", "女性"])
+        let men: Bool = !list.isDisjoint(with: ["male", "males", "men", "man", "lelaki", "m", "男", "男性"])
+        return women == men ? nil : women ? .female : .male
+    }
+    private static func bands(in text: String) -> [Band] {
         let line = text as NSString
-        let spans: [NSTextCheckingResult] = find(span, text).filter { match in
-            guard let one = amount(line.substring(with: match.range(at: 1))), let two = amount(line.substring(with: match.range(at: 2))) else { return false }
-            return one < two
+        var spans: [Band] = []
+        for match in find(span, text) {
+            guard let one = amount(line.substring(with: match.range(at: 1))), let two = amount(line.substring(with: match.range(at: 2))), one < two else { continue }
+            spans.append(Band(place: match.range, low: one, high: two))
         }
-        var limits: [NSTextCheckingResult] = find(limit, text)
-        func inside(_ range: NSRange, _ others: [NSTextCheckingResult]) -> Bool { others.contains { NSIntersectionRange($0.range, range).length > 0 } }
-        let free: [NSTextCheckingResult] = find(number, text).filter { !inside($0.range, spans) && !inside($0.range, limits) }
-        let value: Double
-        let place: NSRange
-        var least = false
-        if let first = free.first, let figure = amount(line.substring(with: first.range(at: 1))) {
-            value = figure; place = first.range
-        } else if limits.count + spans.count >= 2, let first = limits.first, spans.allSatisfy({ $0.range.location > first.range.location }),
-                  let figure = amount(line.substring(with: first.range(at: 2))) {
-            // "< 0.5   < 5.0": too little to measure, then the range.
-            value = figure; place = first.range; least = true; limits.removeFirst()
-        } else {
-            return nil
-        }
-        var found = Figures(value: value, end: NSMaxRange(place), nameEnd: place.location, low: nil, high: nil, open: false, least: least)
-        for match in spans + limits { found.nameEnd = min(found.nameEnd, match.range.location) }
-        // Separate ranges for men and women: which one applies isn't on the line.
-        let split: Bool = has(#"\b(?:males?|men|lelaki|m)\b\s*[:=]?\s*[<>]?=?\s*\d"#, text) && has(#"\b(?:females?|women|perempuan|f)\b\s*[:=]?\s*[<>]?=?\s*\d"#, text)
-        guard !split else { return found }
-        let firstSpan: Int = spans.first?.range.location ?? Int.max
-        let firstLimit: Int = limits.first?.range.location ?? Int.max
-        if firstSpan < firstLimit, let match = spans.first {
-            found.low = amount(line.substring(with: match.range(at: 1))); found.high = amount(line.substring(with: match.range(at: 2)))
-        } else if let match = limits.first {
+        var all: [Band] = spans
+        for match in find(limit, text) {
+            guard !spans.contains(where: { NSIntersectionRange($0.place, match.range).length > 0 }), let edge = amount(line.substring(with: match.range(at: 2))) else { continue }
             let sign: String = line.substring(with: match.range(at: 1)).lowercased()
-            let edge: Double? = amount(line.substring(with: match.range(at: 2)))
-            if [">", ">=", "above", "more than", "at least", "高于", "大于"].contains(sign) { found.low = edge } else { found.high = edge }
-            found.open = !["<=", ">=", "up to", "at least"].contains(sign)
+            let lowest: Bool = [">", ">=", "above", "more than", "at least", "lebih daripada", "高于", "大于"].contains(sign)
+            all.append(Band(place: match.range, low: lowest ? edge : nil, high: lowest ? nil : edge, open: !["<=", ">=", "up to", "at least"].contains(sign)))
         }
-        return found
+        return all.sorted { $0.place.location < $1.place.location }
     }
-    static func result(_ raw: String) -> HealthResult? {
-        let text: String = clean(raw)
-        guard let found = figures(text) else { return nil }
+    /// The figures of a line and its ranges; nil when it holds no value.
+    private static func parts(_ text: String) -> Parts? {
         let line = text as NSString
-        var label: String = line.substring(to: found.nameEnd).trimmingCharacters(in: .whitespaces)
-        let rest: String = line.substring(from: min(found.end, line.length))
-        var mark: String? = nil
-        var tokens: [String] = label.split(separator: " ").map(String.init)
-        if tokens.count > 1, let last = tokens.last, let printed = flag(last) {
-            mark = printed; tokens.removeLast(); label = tokens.joined(separator: " ")
+        var found: [Band] = bands(in: text)
+        var free: [Amount] = []
+        for match in find(number, text) {
+            guard !found.contains(where: { NSIntersectionRange($0.place, match.range).length > 0 }) else { continue }
+            let printed: String = line.substring(with: match.range(at: 1))
+            if let figure = amount(printed) { free.append(Amount(place: match.range, figure: figure, whole: !printed.contains("."))) }
         }
-        let after: [String] = rest.split(separator: " ").map(String.init)
-        if mark == nil, let first = after.first, let printed = flag(first) { mark = printed }
-        if mark == nil, after.count > 1, let last = after.last, let printed = flag(last) { mark = printed }
-        // Some labs print it after the name: "Glucose (mmol/L)".
-        let printedUnit: String = unit(in: rest)
-        let unit: String = printedUnit.isEmpty ? Self.unit(in: label) : printedUnit
-        var result = HealthResult(name: label.trimmingCharacters(in: CharacterSet(charactersIn: " :*-.,")), value: found.value, unit: unit,
-                                  low: found.low, high: found.high, open: found.open && (found.low == nil || found.high == nil) ? true : nil, mark: mark)
-        if let high = result.high, high > 0, result.value > high * 60 { return nil }
-        if let known = test(named: label) {
-            result.test = known.id
-            result.fillUsualRange()
-            return result
-        }
-        // A test YueJi doesn't know still counts when the report says all there is to know about it.
-        let parts: [String] = words(label)
-        guard !found.least, !unit.isEmpty, result.low != nil || result.high != nil, (1...7).contains(parts.count), parts.contains(where: { $0.count > 1 }),
-              !parts.contains(where: { sentence.contains($0) }), result.name.count <= 80 else { return nil }
-        return result
+        guard free.isEmpty else { return Parts(free: free, bands: found) }
+        // "< 0.5   < 5.0": too little to measure, then the range. Words between them make it a list of ranges instead.
+        guard found.count >= 2, let first = found.first, first.low == nil || first.high == nil, let edge = first.low ?? first.high else { return nil }
+        let between: String = part(line, NSMaxRange(first.place), found[1].place.location)
+        guard quality(between) == 0, sexed(between) == nil else { return nil }
+        found.removeFirst()
+        return Parts(free: [Amount(place: first.place, figure: edge, whole: false)], bands: found, least: true)
     }
+    private static func part(_ line: NSString, _ from: Int, _ to: Int) -> String {
+        from < to ? line.substring(with: NSRange(location: from, length: to - from)) : ""
+    }
+    /// Gives each range its words: those before it, or those after it on reports that print "< 5.7 Normal".
+    private static func labelled(_ text: String, _ parts: Parts) -> (bands: [Band], after: Bool) {
+        guard !parts.bands.isEmpty else { return ([], false) }
+        let line = text as NSString
+        var list: [Band] = parts.bands
+        let places: [NSRange] = parts.free.map(\.place) + list.map(\.place)
+        func before(_ index: Int) -> String {
+            let start: Int = list[index].place.location
+            guard let from = places.map({ NSMaxRange($0) }).filter({ $0 <= start }).max() else { return parts.free.isEmpty ? part(line, 0, start) : "" }
+            return part(line, from, start).components(separatedBy: seam).last ?? ""
+        }
+        func after(_ index: Int) -> String {
+            let end: Int = NSMaxRange(list[index].place)
+            let to: Int = places.map(\.location).filter { $0 >= end }.min() ?? line.length
+            return part(line, end, to).components(separatedBy: seam).first ?? ""
+        }
+        let last: Int = list.count - 1
+        let leads: Bool = tier(list[0], before(0), outermost: true) != 0 || sexed(before(0)) != nil
+        let follows: Bool = !leads && (tier(list[last], after(last), outermost: true) != 0 || sexed(after(last)) != nil)
+        var sex: Sex? = nil
+        for index in list.indices {
+            let words: String = follows ? after(index) : before(index)
+            list[index].label = words
+            list[index].tier = tier(list[index], words, outermost: index == (follows ? last : 0))
+            if let named = sexed(words) { sex = named } else if follows { sex = nil }
+            list[index].sex = sex
+        }
+        return (list, follows)
+    }
+    /// The one range for a healthy person out of all that are printed. nil: the ranges are for men and women, and the
+    /// report doesn't say which.
+    private static func limits(_ bands: [Band], sex: Sex?) -> Limits? {
+        var list: [Band] = bands
+        if list.contains(where: { $0.sex != nil }) {
+            guard let sex else { return nil }
+            list = list.filter { $0.sex == sex }
+        }
+        let good: [Band] = list.filter { $0.tier > 0 }
+        if let first = good.first {
+            var joined: Band = first
+            // "Optimal < 2.6, near optimal 2.6 - 3.3" is one stretch.
+            for band in good.dropFirst() {
+                guard let top = joined.high, let low = band.low, low >= top * 0.95, low <= top * 1.05 + 0.011 else { continue }
+                joined.high = band.high
+                if band.high != nil { joined.open = band.open }
+            }
+            return Limits(low: joined.low, high: joined.high, open: joined.open)
+        }
+        if let plain = list.first(where: { $0.tier == 0 }) { return Limits(low: plain.low, high: plain.high, open: plain.open) }
+        // Only what is too high or too low is named: healthy is the rest.
+        var rest = Limits()
+        for band in list where band.high == nil {
+            if let edge = band.low, edge < (rest.high ?? .infinity) { rest.high = edge; rest.open = !band.open }
+        }
+        for band in list where band.low == nil {
+            if let edge = band.high, edge > (rest.low ?? -.infinity) { rest.low = edge; rest.open = !band.open }
+        }
+        for band in list {
+            guard let low = band.low, let high = band.high else { continue }
+            let plain: String = words(band.label).joined(separator: " ")
+            let under: Bool = has(lowWords, plain) || (rest.high == nil && rest.low != nil)
+            if under { if high > (rest.low ?? -.infinity) { rest.low = high; rest.open = false } }
+            else if low < (rest.high ?? .infinity) { rest.high = low; rest.open = true }
+        }
+        if let low = rest.low, let high = rest.high, low >= high { return Limits() }
+        return rest
+    }
+    /// Tests where only too much counts, and where only too little does. A limit the other way round belongs to something
+    /// else on the line.
+    private static let onlyHigh: Set<String> = ["cholesterol", "ldl", "nonhdl", "triglycerides", "cholesterol.ratio", "hba1c", "crp", "psa", "cea", "afp", "ca125", "ca199"]
+    private static let onlyLow: Set<String> = ["hdl", "egfr"]
+    private static func sensible(_ limits: Limits, _ known: BodyTest?, unit: String) -> Limits {
+        guard let known, limits.found else { return limits }
+        var kept: Limits = limits
+        if onlyLow.contains(known.id) { kept.high = nil }
+        if onlyHigh.contains(known.id), kept.high == nil { kept.low = nil }
+        // A range three times away from the usual one was printed for another unit or another test.
+        if let factor = known.factor(unit) {
+            func far(_ edge: Double?, _ usual: Double?) -> Bool {
+                guard let edge, let usual, edge > 0, usual > 0 else { return false }
+                let times: Double = edge * factor / usual
+                return times > 3 || times < 1.0 / 3
+            }
+            if far(kept.high, known.high) || far(kept.low, known.low) { return Limits() }
+        }
+        return kept
+    }
+
+    // MARK: One result
+
+    private struct Reading {
+        var result: HealthResult
+        /// The report put a star beside the value.
+        var starred = false
+    }
+    private static let unitHalves: Set<String> = ["mmol", "umol", "nmol", "pmol", "u", "iu", "miu", "uiu", "mu", "meq", "g", "mg", "ug", "ng", "pg", "ml", "x", "giga", "tera", "per", "/"]
+    /// The lab's own "H" or "L". A single letter counts only as a capital, and never as the end of a unit, "mmol L".
+    private static func mark(_ tokens: [String], words: Bool) -> String? {
+        var found: Set<String> = []
+        for (index, token) in tokens.enumerated() {
+            guard let printed = flag(token) else { continue }
+            let bare: String = token.trimmingCharacters(in: CharacterSet(charactersIn: "()[]*,;"))
+            if bare.count <= 2, bare.range(of: "[a-z]", options: .regularExpression) != nil { continue }
+            // A Chinese word is a word however short it is: "偏高 >6.2" names its range.
+            let spelled: Bool = bare.count > 2 || has(#"\p{Han}"#, bare)
+            if spelled, !words { continue }
+            if index > 0, unitHalves.contains(tokens[index - 1].lowercased()) { continue }
+            found.insert(printed)
+        }
+        return found.count == 1 ? found.first : nil
+    }
+    private static func tokens(_ text: String) -> [String] { text.split(separator: " ").map(String.init) }
+
+    static func result(_ raw: String, sex: Sex? = nil) -> HealthResult? { reading(clean(raw), sex: sex)?.result }
+
+    private static func reading(_ text: String, sex: Sex?) -> Reading? {
+        guard var parts = Self.parts(text) else { return nil }
+        let line = text as NSString
+        // A figure in the name, "Alpha 1 antitrypsin 1.2 g/L", isn't the value.
+        while parts.free.count > 1 {
+            let one: Int = NSMaxRange(parts.free[0].place), two: Int = parts.free[1].place.location
+            let between: String = part(line, one, two)
+            guard !parts.bands.contains(where: { $0.place.location < two }), unit(in: between).isEmpty, quality(between) == 0, has(#"\p{L}{4,}"#, between),
+                  !unit(in: part(line, NSMaxRange(parts.free[1].place), line.length)).isEmpty else { break }
+            parts.free.removeFirst()
+        }
+        let (bands, follows) = labelled(text, parts)
+        let start: Int = min(parts.free[0].place.location, bands.first?.place.location ?? Int.max)
+        var label: String = line.substring(to: start).trimmingCharacters(in: .whitespaces)
+        var printed: String? = nil
+        var names: [String] = tokens(label)
+        while names.count > 1, names.last == "*" { names.removeLast() }
+        if names.count > 1, let last = names.last, let found = mark([last], words: true) { printed = found; names.removeLast() }
+        label = names.joined(separator: " ")
+        let known: BodyTest? = test(named: label)
+
+        // Which figure is the value, and which ranges are about it.
+        let places: [Int] = (parts.free.map(\.place.location) + bands.map(\.place.location)).sorted()
+        func unitOf(_ amount: Amount) -> String {
+            let end: Int = NSMaxRange(amount.place)
+            let next: Int = places.first { $0 >= end } ?? line.length
+            return unit(in: part(line, end, next).components(separatedBy: seam).first ?? "")
+        }
+        var chosen: Amount = parts.free[0]
+        var about: [Band] = bands
+        var doubt = false
+        let others: [Amount] = Array(parts.free.dropFirst())
+        if let second = others.first {
+            let own: [Band] = bands.filter { $0.place.location < second.place.location }
+            if !own.isEmpty {
+                about = own
+            } else if !unitOf(chosen).isEmpty, !unitOf(second).isEmpty, unitOf(chosen) != unitOf(second), let all = limits(bands, sex: sex), all.found {
+                // "55 %  3.9 ×10⁹/L  2.0 - 7.5": the range goes with one of the two.
+                let end: Int = bands.last.map { NSMaxRange($0.place) } ?? line.length
+                let rangeUnit: String = unit(in: part(line, end, line.length))
+                if !rangeUnit.isEmpty, rangeUnit == unitOf(second), rangeUnit != unitOf(chosen) { chosen = second }
+                else if rangeUnit.isEmpty || rangeUnit != unitOf(chosen) {
+                    if !all.hold(chosen.figure), all.hold(second.figure) { chosen = second }
+                    else if !all.hold(chosen.figure) { doubt = true }
+                }
+            }
+        }
+        let end: Int = NSMaxRange(chosen.place)
+        let seamPlace: Int = line.range(of: seam).location
+        let stop: Int = seamPlace == NSNotFound ? line.length : max(seamPlace, end)
+        let tail: String = part(line, end, stop)
+        var measure: String = unitOf(chosen)
+        if measure.isEmpty { measure = unit(in: tail) }
+        // Some labs print it after the name: "Glucose (mmol/L)".
+        if measure.isEmpty { measure = unit(in: label) }
+
+        // The lab's own mark.
+        let beside: String = part(line, end, min(places.first { $0 >= end } ?? stop, stop))
+        let nextBand: Band? = bands.first { $0.place.location >= end }
+        let starred: Bool = tokens(beside).first == "*"
+        if printed == nil { printed = mark(tokens(tail), words: false) }
+        if printed == nil, follows || (nextBand?.tier ?? 0) == 0 { printed = mark(tokens(beside), words: true) }
+        if printed == nil, let last = bands.last(where: { NSMaxRange($0.place) <= stop }), !(follows && last.tier != 0) {
+            printed = mark(tokens(part(line, NSMaxRange(last.place), stop)), words: true)
+        }
+
+        let value: Double = chosen.figure
+        let all: Limits? = limits(about, sex: sex)
+        let range: Limits = sensible(all ?? Limits(), known, unit: measure)
+        var result = HealthResult(name: label.trimmingCharacters(in: CharacterSet(charactersIn: " :*-.,")), value: value, unit: measure, low: range.low, high: range.high,
+                                  open: range.open && (range.low == nil || range.high == nil) ? true : nil, mark: printed)
+        if let high = result.high, high > 0, value > high * 60 { return nil }
+        if let known { result.test = known.id }
+        // The usual range stands in where none was printed. Where one was, but it couldn't be made out, it may say "in range"
+        // and no more than that.
+        if all != nil {
+            result.fillUsualRange()
+            if !about.isEmpty, result.usual == true, result.reading != 0 { doubt = true }
+        }
+        if let side = result.byFigures {
+            let said: Int? = printed.map { $0 == "high" ? 1 : -1 }
+            if let said { doubt = said != side }
+            else if side == 0 { doubt = starred }
+            else if !starred {
+                if others.contains(where: { range.hold($0.figure) && (unitOf($0).isEmpty || unitOf($0) == measure) }) { doubt = true }
+                if about.contains(where: { $0.tier >= 0 && ($0.sex == nil || $0.sex == sex) && $0.holds(value) }), range.found { doubt = true }
+                // 51 for 5.1: the point got lost.
+                if side > 0, chosen.whole, let high = range.high, value >= high * 5, range.hold(value / 10) || range.hold(value / 100) { doubt = true }
+            }
+        }
+        if doubt { result.doubt = true }
+        guard known == nil else { return Reading(result: result, starred: starred) }
+        // A test YueJi doesn't know still counts when the report says all there is to know about it.
+        let said: [String] = words(label)
+        guard !parts.least, !measure.isEmpty, result.low != nil || result.high != nil, (1...7).contains(said.count), said.contains(where: { $0.count > 1 }),
+              !said.contains(where: { sentence.contains($0) }), result.name.count <= 80 else { return nil }
+        return Reading(result: result, starred: starred)
+    }
+
     /// "Blood pressure 128/82" is two results.
     static func pressure(_ raw: String) -> [HealthResult] {
         guard has(#"\b(?:blood pressure|bp|tekanan darah)\b|血压"#, raw), let match = find(#"(?<!\d)(\d{2,3})\s*/\s*(\d{2,3})(?![\d/])"#, raw).first else { return [] }
@@ -834,35 +1091,138 @@ enum HealthReader {
 
     // MARK: A whole report
 
+    /// Words a line may hold and still only go on with the range of the result beside it.
+    private static let rangeWords: Set<String> = ["mmol", "umol", "nmol", "pmol", "mol", "l", "dl", "ml", "ul", "g", "mg", "ug", "ng", "pg", "kg", "m2", "u", "iu", "miu", "uiu", "mu", "meq", "giga", "tera", "fl", "mm", "hr", "min",
+        "adult", "adults", "dewasa", "range", "value", "values", "level", "levels", "to", "near", "non", "pre", "and", "or", "of", "for", "with", "in", "the", "status", "category"]
+    /// "Borderline: 5.2 - 6.2" under or over a result is part of its range, not a result.
+    private static func continues(_ text: String) -> (bands: [Band], bare: Bool)? {
+        let found: [Band] = bands(in: text)
+        guard !found.isEmpty, text.count <= 120 else { return nil }
+        for match in find(number, text) where !found.contains(where: { NSIntersectionRange($0.place, match.range).length > 0 }) { return nil }
+        var rest: String = text
+        for band in found.reversed() { rest = (rest as NSString).replacingCharacters(in: band.place, with: " ") }
+        let left: [String] = words(rest)
+        guard left.allSatisfy({ rangeWords.contains($0) || quality($0) != 0 || sexed($0) != nil }) else { return nil }
+        let (named, _) = labelled(text, Parts(free: [], bands: found))
+        return (named, named.allSatisfy { $0.tier == 0 && $0.sex == nil })
+    }
+    private static func bandsAbout(_ text: String) -> [Band] { parts(text).map { labelled(text, $0).bands } ?? [] }
+    /// Ranges for men and women stand on most reports; the report also says whom it is about. It is used here and not kept.
+    static func sex(_ lines: [String]) -> Sex? {
+        let word = #"(female|male|perempuan|lelaki|wanita|f|m|女|男)(?!\p{L})"#
+        let patterns: [String] = [#"(?:\b(?:sex|gender|jantina)\b|性别)[^\p{L}\d]{0,12}"# + word,
+                                  #"\b(?:sex|gender|jantina)\s*/\s*(?:age|umur)[^\p{L}\d]{0,6}(?:\d+\s*(?:years?|yrs?|y|tahun)?[^\p{L}\d]{0,6})?"# + word,
+                                  #"\b(?:age|umur)\s*/\s*(?:sex|gender|jantina)[^\p{L}\d]{0,6}\d*\s*(?:years?|yrs?|y|tahun)?[^\p{L}\d]{0,6}"# + word]
+        var found: Set<String> = []
+        for line in lines {
+            for pattern in patterns {
+                for match in find(pattern, line) {
+                    let said: String = (line as NSString).substring(with: match.range(at: 1)).lowercased()
+                    found.insert(["female", "perempuan", "wanita", "f", "女"].contains(said) ? "f" : "m")
+                }
+            }
+        }
+        guard found.count == 1 else { return nil }
+        return found.contains("f") ? .female : .male
+    }
+    private static func key(_ result: HealthResult) -> String { result.test.isEmpty ? result.name.lowercased() : result.test }
+
     static func read(_ lines: [String], now: Date = Date()) -> Draft {
         var draft = Draft()
+        let sex: Sex? = Self.sex(lines)
         var inUrine = false
         /// A name alone on its line, whose figures come on the next.
         var waiting: String? = nil
+        /// The result being read, and the lines that go on with its range.
+        var current: (raw: String, more: [String])? = nil
+        /// Lines of a range that stand above their result.
+        var lead: [String] = []
+        var starred: Set<String> = []
         func add(_ result: HealthResult) {
-            let key: String = result.test.isEmpty ? result.name.lowercased() : result.test
-            guard !draft.results.contains(where: { ($0.test.isEmpty ? $0.name.lowercased() : $0.test) == key }) else { return }
+            guard !draft.results.contains(where: { key($0) == key(result) }) else { return }
             draft.results.append(result)
+        }
+        func finish() {
+            guard let row = current else { return }
+            current = nil
+            let text: String = ([row.raw] + row.more).map(clean).joined(separator: " " + seam + " ")
+            if let found = reading(text, sex: sex) {
+                var result: HealthResult = found.result
+                result.line = String(row.raw.trimmingCharacters(in: .whitespaces).prefix(200))
+                if found.starred { starred.insert(result.id) }
+                // Its whole range stood on other lines, so it might be another test's.
+                if !row.more.isEmpty, bands(in: clean(row.raw)).isEmpty, result.isOutside, result.mark == nil { result.doubt = true }
+                add(result)
+            } else if !unit(in: clean(row.raw)).isEmpty, row.raw.count <= 200 {
+                draft.unread.append(row.raw)
+            }
         }
         for raw in lines {
             let text: String = clean(raw)
             guard !text.isEmpty else { continue }
             let pair: [HealthResult] = pressure(raw)
-            if !pair.isEmpty { pair.forEach(add); waiting = nil; continue }
-            if figures(text) == nil {
+            if !pair.isEmpty { finish(); pair.forEach(add); waiting = nil; lead = []; continue }
+            if !inUrine, let more = continues(text), !(more.bare && waiting != nil) {
+                let here: [Band] = current.map { bandsAbout(([$0.raw] + $0.more).map(clean).joined(separator: " " + seam + " ")) } ?? []
+                let again: Bool = more.bands.contains { band in
+                    here.contains { ($0.tier > 0 && band.tier > 0 && $0.sex == band.sex) || ($0.sex != nil && $0.sex == band.sex && $0.tier == band.tier) }
+                }
+                // A result with its own plain range needs nothing more: this is the start of the next one's.
+                let complete: Bool = here.contains { $0.tier == 0 && $0.sex == nil } && !more.bands.contains { $0.tier < 0 }
+                if let row = current, row.more.count < 6, !again, !complete { current = (row.raw, row.more + [raw]) }
+                else if !more.bare, lead.count < 6 { lead.append(raw) }
+                continue
+            }
+            finish()
+            if parts(text) == nil {
                 if has(urine, text) { inUrine = true } else if has(heading, text), !has(answer, text) { inUrine = false }
                 waiting = test(named: text) == nil ? nil : text
+                if waiting == nil { lead = [] }
                 continue
             }
             let name: String? = waiting
             waiting = nil
+            let above: [String] = lead
+            lead = []
             if has(urine, text) || inUrine { continue }
             var line: String = raw
             if let name, has(#"^\s*(?:[hl*]\s+)?[<>]?\s*\d"#, text) { line = name + "  " + raw }
-            if let found = result(line) { add(found) } else if !unit(in: text).isEmpty, text.count <= 200 { draft.unread.append(raw) }
+            let own: Bool = bandsAbout(clean(line)).contains { $0.tier == 0 && $0.sex == nil }
+            current = (line, own ? [] : above)
+        }
+        finish()
+        // A lab that marks what is outside marks all of it. And a range that isn't the report's own proves nothing, except
+        // for weight and blood pressure, where reports seldom print one.
+        let marks: Bool = !starred.isEmpty || draft.results.contains { $0.mark != nil }
+        for index in draft.results.indices {
+            let result: HealthResult = draft.results[index]
+            guard let side = result.byFigures, side != 0, result.mark == nil, !starred.contains(result.id) else { continue }
+            if marks || (result.usual == true && result.known?.area != .body) { draft.results[index].doubt = true }
         }
         draft.date = date(lines, now: now)
         draft.place = place(lines)
+        return draft
+    }
+    /// A picture is read twice, at two sizes. A figure must come out the same both times, and so must the range of one that
+    /// is outside it.
+    static func compare(_ draft: inout Draft, with second: Draft) {
+        for index in draft.results.indices {
+            let one: HealthResult = draft.results[index]
+            let two: HealthResult? = second.results.first { key($0) == key(one) }
+            if let two, two.value != one.value { draft.results[index].doubt = true }
+            guard one.isOutside, one.mark == nil else { continue }
+            if two == nil || two?.low != one.low || two?.high != one.high { draft.results[index].doubt = true }
+        }
+    }
+    static func draft(pdf data: Data, password: String? = nil) throws -> Draft {
+        let first: (lines: [String], pictures: Bool) = try pages(pdf: data, password: password, scale: 1)
+        var draft: Draft = read(first.lines)
+        if first.pictures { compare(&draft, with: read(try pages(pdf: data, password: password, scale: 0.7).lines)) }
+        return draft
+    }
+    static func draft(photos: [Data]) throws -> Draft {
+        var draft: Draft = read(try photos.flatMap { try lines(photo: $0) })
+        compare(&draft, with: read(try photos.flatMap { try lines(photo: $0, longest: 2_200) }))
         return draft
     }
     /// The day the blood was taken, or else another day on the report that isn't a birthday.
@@ -924,21 +1284,61 @@ enum HealthReader {
             return Piece(text: text, x: Double(bounds.minX), y: Double(box.maxY - bounds.midY), height: Double(bounds.height))
         }
     }
+    /// A piece of text in a picture with the line its top runs along, all in pixels from the top left.
+    struct Slanted: Sendable {
+        let text: String
+        let left: CGPoint
+        let right: CGPoint
+        let height: Double
+    }
+    /// Turns a photo that was held at an angle straight, or the range of one row would stand beside the value of the next.
+    static func straight(_ found: [Slanted]) -> [Piece] {
+        // How much the lines drop for each step to the right; long ones say it best.
+        let slopes: [(slope: Double, weight: Double)] = found.compactMap { item in
+            let width: Double = Double(item.right.x - item.left.x)
+            guard width > item.height * 3 else { return nil }
+            return (Double(item.right.y - item.left.y) / width, width)
+        }.sorted { $0.slope < $1.slope }
+        let half: Double = slopes.reduce(0) { $0 + $1.weight } / 2
+        var passed = 0.0
+        var slope = 0.0
+        for item in slopes {
+            passed += item.weight
+            slope = item.slope
+            if passed >= half { break }
+        }
+        if abs(slope) > 0.35 { slope = 0 }
+        return found.map { item in
+            let middle: Double = Double(item.left.y + item.right.y) / 2 + item.height / 2
+            let centre: Double = Double(item.left.x + item.right.x) / 2
+            return Piece(text: item.text, x: Double(item.left.x), y: middle - slope * centre, height: item.height)
+        }
+    }
     static func recognize(_ image: CGImage) throws -> [String] {
         try Task.checkCancellation()
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate; request.usesLanguageCorrection = false
         request.recognitionLanguages = ["en-US"]
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-        let found: [Piece] = (request.results ?? []).compactMap { item in
+        let width: CGFloat = CGFloat(image.width), height: CGFloat = CGFloat(image.height)
+        func pixel(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x * width, y: (1 - point.y) * height) }
+        let found: [Slanted] = (request.results ?? []).compactMap { item in
             guard let words = item.topCandidates(1).first else { return nil }
-            let box: CGRect = item.boundingBox
-            return Piece(text: words.string, x: Double(box.minX), y: Double(1 - box.midY), height: Double(box.height))
+            let top: CGPoint = pixel(item.topLeft), bottom: CGPoint = pixel(item.bottomLeft)
+            let tall: Double = Double(hypot(bottom.x - top.x, bottom.y - top.y))
+            return Slanted(text: words.string, left: top, right: pixel(item.topRight), height: max(tall, 1))
         }
-        return rows(found)
+        return rows(straight(found))
     }
-    /// Every line of a PDF. A page that is only a picture is read like a photo.
-    static func lines(pdf data: Data, password: String? = nil) throws -> [String] {
+    private static func resized(_ image: CGImage, _ scale: CGFloat) -> CGImage {
+        guard scale < 1 else { return image }
+        let size = CGSize(width: (CGFloat(image.width) * scale).rounded(), height: (CGFloat(image.height) * scale).rounded())
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let small: UIImage = UIGraphicsImageRenderer(size: size, format: format).image { _ in UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: size)) }
+        return small.cgImage ?? image
+    }
+    /// Every line of a PDF, and whether any page was only a picture, which is read like a photo.
+    private static func pages(pdf data: Data, password: String?, scale: CGFloat) throws -> (lines: [String], pictures: Bool) {
         guard data.count <= 20_000_000, let document = PDFDocument(data: data) else { throw HealthReadFailure.unreadable }
         if document.isLocked {
             guard let password else { throw HealthReadFailure.locked }
@@ -946,18 +1346,23 @@ enum HealthReader {
         }
         guard (1...30).contains(document.pageCount) else { throw HealthReadFailure.unreadable }
         var lines: [String] = []
+        var pictures = false
         for index in 0..<document.pageCount {
             try Task.checkCancellation()
             guard let page = document.page(at: index) else { continue }
             if page.rotation == 0, page.numberOfCharacters >= 40 { lines.append(contentsOf: rows(pieces(page))) }
-            else { lines.append(contentsOf: try recognize(TNGStatementReader.render(page, orientation: .up))) }
+            else {
+                pictures = true
+                lines.append(contentsOf: try recognize(resized(TNGStatementReader.render(page, orientation: .up), scale)))
+            }
         }
-        return lines
+        return (lines, pictures)
     }
-    static func lines(photo data: Data) throws -> [String] {
+    static func lines(pdf data: Data, password: String? = nil) throws -> [String] { try pages(pdf: data, password: password, scale: 1).lines }
+    static func lines(photo data: Data, longest: CGFloat = 3_000) throws -> [String] {
         guard data.count <= 40_000_000, let image = UIImage(data: data) else { throw HealthReadFailure.unreadable }
-        let longest: CGFloat = max(image.size.width, image.size.height, 1)
-        let scale: CGFloat = min(1, 3_000 / longest)
+        let side: CGFloat = max(image.size.width, image.size.height, 1)
+        let scale: CGFloat = min(1, longest / side)
         let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
         // Drawing it also turns a photo taken sideways the right way up.
@@ -997,6 +1402,17 @@ enum HealthAI {
             let line = source as NSString
             return regex.matches(in: source, range: NSRange(location: 0, length: line.length)).map { line.substring(with: $0.range) }
         }
+        // Nothing that is in range may be called high or low.
+        let fine: [String] = facts.components(separatedBy: "\nIn range: ").dropFirst().last?.components(separatedBy: ", ") ?? []
+        let outside: [String] = facts.components(separatedBy: "\n").filter { !$0.hasPrefix("In range") }.compactMap { line in
+            line.contains(": ") ? line.components(separatedBy: ": ").first : nil
+        }
+        let wrong = #"\b(?:high|higher|low|lower|raised|elevated|abnormal|tinggi|rendah|tidak normal)\b|偏高|偏低|略高|略低|过高|过低|异常|不正常"#
+        for sentence in text.components(separatedBy: CharacterSet(charactersIn: ".!?。！？;；\n")) {
+            guard sentence.range(of: wrong, options: [.regularExpression, .caseInsensitive]) != nil, fine.contains(where: { sentence.localizedCaseInsensitiveContains($0) }),
+                  !outside.contains(where: { sentence.localizedCaseInsensitiveContains($0) }) else { continue }
+            return false
+        }
         let known: Set<String> = Set(numbers(facts))
         // Everyday advice: minutes, glasses, times a week, months.
         let everyday: Set<String> = ["1", "2", "3", "4", "5", "6", "7", "8", "10", "15", "20", "30", "45", "60", "150"]
@@ -1016,7 +1432,11 @@ enum HealthAI {
             let name: String = row[0].trimmingCharacters(in: .whitespaces), value: String = row[1].trimmingCharacters(in: .whitespaces)
             guard name.count >= 2, !value.isEmpty, let line = lines.first(where: { $0.localizedCaseInsensitiveContains(name) && $0.contains(value) }) else { continue }
             guard row[2].isEmpty || line.localizedCaseInsensitiveContains(row[2]), row[3].isEmpty || line.contains(row[3]) else { continue }
-            if let result = HealthReader.result([name, value, row[2], row[3]].joined(separator: "  ")), result.level != nil { found.append(result) }
+            guard var result = HealthReader.result([name, value, row[2], row[3]].joined(separator: "  ")), result.reading != nil else { continue }
+            // The rules couldn't read this line, so nothing is called high or low on the AI's word alone.
+            if result.isOutside { result.doubt = true }
+            result.line = String(line.trimmingCharacters(in: .whitespaces).prefix(200))
+            found.append(result)
         }
         return found
     }

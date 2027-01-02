@@ -554,7 +554,7 @@ struct PaymentDetailsView: View {
                         } label: { Label(tr("移除二维码", "Remove QR", "Buang QR"), systemImage: "trash") }
                     }
                 } header: {
-                    Text(tr("DuitNow 二维码", "DuitNow QR", "QR DuitNow")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("DuitNow 二维码", "DuitNow QR", "QR DuitNow"))
                 } footer: {
                     Text(tr("在银行 app 里打开收款二维码并截图，再在这里选择。", "Open your receive-money QR in your bank app, take a screenshot, then choose it here.", "Buka QR terima wang dalam aplikasi bank, ambil tangkapan skrin, kemudian pilih di sini.")).foregroundStyle(IslandTheme.quiet)
                 }
@@ -562,7 +562,7 @@ struct PaymentDetailsView: View {
                     TextField(tr("例如 DuitNow 手机号码或银行户口", "e.g. DuitNow phone number or bank account", "cth. nombor telefon DuitNow atau akaun bank"), text: $payTo, axis: .vertical)
                         .lineLimit(1...3)
                 } header: {
-                    Text(tr("转账资料", "Transfer details", "Butiran pindahan")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("转账资料", "Transfer details", "Butiran pindahan"))
                 } footer: {
                     Text(tr("会加在还款提醒的末尾。只保存在这部 iPhone 和你的备份里。", "Added to the end of reminders. Kept on this iPhone and in your backups only.", "Ditambah di hujung peringatan. Disimpan pada iPhone ini dan sandaran anda sahaja.")).foregroundStyle(IslandTheme.quiet)
                 }

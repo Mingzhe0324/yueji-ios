@@ -423,7 +423,7 @@ struct IslandAvatar: View {
     var settled = false
     var size: CGFloat = 44
     /// Fixed per friend: "Amy" and "amy " share a colour everywhere.
-    private var color: Color {
+    static func color(_ name: String) -> Color {
         let colors = [IslandPalette.mint, IslandPalette.sky, IslandPalette.lavender, IslandPalette.berry,
                       IslandPalette.coral, IslandPalette.pumpkin, IslandPalette.lagoon]
         let hash = friendKey(name).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
@@ -434,7 +434,7 @@ struct IslandAvatar: View {
             .font(.system(size: size * 0.40, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(color.gradient))
+            .background(Circle().fill(Self.color(name).gradient))
             .overlay(alignment: .bottomTrailing) {
                 if settled {
                     Image(systemName: "checkmark.circle.fill")

@@ -91,9 +91,6 @@ struct ExpenseDetailView: View {
     var embeddedInNavigation = false
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Namespace private var detailTransition
     @State private var editing: TransactionEditorRoute?
     @State private var editorPresented = false
     @State private var returnedAfterDeletion = false
@@ -131,7 +128,7 @@ struct ExpenseDetailView: View {
                 if let detail {
                     let entry = detail.entry
                     Section {
-                        ExpenseDetailHero(entry: entry, compact: $compactTitle).pageRow(top: 0, bottom: 0)
+                        ExpenseDetailHero(entry: entry, compact: $compactTitle).cardRow()
                         PaymentActions(entry: entry, settled: detail.settlements.contains(where: { $0.active }), split: {
                             guard !editorPresented else { return }
                             form = .split(entry)
@@ -140,7 +137,7 @@ struct ExpenseDetailView: View {
                             form = .again(entry.duplicateDraft())
                         })
                         .disabled(liveDetail == nil || model.deletionInFlight)
-                        .pageRow(top: 0, bottom: 10)
+                        .pageRow(top: 10, bottom: 10)
                     }
                     // Where a payment's notification about a subscription leads: the schedule it
                     // renewed, or the possible subscription it may be part of.
@@ -151,7 +148,7 @@ struct ExpenseDetailView: View {
                             }
                         }
                     } else if let candidate = model.ledger.subscriptionCandidate(forExpense: entry.id) {
-                        Section(candidate.kind.label) {
+                        Section(titled: candidate.kind.label) {
                             SubscriptionSuggestionRow(candidate: candidate) {
                                 addingSubscription = candidate
                             } dismiss: {
@@ -204,7 +201,7 @@ struct ExpenseDetailView: View {
                     }
                     ExpenseChargeDetails(entry: entry)
                     if let trip = model.ledger.trips.first(where: { $0.id == entry.tripID }) {
-                        Section(tr("旅行账本", "Travel book", "Buku perjalanan")) {
+                        Section(titled: tr("旅行账本", "Travel book", "Buku perjalanan")) {
                             NavigationLink(trip.name) { TravelBookDetail(id: trip.id) }
                         }
                     }
@@ -214,7 +211,7 @@ struct ExpenseDetailView: View {
                                 receiptAddress: entry.receiptMerchantAddress ?? "", receiptPhone: entry.receiptMerchantPhone ?? "")
                         }
                     }
-                    Section(tr("付款详情", "Payment details", "Butiran bayaran")) {
+                    Section(titled: tr("付款详情", "Payment details", "Butiran bayaran")) {
                         if entry.personalSpending != entry.purchaseDisplayCents || !entry.shares.isEmpty {
                             LabeledContent(tr("我的实际消费", "My spending", "Belanja saya")) { TransactionAmount(cents: entry.personalSpending, direction: .outgoing) }
                         }
@@ -252,7 +249,7 @@ struct ExpenseDetailView: View {
                         }
                     }
                     if let claim = entry.reimbursement {
-                        Section(tr("报销", "Reimbursement", "Tuntutan bayaran balik")) {
+                        Section(titled: tr("报销", "Reimbursement", "Tuntutan bayaran balik")) {
                             NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
                                 Label(claim.status, systemImage: "doc.text")
                             }.accessibilityIdentifier("transaction.reimbursement.open")
@@ -261,7 +258,7 @@ struct ExpenseDetailView: View {
                         }
                     }
                     if !entry.shares.isEmpty && entry.paidByFriend == nil {
-                        Section(tr("分账与往来", "Shared expenses", "Belanja dikongsi")) {
+                        Section(titled: tr("分账与往来", "Shared expenses", "Belanja dikongsi")) {
                             ForEach(entry.shares) { share in
                                 VStack(alignment: .leading, spacing: 8) {
                                     LabeledContent(share.name, value: money(share.cents)).font(.headline)
@@ -275,17 +272,23 @@ struct ExpenseDetailView: View {
                         }
                     }
                     if !detail.settlements.isEmpty {
-                    Section(tr("关联结算", "Linked settlements", "Penyelesaian dipautkan")) {
+                    Section(titled: tr("关联结算", "Linked settlements", "Penyelesaian dipautkan")) {
                         ForEach(detail.settlements) { record in
                             NavigationLink(dateLabel(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan"))) { SettlementDetailView(id: record.id) }
                         }
                     }
                     }
                     if let receipt = entry.receiptSummary {
-                        Section(tr("收据明细", "Receipt details", "Butiran resit")) {
+                        Section(titled: tr("收据明细", "Receipt details", "Butiran resit")) {
                             ReceiptDetailsDisclosure(summary: receipt)
                             ShareLink(item: receipt) { Label(tr("分享明细", "Share details", "Kongsi butiran"), systemImage: "square.and.arrow.up") }
                         }
+                    }
+                    Section {
+                        Button(tr("删除账目", "Delete entry", "Padam rekod"), role: .destructive) { deleting = entry }
+                            .disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
+                            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
+                            .accessibilityIdentifier("transaction.delete")
                     }
                 } else {
                     IslandEmptyState(title: tr("账目已删除", "Entry deleted", "Rekod dipadam"), mood: .sad)
@@ -298,45 +301,25 @@ struct ExpenseDetailView: View {
                 ToolbarItem(placement: .principal) {
                     ExpenseDetailTitle(entry: detail?.entry, compact: compactTitle)
                 }
+                if let entry = detail?.entry {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            guard !editorPresented, editing == nil else { return }
+                            editorPresented = true
+                            editing = .expense(entry)
+                        } label: { Image(systemName: "pencil") }
+                            .disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
+                            .accessibilityLabel(tr("编辑", "Edit", "Edit")).accessibilityIdentifier("transaction.edit")
+                    }
+                }
                 if !embeddedInNavigation {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() }
                 }
                 }
             }
-            // Retain tab navigation; reserve a separate row above it for transaction actions.
             .toolbar(.visible, for: .tabBar)
             .toolbar(.hidden, for: .bottomBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let entry = detail?.entry {
-                    let layout = typeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(spacing: 12))
-                        : AnyLayout(HStackLayout(spacing: 16))
-                    layout {
-                        Button {
-                            guard !editorPresented, editing == nil else { return }
-                            editorPresented = true
-                            editing = .expense(entry)
-                        } label: {
-                            Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }.yuejiPrimaryButton().buttonBorderShape(.capsule).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
-                            .accessibilityIdentifier("transaction.edit")
-                            .yuejiZoomSource(id: "expense-edit-" + id, namespace: detailTransition)
-                        Button(role: .destructive) { deleting = entry } label: {
-                            Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
-                            .accessibilityIdentifier("transaction.delete")
-                            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
-                    }
-                    .padding(.horizontal, 20).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity)
-                    .modifier(YueJiActionBarSurface())
-                }
-            }
             .sheet(item: $editing, onDismiss: {
                 editorPresented = false
                 dismissDeletedDetailIfReady()
@@ -344,7 +327,6 @@ struct ExpenseDetailView: View {
                 switch route {
                 case .expense(let entry):
                     ExpenseEditor(original: entry)
-                        .yuejiZoom(id: "expense-edit-" + id, namespace: detailTransition)
                 case .items(let entry, let selectedID):
                     ExpenseItemsEditor(original: entry, selectedID: selectedID, onClose: { editing = nil })
                 }
@@ -384,82 +366,38 @@ struct ExpenseDetailView: View {
 
 }
 
-/// The entry's summary, Apple Card style: category icon, amount, name, category, date.
+/// The entry on its card: name, category and day, then the amount.
 private struct ExpenseDetailHero: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     @Binding var compact: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 44
     private var symbol: String {
         if entry.fuel { return "fuelpump.fill" }
         if entry.recurringKey != nil { return "repeat" }
         return model.ledger.categorySymbol(entry.category)
     }
+    private var line: String {
+        let day: String = dateLabel(entry.date, time: true) + entry.timeSourceSuffix
+        // Without a name of its own the title is the category already.
+        return entry.isNamed || entry.categorySummary != entry.displayName ? entry.categorySummary + " · " + day : day
+    }
     var body: some View {
         let _ = uiLocale.identifier
-        let motion = !reduceMotion
-        VStack(spacing: 6) {
-            // Large, in the contact photo's place in the kit's Messages details.
-            IslandIconTile(symbol: symbol, color: model.ledger.categoryTint(entry.category), size: 72)
-                .accessibilityHidden(true).padding(.bottom, 6)
-            Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-            // In ink: the page is about one payment, so its colour would say nothing new.
-            HeroAmount(cents: entry.purchaseDisplayCents, size: amountSize).minimumScaleFactor(0.5).lineLimit(1)
-                .accessibilityLabel(entry.purchaseDirection.formattedAmount(entry.purchaseDisplayCents))
-            // A plain payment needs no caption; a share does.
-            if entry.paidByFriend != nil {
-                Text(tr("我的份额", "My share", "Bahagian saya")).font(.caption).foregroundStyle(IslandTheme.quiet)
-            }
-            if entry.paidByFriend != nil {
+        let others: Bool = entry.paidByFriend != nil
+        DetailCard(symbol: symbol, color: model.ledger.categoryTint(entry.category), title: entry.displayName, line: line,
+                   label: others ? tr("我的份额", "My share", "Bahagian saya") : tr("金额", "Amount", "Amaun"), figure: .cents(entry.purchaseDisplayCents)) { _ in
+            if others {
                 Text(tr("他人代付 · 我的账户未付款", "Someone else paid · no payment from my account", "Orang lain membayar · tiada bayaran daripada akaun saya"))
-                    .font(.caption).foregroundStyle(IslandTheme.quiet)
-            }
-            if entry.isNamed || entry.categorySummary != entry.displayName {
-                Text(entry.categorySummary).font(.subheadline).foregroundStyle(IslandTheme.quiet)
             }
             if entry.tripID == nil && entry.excludedFromBudget == true {
                 Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray").labelStyle(.tight)
-                    .font(.caption).foregroundStyle(IslandTheme.quiet)
             }
-            Text(dateLabel(entry.date, time: true) + entry.timeSourceSuffix).font(.subheadline).foregroundStyle(IslandTheme.quiet)
-        }.frame(maxWidth: .infinity).padding(.vertical, 20)
-            // Visual-only interpolation cannot change the List row's height or
-            // trigger financial projections on every scroll frame.
-            .visualEffect { content, geometry in
-                let travel = max(0, -geometry.frame(in: .scrollView(axis: .vertical)).minY)
-                let progress = motion ? min(1, travel / max(1, geometry.size.height)) : 0
-                return content.scaleEffect(1 - progress * 0.08, anchor: .top)
-                    .opacity(Double(1 - progress * 0.65))
-            }
-            .onGeometryChange(for: Bool.self) { geometry in
-                geometry.frame(in: .scrollView(axis: .vertical)).maxY < 52
-            } action: { compact = $0 }
-            .accessibilityIdentifier("transaction.detail.header")
-    }
-}
-
-/// Edit and Delete at the foot of a record's page, within reach of the thumb: the same pair a payment has.
-struct RecordActionBar<Question: ViewModifier>: View {
-    let edit: () -> Void
-    let delete: () -> Void
-    /// Asked at the Delete button itself.
-    let question: Question
-    @Environment(\.dynamicTypeSize) private var typeSize
-    var body: some View {
-        let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
-        layout {
-            Button(action: edit) {
-                Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil").frame(maxWidth: .infinity, minHeight: 44).fixedSize(horizontal: false, vertical: true)
-            }.yuejiPrimaryButton().buttonBorderShape(.capsule).accessibilityIdentifier("record.edit")
-            Button(role: .destructive, action: delete) {
-                Label(tr("删除", "Delete", "Padam"), systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44).fixedSize(horizontal: false, vertical: true)
-            }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).accessibilityIdentifier("record.delete")
-                .modifier(question)
         }
-        .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
-        .modifier(YueJiActionBarSurface())
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.frame(in: .scrollView(axis: .vertical)).maxY < 52
+        } action: { compact = $0 }
+        .accessibilityIdentifier("transaction.detail.header")
     }
 }
 

@@ -220,7 +220,7 @@ struct TravelBooksView: View {
             ForEach(TripShelf.allCases) { shelf in
                 let mine: [TravelBook] = shelf.trips(in: trips)
                 if !mine.isEmpty {
-                    Section(shelf.title) {
+                    Section(titled: shelf.title) {
                         ForEach(mine) { trip in
                             NavigationLink { TravelBookDetail(id: trip.id) } label: {
                                 TripRow(trip: trip, spent: model.ledger.tripSpending(trip.id), hidden: hidden)
@@ -275,30 +275,26 @@ struct TravelBookDetail: View {
         let clock = TripClock(trip)
         let located: Bool = entries.contains { $0.place?.latitude != nil && $0.place?.longitude != nil }
         return Section {
-            VStack(alignment: .leading, spacing: 12) {
-                PageHeadline(title: tr("我的消费", "My spending", "Belanja saya") + " · " + clock.words, cents: spent) {
-                    if trip.budget > 0 {
-                        ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky, height: 8).padding(.top, 6)
-                        Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : IslandTheme.quiet)
-                            .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-                    }
-                    if paid != spent {
-                        Text(tr("连同别人的份，一共 \(money(paid))", LocalizedPhrase("\(money(paid)) altogether, with other people's shares"), "\(money(paid)) keseluruhan, termasuk bahagian orang lain").unbrokenAmounts)
-                            .font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
-                    }
+            DetailCard(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, title: trip.name, line: TripMath.placeAndDates(trip),
+                       label: tr("我的消费", "My spending", "Belanja saya") + " · " + clock.words, figure: .cents(spent)) { ink in
+                if trip.budget > 0 {
+                    ThinMeter(value: Double(spent) / Double(trip.budget), tint: ink, height: 8).padding(.vertical, 4)
+                    let line: String = TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock)
+                    if over { Label(line, systemImage: "exclamationmark.triangle.fill").labelStyle(.tight).monospacedDigit() } else { Text(line).monospacedDigit() }
                 }
-                HStack(spacing: 10) {
-                    if !trip.companions.isEmpty { TripFaces(names: trip.companions) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(TripMath.placeAndDates(trip))
-                        if !trip.companions.isEmpty { Text(tr("和 ", "With ", "Bersama ") + trip.companions.joined(separator: tr("、", ", ", ", "))) }
-                    }
-                    .font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
+                if paid != spent {
+                    Text(tr("连同别人的份，一共 \(money(paid))", LocalizedPhrase("\(money(paid)) altogether, with other people's shares"), "\(money(paid)) keseluruhan, termasuk bahagian orang lain").unbrokenAmounts)
+                        .monospacedDigit()
                 }
-                .accessibilityElement(children: .combine)
+                if !trip.companions.isEmpty {
+                    HStack(spacing: 10) {
+                        TripFaces(names: trip.companions)
+                        Text(tr("和 ", "With ", "Bersama ") + trip.companions.joined(separator: tr("、", ", ", ", ")))
+                    }
+                    .padding(.top, 4)
+                }
             }
-            .pageRow(top: 12, bottom: 8)
+            .cardRow()
             QuickActionBar {
                 QuickActionButton(title: tr("记一笔", "Add expense", "Tambah belanja"), symbol: "plus", tint: IslandPalette.sky, identifier: "trip.add") { adding = true }
                 QuickActionButton(title: tr("挑选账目", "Choose entries", "Pilih rekod"), symbol: "checklist", tint: IslandPalette.lavender, identifier: "trip.choose") { choosing = true }
@@ -306,7 +302,7 @@ struct TravelBookDetail: View {
                     QuickActionButton(title: tr("消费地图", "Spending map", "Peta belanja"), symbol: "map.fill", tint: IslandPalette.mint, identifier: "trip.map") { mapping = true }
                 }
             }
-            .pageRow(top: 8, bottom: 12)
+            .pageRow(top: 10, bottom: 10)
         }
         .listSectionSpacing(8)
     }
@@ -347,13 +343,13 @@ struct TravelBookDetail: View {
                 }
                 .padding(.vertical, 8)
                 .accessibilityElement(children: .combine)
-            } header: { Text(tr("每天花多少", "Each day", "Setiap hari")).foregroundStyle(IslandTheme.quiet) }
+            } header: { DashboardSectionHeader(title: tr("每天花多少", "Each day", "Setiap hari")) }
         }
     }
     private func categories(_ entries: [Expense]) -> some View {
         let parts: [TripMath.Part] = TripMath.parts(entries)
         let largest: Int = max(1, parts.first?.cents ?? 1)
-        return Section(tr("钱花在哪里", "Where it went", "Ke mana wang pergi")) {
+        return Section(titled: tr("钱花在哪里", "Where it went", "Ke mana wang pergi")) {
             ForEach(parts) { part in
                 let tint: Color = model.ledger.categoryTint(part.id)
                 RecordRow(symbol: model.ledger.categorySymbol(part.id), color: tint, title: categoryLabel(part.id)) {
@@ -367,7 +363,7 @@ struct TravelBookDetail: View {
     @ViewBuilder private var stillOpen: some View {
         let debts: [TripMath.Debt] = TripMath.debts(model.ledger.friendDebtItems.filter { $0.expense.tripID == id })
         if !debts.isEmpty {
-            Section(tr("还没结清", "Still to settle", "Belum diselesaikan")) {
+            Section(titled: tr("还没结清", "Still to settle", "Belum diselesaikan")) {
                 ForEach(debts) { debt in
                     NavigationLink { FriendDetailView(key: friendKey(debt.friend)) } label: {
                         HStack(spacing: 12) {
@@ -415,7 +411,7 @@ struct TravelBookDetail: View {
                 }
             }
         }
-        .yuejiListSurface().navigationTitle(trip?.name ?? "")
+        .yuejiListSurface().navigationTitle(tr("旅行详情", "Trip details", "Butiran perjalanan")).navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $mapping) { TravelSpendingMap(entries: entries) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -452,7 +448,7 @@ private struct TripFaces: View {
         HStack(spacing: -9) {
             ForEach(Array(names.prefix(4).enumerated()), id: \.offset) { _, name in
                 IslandAvatar(name: name, size: 32)
-                    .overlay(Circle().strokeBorder(Color(uiColor: .systemGroupedBackground), lineWidth: 2))
+                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
             }
         }
         .accessibilityHidden(true)
@@ -603,7 +599,7 @@ struct TravelBookEditor: View {
                             Button(tr("加入", "Add", "Tambah"), action: addName).buttonStyle(.borderless)
                         }
                     }
-                } header: { Text(tr("和谁一起去？", "Who's coming?", "Siapa ikut?")).foregroundStyle(IslandTheme.quiet) }
+                } header: { DashboardSectionHeader(title: tr("和谁一起去？", "Who's coming?", "Siapa ikut?")) }
                 if let error { Section { Text(error).foregroundStyle(IslandPalette.coral) } }
                 if original != nil, onDelete != nil {
                     Section {
