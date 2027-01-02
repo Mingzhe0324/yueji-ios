@@ -537,6 +537,15 @@ extension Ledger {
                                noticeID: id, distinctConfirmed: distinctConfirmed)
             return
         }
+        switch purpose {
+        case "cash", "cashOut":
+            try recordCashMove(purpose == "cash" ? .into : .out, accountID: tngNotices.first(where: { $0.id == id })?.bankAccountID ?? "",
+                               cents: cents, date: date, noticeID: id, distinctConfirmed: distinctConfirmed)
+            return
+        case "held": try holdReceipt(id: id, person: party, cents: cents, date: date, distinct: distinctConfirmed); return
+        case "passOn": try passOn(relatedID ?? "", noticeID: id, cents: cents, date: date, distinctConfirmed: distinctConfirmed); return
+        default: break
+        }
         guard let i = tngNotices.firstIndex(where: { $0.id == id }),
               ["pending", "transfer"].contains(tngNotices[i].status), tngNotices[i].expenseID == nil,
               cents > 0, cents <= 10_000_000_000, date.timeIntervalSince1970 >= 0, date <= Date(),

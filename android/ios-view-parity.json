@@ -3145,14 +3145,21 @@
       "evidence": []
     },
     {
-      "id": "SettlementViews.swift:ReceiptAllocationView",
+      "id": "SettlementViews.swift:ReceiptSplitSections",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
       "evidence": []
     },
     {
-      "id": "SettlementViews.swift:ReceiptPartFields",
+      "id": "SettlementViews.swift:ReceiptPartRows",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ReceiptAllocationView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3166,7 +3173,21 @@
       "evidence": []
     },
     {
-      "id": "SettlementViews.swift:ReceiptCreditList",
+      "id": "SettlementViews.swift:HeldMoneyRows",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:PassOnForm",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:CashOutForm",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

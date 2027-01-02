@@ -1243,7 +1243,7 @@ enum TransferDefaults {
 }
 
 /// The usual amounts of a transfer, one tap each.
-private struct TransferAmountChips: View {
+struct TransferAmountChips: View {
     let amounts: [Int]
     let chosen: Int?
     let pick: (Int) -> Void

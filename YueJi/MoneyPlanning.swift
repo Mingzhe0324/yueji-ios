@@ -890,12 +890,14 @@ struct NetWorthSnapshot: Equatable {
     var accounts: [Account] = []
     var owedToMe = 0
     var iOwe = 0
+    /// Other people's money inside my accounts: it is in the balances, but not mine.
+    var held = 0
     var items: [NetWorthItem] = []
     /// Money set aside in savings goals. Already inside accounts, so it is shown but never added again.
     var setAside = 0
     var accountTotal: Int { accounts.reduce(0) { $0 + $1.cents } }
     var assets: Int { accounts.filter { $0.cents > 0 }.reduce(0) { $0 + $1.cents } + owedToMe + items.filter { !$0.group.isLiability }.reduce(0) { $0 + $1.cents } }
-    var liabilities: Int { -accounts.filter { $0.cents < 0 }.reduce(0) { $0 + $1.cents } + iOwe + items.filter(\.group.isLiability).reduce(0) { $0 + $1.cents } }
+    var liabilities: Int { -accounts.filter { $0.cents < 0 }.reduce(0) { $0 + $1.cents } + iOwe + held + items.filter(\.group.isLiability).reduce(0) { $0 + $1.cents } }
     var total: Int { assets - liabilities }
 }
 
@@ -908,6 +910,7 @@ extension Ledger {
         let balances = friendBalances
         snapshot.owedToMe = balances.reduce(0) { $0 + $1.owed }
         snapshot.iOwe = balances.reduce(0) { $0 + $1.payable }
+        snapshot.held = heldMoney.reduce(0) { $0 + $1.cents }
         snapshot.items = netWorthItems.sorted { $0.cents > $1.cents }
         snapshot.setAside = savingsGoals.reduce(0) { $0 + $1.balance }
         return snapshot

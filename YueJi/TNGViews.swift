@@ -13,8 +13,16 @@ import PhotosUI
 import CryptoKit
 
 func tngStatus(_ notice: TNGNotice) -> String {
-    if notice.receiptParts != nil { return tr("已分配收款", "Receipt allocated", "Penerimaan diagihkan") }
-    if notice.status == "creditReturn" { return tr("已退回多收款 · 不计消费", "Excess returned · not spending", "Lebihan dipulangkan · bukan belanja") }
+    if let parts = notice.receiptParts {
+        if parts.count == 1, parts[0].purpose == "credit" {
+            let person: String = parts[0].person
+            if notice.creditRemaining(parts[0]) == 0 { return tr("\(person) 的钱 · 已转交", LocalizedPhrase("\(person)'s money · passed on"), "Wang \(person) · sudah diserahkan") }
+            return tr("替 \(person) 保管 · 不算收入", LocalizedPhrase("Held for \(person) · not income"), "Dipegang untuk \(person) · bukan pendapatan")
+        }
+        let count: Int = parts.count
+        return tr("已分成 \(count) 份", LocalizedPhrase("Split into \(count)"), "Dibahagi kepada \(count)")
+    }
+    if notice.status == "creditReturn" { return tr("已转给对方 · 不计消费", "Passed on · not spending", "Diserahkan · bukan belanja") }
     if notice.settlementID != nil { return tr("已关联朋友结算 · 不计消费或收入", "Friend settlement · no spending or income", "Penyelesaian rakan · bukan belanja atau pendapatan") }
     if notice.resolution == "refund" { return tr("已关联退款", "Refund linked", "Bayaran balik dipautkan") }
     if notice.resolution == "ownTransfer" { return tr("账户转账 / 充值 · 不计收支", "Account transfer / top-up · excluded", "Pindahan akaun / tambah nilai · dikecualikan") }
@@ -331,6 +339,7 @@ struct TNGNoticeView: View {
     @State private var editing: TransactionEditorRoute?
     @State private var itemsEditorPresented = false
     @State private var lendingNotice: TNGNotice?
+    @State private var paidForNotice: TNGNotice?
     @State private var ownTransferRoute: OwnTransferRoute?
     @State private var error: String?
     private var notice: TNGNotice? { model.notice(id: id) }
@@ -418,6 +427,7 @@ struct TNGNoticeView: View {
                 NoticeOwnTransferSection(notice: notice) { ownTransferRoute = $0 }
                 if notice.kind != "incoming", notice.status == "recorded", notice.resolution == nil, notice.settlementID == nil,
                    let expenseID = notice.expenseID, model.expense(id: expenseID)?.isLoan != true {
+                    Button(EntryPurpose.paidFor.label) { paidForNotice = notice }.accessibilityIdentifier("notice.paidFor")
                     Button(tr("借钱给人", "Lend money", "Pinjamkan wang")) { lendingNotice = notice }
                 }
                 if notice.status != "ignored" && notice.settlementID == nil {
@@ -444,6 +454,9 @@ struct TNGNoticeView: View {
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
             .sheet(item: $lendingNotice) { notice in
                 NavigationStack { LendingEntryView(entryType: .constant("loan"), notice: notice, showsTypePicker: false) }
+            }
+            .sheet(item: $paidForNotice) { notice in
+                NavigationStack { LendingEntryView(entryType: .constant("paidFor"), notice: notice, showsTypePicker: false) }
             }
             .sheet(item: $editing, onDismiss: { itemsEditorPresented = false }) { route in
                 switch route {
@@ -555,7 +568,11 @@ struct TNGIncomingView: View {
     @State private var incomeKind: IncomeKind = .other
     @State private var allocationRequest: IncomeAllocationRequest?
     @State private var removingAllocation: BudgetAllocation?
+    /// Whose money this is, when it isn't mine.
+    @State private var owner = ""
+    @State private var dividing = false
     private var notice: TNGNotice? { model.notice(id: id) }
+    private var account: BankAccount? { notice?.bankAccountID.flatMap { id in model.ledger.bankAccounts.first { $0.id == id } } }
     private var friends: [FriendBalance] { model.friends.filter { !model.ledger.incomingRepaymentItems(friend: $0.id, date: date, includeRefunded: true).isEmpty } }
     @State private var reimbursementExpenseIDs = Set<String>()
     @State private var reimbursementPreview: [ReimbursementAllocation] = []
@@ -597,10 +614,12 @@ struct TNGIncomingView: View {
                 }
                 if n.kind == "incoming", n.status == "pending" || n.receiptParts != nil {
                     Section {
-                        NavigationLink {
-                            ReceiptAllocationView(noticeID: n.id)
-                        } label: {
-                            Label(n.receiptParts == nil ? tr("分配多个用途 / 保留多收款", "Split purposes / retain excess", "Agih tujuan / simpan lebihan") : tr("查看收款分配与余额", "Receipt allocations and credit", "Agihan penerimaan dan baki"), systemImage: "arrow.triangle.branch")
+                        if n.receiptParts != nil {
+                            NavigationLink {
+                                ReceiptAllocationView(noticeID: n.id)
+                            } label: {
+                                Label(tr("查看每一份和余额", "See the parts and what is left", "Lihat bahagian dan baki"), systemImage: "arrow.triangle.branch")
+                            }
                         }
                         if n.status == "pending" {
                             NavigationLink { FinancialNoticeReviewView(id: id) } label: {
@@ -646,10 +665,15 @@ struct TNGIncomingView: View {
             .modifier(OwnTransferPresentation(route: $ownTransferRoute, onDismiss: {
                 if notice?.resolution == "ownTransfer" { finishReview() }
             }))
+            .sheet(isPresented: $dividing, onDismiss: {
+                if notice?.status != "pending" { finishReview() }
+            }) { NavigationStack { ReceiptAllocationView(noticeID: id, asks: true) } }
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
             .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
             .onAppear { if !initialized, let n = notice { initialized = true; date = n.date; purpose = initialPurpose } }
             .onChange(of: purpose) { _, next in
+                // Who sent it is most often whose money it is.
+                if next == "held", owner.isEmpty { owner = notice?.party ?? "" }
                 // The sender is a friend who owes money: no need to look the name up again.
                 guard next == "repayment", friend.isEmpty, let sender = notice?.party, let match = friends.first(where: { $0.id == friendKey(sender) }) else { return }
                 friend = match.id
@@ -726,8 +750,38 @@ struct TNGIncomingView: View {
             return tr("实际收款保留，多收部分单独记录，不增加欠款或预算。", "The full receipt is retained. Excess is recorded separately, without increasing debt or budgets.", "Penerimaan penuh dikekalkan. Lebihan direkod berasingan tanpa menambah hutang atau bajet.") + "\n" + rule
         case "allowance":
             return tr("别人给你的生活费记为生活费收入；自己账户转来的钱请选择“自己账户转入”。", "Living allowance from someone else is recorded as allowance income. For money from your own account, choose own-account transfer.", "Wang sara hidup daripada orang lain direkod sebagai pendapatan sara hidup. Untuk wang daripada akaun sendiri, pilih pindahan akaun sendiri.")
+        case "held": return tr("余额会增加，但不算收入。转给对方后，再记“转交代收的钱”。", "Your balance goes up, but it isn't income. Once you send it on, record Pass on held money.", "Baki anda bertambah, tetapi ia bukan pendapatan. Selepas menghantarnya, rekod Serahkan wang dipegang.")
+        case "several": return tr("例如一部分是别人的，剩下的是你的收入。", "For example, part of it is someone else's and the rest is your income.", "Contohnya, sebahagian wang orang lain dan selebihnya pendapatan anda.")
+        case "cash":
+            if let account, Ledger.isCash(account) { return tr("请选择存入的银行账户，不是现金账户。", "Choose the bank account it went into, not Cash.", "Pilih akaun bank yang menerimanya, bukan Tunai.") }
+            return tr("从“现金”转到银行，不算收入。", "It moves from Cash to the bank, and isn't income.", "Ia berpindah dari Tunai ke bank, dan bukan pendapatan.")
         default: return nil
         }
+    }
+    /// Whose money it is: a friend's face, or a name.
+    @ViewBuilder private var ownerFields: some View {
+        if !model.friends.isEmpty {
+            FriendFaces(title: tr("谁的钱？", "Whose money is it?", "Wang siapa?"), faces: model.friends.map { FriendFaces.Face(id: $0.id, name: $0.name) },
+                        chosen: friendKey(owner)) { owner = $0.name }
+        }
+        NamedField(name: tr("姓名", "Name", "Nama")) {
+            TextField(tr("钱的主人", "Whose money it is", "Pemilik wang"), text: $owner).accessibilityIdentifier("held.person")
+        }
+    }
+    private var canConfirm: Bool {
+        switch purpose {
+        case "": return false
+        case "held": if friendKey(owner).isEmpty || account == nil { return false }
+        case "cash": if account.map({ Ledger.isCash($0) }) ?? true { return false }
+        case "several", "ownTransfer", "ignored": return true
+        case "reimbursement":
+            guard (try? model.ledger.previewReimbursement(cents: notice?.cents ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) != nil else { return false }
+        case "repayment":
+            if friend.isEmpty || selectedDebts.isEmpty { return false }
+            if selectedReceiptCapacity < (notice?.cents ?? 0) && !(acceptRounding && roundingCandidate > 0) { return false }
+        default: break
+        }
+        return notice?.possibleDuplicate != true || distinct
     }
     private var reviewSection: some View {
         Section {
@@ -794,10 +848,11 @@ struct TNGIncomingView: View {
                     ForEach(IncomeKind.allCases) { Text($0.label).tag($0) }
                 }
             }
-            if purpose != "ownTransfer" {
+            if purpose == "held" { ownerFields }
+            if !["ownTransfer", "several"].contains(purpose) {
                 DatePicker(tr("实际收到日期", "Date received", "Tarikh diterima"), selection: $date, in: ...Date())
             }
-            if notice?.possibleDuplicate == true && purpose != "ownTransfer" {
+            if notice?.possibleDuplicate == true && !["ownTransfer", "several"].contains(purpose) {
                 Toggle(tr("已核对：这是另一笔真实收款", "Checked: this is a separate receipt", "Disemak: ini penerimaan berasingan"), isOn: $distinct)
             }
         } header: {
@@ -810,6 +865,7 @@ struct TNGIncomingView: View {
         Section {
             Button(plainRepayment ? tr("记下还款", "Record repayment", "Rekod bayaran balik") : PurposeAnswer.action(purpose)) {
                 if purpose == "ownTransfer", let notice { ownTransferRoute = .notice(notice) }
+                else if purpose == "several" { dividing = true }
                 else if purpose == "repayment" {
                     do {
                         previewRounding = acceptRounding ? roundingCandidate : 0
@@ -826,11 +882,24 @@ struct TNGIncomingView: View {
             }
                 .buttonStyle(LedgerPrimaryActionStyle())
                 .accessibilityIdentifier("notice.confirm")
-                .disabled(purpose.isEmpty || (purpose == "reimbursement" && (try? model.ledger.previewReimbursement(cents: notice?.cents ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) == nil) || (purpose == "repayment" && (friend.isEmpty || selectedDebts.isEmpty || (selectedReceiptCapacity < (notice?.cents ?? 0) && !(acceptRounding && roundingCandidate > 0)))) || (notice?.possibleDuplicate == true && !distinct && !["ignored", "ownTransfer"].contains(purpose)))
+                .disabled(!canConfirm)
                 .pageRow(top: 3, bottom: 3)
         }
     }
+    /// Somebody else's money, or my own cash: neither is income, so there is no budget to ask about.
+    private func saveAside() {
+        let id: String = id, purpose: String = purpose, owner: String = owner, date: Date = date, distinct: Bool = distinct
+        let cents: Int = notice?.cents ?? 0
+        model.perform(key: "notice-" + id, action: { ledger in
+            try ledger.resolveNotice(id: id, purpose: purpose, party: owner, cents: cents, date: date, distinctConfirmed: distinct)
+        }, completion: { _ in
+            let words: String = purpose == "held" ? HeldWords.after(model.ledger.heldMoney(for: owner), name: owner) : ""
+            model.showSaved(message: SavedWords.amount(cents, hidden: SavedWords.hidden), detail: words, moment: .received)
+            finishReview()
+        }, failure: { self.error = $0.localizedDescription })
+    }
     private func save() {
+        if purpose == "held" || purpose == "cash" { saveAside(); return }
         let percent = IncomeBudgetSettings.autoPercent
         let purpose = self.purpose == "allowance" ? "income" : self.purpose
         let incomeKind = self.purpose == "allowance" ? IncomeKind.allowance : self.incomeKind
@@ -940,6 +1009,20 @@ struct PurposeAnswer: Identifiable {
             return PurposeAnswer(id: id, title: tr("退款", "Refund", "Dipulangkan"), label: EntryPurpose.refund.label, symbol: "arrow.uturn.left", color: IslandPalette.lagoon)
         case "ownTransfer":
             return PurposeAnswer(id: id, title: incoming ? tr("自己转入", "Own transfer", "Akaun sendiri") : tr("自己转账", "Own transfer", "Akaun sendiri"), label: EntryPurpose.ownTransfer.label, symbol: "arrow.left.arrow.right", color: IslandPalette.leaf)
+        case "paidFor":
+            return PurposeAnswer(id: id, title: tr("帮别人付", "Paid for them", "Bayar untuk orang"), label: EntryPurpose.paidFor.label, symbol: "bag.fill", color: IslandPalette.lavender)
+        case "split":
+            return PurposeAnswer(id: id, title: tr("和人分账", "Split it", "Bahagi bil"), label: tr("和朋友分账", "Split with friends", "Bahagi dengan rakan"), symbol: "chart.pie.fill", color: IslandPalette.berry)
+        case "held", "credit":
+            return PurposeAnswer(id: id, title: tr("帮人代收", "Someone else's", "Wang orang"), label: tr("别人的钱，代收待转交", "Someone else's money, to pass on", "Wang orang lain, untuk diserahkan"), symbol: "tray.full.fill", color: IslandPalette.pumpkin)
+        case "passOn":
+            return PurposeAnswer(id: id, title: tr("转交代收", "Passed on", "Serahkan"), label: EntryPurpose.passOn.label, symbol: "paperplane.fill", color: IslandPalette.sky)
+        case "cash", "cashIn":
+            return PurposeAnswer(id: id, title: tr("自己的现金", "My own cash", "Tunai sendiri"), label: tr("自己的现金存入银行", "My own cash, paid in", "Tunai sendiri, didepositkan"), symbol: "building.columns.fill", color: IslandPalette.lagoon)
+        case "cashOut":
+            return PurposeAnswer(id: id, title: tr("取现金", "Cash out", "Keluar tunai"), label: EntryPurpose.cashOut.label, symbol: "banknote.fill", color: IslandPalette.mint)
+        case "several", "receipt":
+            return PurposeAnswer(id: id, title: tr("分几份", "Several things", "Beberapa"), label: tr("一笔钱，几个用途", "Several things in one", "Beberapa tujuan dalam satu"), symbol: "arrow.triangle.branch", color: IslandPalette.leaf)
         default:
             return PurposeAnswer(id: id, title: tr("忽略", "Ignore", "Abaikan"), label: tr("忽略", "Ignore", "Abaikan"), symbol: "eye.slash.fill", color: IslandPalette.pebble)
         }
@@ -956,6 +1039,13 @@ struct PurposeAnswer: Identifiable {
         case "refund": return tr("记录退款", "Record refund", "Rekod bayaran balik")
         case "reimbursement": return tr("记录报销到账", "Record claim payment", "Rekod bayaran tuntutan")
         case "repayment": return tr("核对还款分配", "Review repayment", "Semak bayaran balik")
+        case "paidFor": return tr("选择帮谁付", "Say who it was for", "Nyatakan untuk siapa")
+        case "split": return tr("选择和谁分", "Choose who shares it", "Pilih siapa yang berkongsi")
+        case "held": return tr("记为代收", "Record as held for them", "Rekod sebagai dipegang")
+        case "passOn": return tr("记为已转交", "Record as passed on", "Rekod sebagai diserahkan")
+        case "cash": return tr("记为存现金", "Record as cash paid in", "Rekod sebagai deposit tunai")
+        case "cashOut": return tr("记为取现金", "Record as cash drawn", "Rekod sebagai tunai dikeluarkan")
+        case "several": return tr("分成几份", "Divide it", "Bahagikan")
         case "duplicate": return tr("不重复入账", "Don’t record it twice", "Jangan rekod dua kali")
         case "ignore", "ignored": return tr("忽略这条通知", "Ignore this notice", "Abaikan notifikasi ini")
         default: return tr("确认处理", "Confirm transaction", "Sahkan transaksi")
@@ -1016,7 +1106,7 @@ struct IncomingPurposeGrid: View {
     @Environment(\.locale) private var uiLocale
     var body: some View {
         let _ = uiLocale.identifier
-        let ids: [String] = ["repayment", "income", "allowance", "reimbursement", "ownTransfer", "ignored"]
+        let ids: [String] = ["repayment", "income", "allowance", "reimbursement", "held", "several", "cash", "ownTransfer", "ignored"]
         PurposeTiles(answers: ids.map { PurposeAnswer.answer($0, incoming: true) }, selection: $selection)
     }
 }
@@ -1034,11 +1124,11 @@ struct NoticePurposeGrid: View {
         let duplicate: [String] = possibleDuplicate ? ["duplicate"] : []
         switch kind {
         case "payment", "transfer":
-            return (duplicate + ["expense", "settlement", "ownTransfer", "loan", "friendRefund", "ignore"], ["refund", "income", "allowance", "reimbursement"])
+            return (duplicate + ["expense", "split", "paidFor", "settlement", "loan", "passOn", "ownTransfer", "cashOut", "ignore"], ["friendRefund", "refund", "income", "allowance", "reimbursement"])
         case "incoming":
-            return (duplicate + ["settlement", "income", "allowance", "reimbursement", "ownTransfer", "refund", "ignore"], [])
+            return (duplicate + ["settlement", "income", "allowance", "reimbursement", "held", "several", "cash", "ownTransfer", "refund", "ignore"], [])
         default:
-            return (duplicate + ["expense", "loan", "ownTransfer", "income", "allowance", "refund", "reimbursement", "ignore"], [])
+            return (duplicate + ["expense", "paidFor", "loan", "income", "held", "several", "cash", "cashOut", "ownTransfer", "ignore"], ["split", "passOn", "refund", "reimbursement", "allowance"])
         }
     }
     var body: some View {
@@ -1218,6 +1308,8 @@ struct NoticeResolutionSection: View {
 struct NoticeExpenseEditor: View {
     @EnvironmentObject var model: LedgerModel
     let notice: TNGNotice
+    /// Opens with the friends to share it with.
+    var split = false
     var onSaved: (() -> Void)? = nil
     private var draft: Expense {
         var entry = Expense(bankAccountID: notice.bankAccountID, merchant: notice.party ?? "",
@@ -1230,7 +1322,7 @@ struct NoticeExpenseEditor: View {
         return entry
     }
     var body: some View {
-        ExpenseEditor(original: nil, initialDraft: draft, pendingNotice: notice, onSaved: onSaved)
+        ExpenseEditor(original: nil, initialDraft: draft, pendingNotice: notice, startWithSplit: split, onSaved: onSaved)
     }
 }
 
@@ -1258,6 +1350,13 @@ struct FinancialNoticeReviewView: View {
     @State private var itemDrafts: [ExpenseItemDraft] = []
     @State private var incomeKind: IncomeKind = .other
     @State private var refundArrived = false
+    @State private var paidForNotice: TNGNotice?
+    @State private var dividing = false
+    private var account: BankAccount? { notice?.bankAccountID.flatMap { id in model.ledger.bankAccounts.first { $0.id == id } } }
+    private var typedCents: Int { (try? toCents(amount)) ?? 0 }
+    private var held: HeldMoney? { model.ledger.heldMoney.first { $0.id == relatedID } }
+    /// These go on to a page of their own, which asks for the rest.
+    private static let goesOn: Set<String> = ["expense", "split", "paidFor", "several", "ownTransfer"]
     /// Opened for one purpose, the page shows just that until another one is asked for.
     @State private var changesPurpose = false
     private var issuedGrabRefund: Bool {
@@ -1269,10 +1368,30 @@ struct FinancialNoticeReviewView: View {
         switch purpose {
         case "expense": return tr("下一步核对商户、分类和分账，再保存。", "Next, check the merchant, category and any split, then save.", "Seterusnya semak peniaga, kategori dan bahagian, kemudian simpan.")
         case "income": return tr("工资、兼职、奖金等真正赚到的钱。", "Money you earned, such as salary, part-time work or a bonus.", "Wang yang anda peroleh, seperti gaji, kerja sambilan atau bonus.")
+        case "split": return tr("下一步选朋友，各付多少会自动算好。", "Next, choose the friends. Each share is worked out for you.", "Seterusnya pilih rakan. Setiap bahagian dikira untuk anda.")
+        case "paidFor": return tr("商户照记，但不算你的消费，对方欠你全额。", "The shop is kept, but it isn't your spending: they owe you all of it.", "Kedai direkod, tetapi ia bukan belanja anda: mereka berhutang semuanya.")
+        case "several": return tr("例如一部分是别人的，剩下的是你的收入。", "For example, part of it is someone else's and the rest is your income.", "Contohnya, sebahagian wang orang lain dan selebihnya pendapatan anda.")
+        case "held":
+            if account == nil { return accountNote }
+            return tr("余额会增加，但不算收入。转给对方后，再记“转交代收的钱”。", "Your balance goes up, but it isn't income. Once you send it on, record Pass on held money.", "Baki anda bertambah, tetapi ia bukan pendapatan. Selepas menghantarnya, rekod Serahkan wang dipegang.")
+        case "passOn":
+            if model.ledger.heldMoney.isEmpty { return tr("还没有替别人保管的钱。先把收到的那笔记为“帮人代收”。", "You aren't holding anyone's money yet. First mark the money that came in as someone else's.", "Anda belum memegang wang sesiapa. Tandakan dahulu wang yang masuk sebagai wang orang lain.") }
+            if account == nil { return accountNote }
+            if let held, typedCents > held.cents {
+                let most: String = money(held.cents)
+                return tr("你替 \(held.person) 保管的只有 \(most)。", LocalizedPhrase("You hold only \(most) for \(held.person)."), "Anda hanya memegang \(most) untuk \(held.person).")
+            }
+            return tr("余额会减少，但不算你的消费。", "Your balance goes down, but it isn't your spending.", "Baki anda berkurang, tetapi ia bukan belanja anda.")
+        case "cash", "cashOut":
+            guard let account else { return accountNote }
+            if Ledger.isCash(account) { return tr("请选择银行账户，不是现金账户。", "Choose the bank account, not Cash.", "Pilih akaun bank, bukan Tunai.") }
+            if purpose == "cash" { return tr("从“现金”转到银行，不算收入。", "It moves from Cash to the bank, and isn't income.", "Ia berpindah dari Tunai ke bank, dan bukan pendapatan.") }
+            return tr("从银行转到“现金”，不算消费。用现金付款时，付款账户选“现金”。", "It moves from the bank to Cash, and isn't spending. When you pay with it, choose Cash as the account.", "Ia berpindah dari bank ke Tunai, dan bukan belanja. Apabila membayar dengannya, pilih Tunai sebagai akaun.")
         case "ownTransfer": return tr("下一步选择转出和转入账户，只有一边通知也可以。", "Next, choose both accounts. One notification is enough.", "Seterusnya pilih kedua-dua akaun. Satu notifikasi memadai.")
         default: return nil
         }
     }
+    private var accountNote: String { tr("请在下面选择银行账户。", "Choose the bank account below.", "Pilih akaun bank di bawah.") }
     private var candidates: [Expense] {
         let cents = (try? toCents(amount)) ?? 0
         if purpose == "duplicate" {
@@ -1309,13 +1428,22 @@ struct FinancialNoticeReviewView: View {
         case "duplicate":
             let all: [String] = linkableNotices.map(\.id) + linkable.map(\.id)
             return all.count == 1 ? all[0] : ""
+        case "passOn":
+            let all: [HeldMoney] = model.ledger.heldMoney
+            let same: [HeldMoney] = all.filter { $0.cents == typedCents }
+            if same.count == 1 { return same[0].id }
+            return all.count == 1 ? all[0].id : ""
         default: return ""
         }
     }
     private var canContinue: Bool {
         guard let notice, !purpose.isEmpty else { return false }
-        if notice.possibleDuplicate && !distinct && !["ignore", "duplicate", "ownTransfer"].contains(purpose) { return false }
+        if notice.possibleDuplicate && !distinct && !["ignore", "duplicate", "ownTransfer", "paidFor", "several"].contains(purpose) { return false }
         switch purpose {
+        case "cash", "cashOut": return typedCents > 0 && !(account.map { Ledger.isCash($0) } ?? true)
+        case "held": return typedCents > 0 && account != nil && !friendKey(party).isEmpty
+        case "passOn": return typedCents > 0 && account != nil && typedCents <= (held?.cents ?? 0)
+        case "several": return account != nil
         case "refund": return !relatedID.isEmpty && (!issuedGrabRefund || (refundArrived && notice.bankAccountID != nil))
         case "duplicate": return !relatedID.isEmpty
         case "reimbursement":
@@ -1328,7 +1456,9 @@ struct FinancialNoticeReviewView: View {
         guard let notice else { return }
         switch purpose {
         case "ownTransfer": transferNotice = notice
-        case "expense": editingNotice = notice
+        case "expense", "split": editingNotice = notice
+        case "paidFor": paidForNotice = notice
+        case "several": dividing = true
         case "reimbursement":
             do { save(claims: try model.ledger.previewReimbursement(cents: toCents(amount), date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) }
             catch { self.error = error.localizedDescription }
@@ -1340,6 +1470,7 @@ struct FinancialNoticeReviewView: View {
         let percent = IncomeBudgetSettings.autoPercent
         let purpose = self.purpose == "allowance" ? "income" : self.purpose
         let incomeKind = self.purpose == "allowance" ? IncomeKind.allowance : self.incomeKind
+        let person: String = purpose == "passOn" ? held?.person ?? "" : party
         model.perform(key: "notice-" + id, action: { [id, purpose, party, amount, date, category, remember, relatedID, incomeKind, distinct, reimbursementExpenseIDs, claims, reimbursementRounding] (ledger: inout Ledger) throws -> IncomeBudgetOutcome? in
             if purpose == "ignore" { try ledger.excludeTNG(id: id) }
             else if purpose == "duplicate" {
@@ -1355,9 +1486,26 @@ struct FinancialNoticeReviewView: View {
             let earned = purpose == "income" || (purpose == "reimbursement" && reimbursementRounding > 0)
             return earned ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
         }, completion: { outcome in
-            if let outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved() }
+            if let outcome { model.presentIncomeOutcome(outcome) }
+            else if purpose == "held" || purpose == "passOn" { model.showSaved(detail: HeldWords.after(model.ledger.heldMoney(for: person), name: person)) }
+            else { model.showSaved() }
             dismiss()
         }, failure: { self.error = $0.localizedDescription })
+    }
+    /// The amount and name are in the headline until there is an answer they can be changed for.
+    @ViewBuilder private var typedFields: some View {
+        if purpose == "passOn" {
+            HeldMoneyRows(held: model.ledger.heldMoney, selection: relatedID) { relatedID = $0.id }
+        } else if !["cash", "cashOut"].contains(purpose) {
+            let name: String = purpose == "loan" ? tr("借款人", "Borrower", "Peminjam") : (purpose == "held" ? tr("谁的钱", "Whose money", "Wang siapa") : tr("名称", "Name", "Nama"))
+            NamedField(name: name) {
+                TextField(purpose == "held" ? tr("姓名", "Name", "Nama") : tr("商户 / 对方 / 用途", "Merchant / recipient / purpose", "Peniaga / pihak lain / tujuan"), text: $party)
+            }
+        }
+        NamedField(name: tr("金额", "Amount", "Amaun"), unit: "RM") {
+            TextField("0.00", text: $amount).keyboardType(.decimalPad).monospacedDigit()
+        }
+        DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
     }
     var body: some View {
         let _ = uiLocale.identifier
@@ -1370,22 +1518,13 @@ struct FinancialNoticeReviewView: View {
                     } else {
                         ChosenPurposeRow(answer: PurposeAnswer.answer(purpose, incoming: notice.kind == "incoming")) { changesPurpose = true }
                     }
-                    // The amount and name are in the headline until there is a purpose they can be changed for.
-                    if !["", "expense", "ownTransfer", "settlement", "friendRefund", "ignore"].contains(purpose) {
-                        NamedField(name: purpose == "loan" ? tr("借款人", "Borrower", "Peminjam") : tr("名称", "Name", "Nama")) {
-                            TextField(tr("商户 / 对方 / 用途", "Merchant / recipient / purpose", "Peniaga / pihak lain / tujuan"), text: $party)
-                        }
-                        NamedField(name: tr("金额", "Amount", "Amaun"), unit: "RM") {
-                            TextField("0.00", text: $amount).keyboardType(.decimalPad).monospacedDigit()
-                        }
-                        DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
-                    }
+                    if !Self.goesOn.contains(purpose) && !["", "settlement", "friendRefund", "ignore"].contains(purpose) { typedFields }
                     if purpose == "income" {
                         Picker(tr("收入类型", "Income type", "Jenis pendapatan"), selection: $incomeKind) {
                             ForEach(IncomeKind.allCases) { Text($0.label).tag($0) }
                         }
                     }
-                    if notice.possibleDuplicate && !["ignore", "duplicate", "ownTransfer", "settlement", "friendRefund"].contains(purpose) {
+                    if notice.possibleDuplicate && !["ignore", "duplicate", "ownTransfer", "settlement", "friendRefund", "paidFor", "several"].contains(purpose) {
                         Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
                     }
                     if purpose == "settlement" {
@@ -1447,9 +1586,15 @@ struct FinancialNoticeReviewView: View {
                 if notice?.resolution == "ownTransfer" { dismiss() }
             }) { BankTransferEditor(notice: $0) }
             .sheet(item: $editingNotice) { notice in
-                NoticeExpenseEditor(notice: notice) { dismiss() }
+                NoticeExpenseEditor(notice: notice, split: purpose == "split") { dismiss() }
                     .environmentObject(model)
             }
+            .sheet(item: $paidForNotice) { notice in
+                NavigationStack { LendingEntryView(entryType: .constant("paidFor"), notice: notice, showsTypePicker: false, onSaved: { dismiss() }) }
+            }
+            .sheet(isPresented: $dividing, onDismiss: {
+                if notice?.status != "pending" { dismiss() }
+            }) { NavigationStack { ReceiptAllocationView(noticeID: id, asks: true) } }
             .onAppear {
                 guard !initialized, let n = notice else { return }; initialized = true
                 party = n.party ?? ""; amount = n.cents.map { Currency.input($0, "MYR") } ?? ""; date = min(n.date, Date())
@@ -1460,6 +1605,7 @@ struct FinancialNoticeReviewView: View {
                 else if text.contains("reload") || text.contains("top-up") || text.contains("top up") { purpose = "ownTransfer" }
                 // Incoming money is never assumed to be income: the person chooses its purpose.
                 else if n.kind == "payment" { purpose = "expense" }
+                else if n.kind == "unknown", cashMachineMove(text) == .out { purpose = "cashOut" }
                 if n.possibleDuplicate { purpose = "duplicate" }
                 if !initialPurpose.isEmpty { purpose = initialPurpose }
             }

@@ -662,6 +662,10 @@ struct MainView: View {
                 guard !Task.isCancelled else { return }
                 if let error = await AutomationRecovery.shared.retryPending() { model.error = error }
                 guard !Task.isCancelled else { return }
+                // Notices an older version couldn't read may be clear now; only then is anything written.
+                var trial: Ledger = model.ledger
+                if trial.readUnclearNotices() > 0 { _ = try? await model.mutate({ $0.readUnclearNotices() }, postRecurring: false) }
+                guard !Task.isCancelled else { return }
                 await model.refresh(postRecurring: false)
                 openPendingNotification()
                 // A slow exchange-rate service must not delay the local backup.
