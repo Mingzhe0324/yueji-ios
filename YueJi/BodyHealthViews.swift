@@ -215,7 +215,7 @@ struct BodyHealthView: View {
     }
 }
 
-/// The score, in the same ring as Money health, with what it stands on.
+/// The score on the tool's own card, with what it stands on.
 private struct HealthScoreHeader: View {
     let report: HealthReport
     let score: HealthScore
@@ -223,21 +223,13 @@ private struct HealthScoreHeader: View {
         let outside: Int = score.outside.count
         let judged: Int = score.judged
         let unsure: Int = report.results.filter { $0.doubt == true }.count
-        HStack(spacing: 18) {
-            MoneyHealthRing(score: score.score, ready: judged, total: max(judged, HealthScore.minimum), label: tr("身体健康分数", "Body health score", "Skor kesihatan badan"))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(score.score.map(HealthScore.grade) ?? tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai")).font(.title2.bold())
-                Text(outside == 0 ? tr("\(judged) 项结果都在范围内", LocalizedPhrase("All \(judged) results in range"), "Semua \(judged) keputusan dalam julat")
-                    : tr("\(judged) 项结果中有 \(outside) 项在范围外", LocalizedPhrase("\(outside) of \(judged) results outside the range"), "\(outside) daripada \(judged) keputusan di luar julat"))
-                    .font(.subheadline)
-                if unsure > 0 {
-                    Text(tr("\(unsure) 项等你核对，还没计分", LocalizedPhrase("\(unsure) to check, not counted yet"), "\(unsure) perlu disemak, belum dikira"))
-                        .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
-                }
-                Text([healthDay(report.date), report.place].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(IslandTheme.quiet)
+        ScoreCard(tool: .bodyHealth, score: score.score, grade: score.score.map(HealthScore.grade), line: [healthDay(report.date), report.place].filter { !$0.isEmpty }.joined(separator: " · ")) {
+            Text(outside == 0 ? tr("\(judged) 项结果都在范围内", LocalizedPhrase("All \(judged) results in range"), "Semua \(judged) keputusan dalam julat")
+                : tr("\(judged) 项结果中有 \(outside) 项在范围外", LocalizedPhrase("\(outside) of \(judged) results outside the range"), "\(outside) daripada \(judged) keputusan di luar julat"))
+            if unsure > 0 {
+                Label(tr("\(unsure) 项等你核对，还没计分", LocalizedPhrase("\(unsure) to check, not counted yet"), "\(unsure) perlu disemak, belum dikira"), systemImage: "exclamationmark.circle").labelStyle(.tight)
             }
         }
-        .pageRow(top: 12, bottom: 12)
     }
 }
 
@@ -476,9 +468,9 @@ private struct HealthCheckRow: View {
     }
     // Each has its own style, or a tap anywhere in the row would press them all.
     @ViewBuilder private var buttons: some View {
-        Button(tr("报告说正常", "It's normal", "Ia normal")) { choose("normal") }.yuejiActionButton(color: IslandPalette.mint).accessibilityIdentifier("bodyHealth.normal")
+        Button(tr("正常", "Normal", "Normal")) { choose("normal") }.yuejiActionButton(color: IslandPalette.mint).accessibilityIdentifier("bodyHealth.normal")
         if result.isOutside {
-            Button((result.reading ?? 1) > 0 ? tr("真的偏高", "It's high", "Ia tinggi") : tr("真的偏低", "It's low", "Ia rendah")) { choose(nil) }
+            Button((result.reading ?? 1) > 0 ? tr("偏高", "High", "Tinggi") : tr("偏低", "Low", "Rendah")) { choose(nil) }
                 .yuejiActionButton(color: IslandPalette.pumpkin).accessibilityIdentifier("bodyHealth.outside")
         }
         Button(tr("改数字", "Fix figures", "Betulkan")) { fix() }.yuejiActionButton(color: IslandPalette.pebble)
@@ -614,7 +606,7 @@ struct HealthReportView: View {
         .navigationTitle(area?.title ?? tr("报告", "Report", "Laporan")).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if area == nil, let report = store.data.reports.first(where: { $0.id == id }) {
-                Button(tr("编辑", "Edit", "Edit")) { editing = HealthReportDraft(report) }
+                Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil") { editing = HealthReportDraft(report) }.accessibilityIdentifier("bodyHealth.edit")
             }
         }
         .sheet(item: $editing) { item in HealthReportEditor(draft: item).ledgerFeedback(modal: true) }

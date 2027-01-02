@@ -225,9 +225,16 @@ struct ChipPicker<Choice: Hashable>: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     private var motion: Animation? { reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press }
     var body: some View {
-        ChipRow {
-            HStack(spacing: 8) {
-                ForEach(choices, id: \.choice) { entry in chip(entry.choice, entry.name) }
+        ScrollViewReader { row in
+            ChipRow {
+                HStack(spacing: 8) {
+                    ForEach(choices, id: \.choice) { entry in chip(entry.choice, entry.name) }
+                }
+            }
+            // The last one may be half out of sight; once chosen it is shown whole.
+            .onAppear { if selection != choices.first?.choice { row.scrollTo(selection, anchor: .center) } }
+            .onChange(of: selection) { _, chosen in
+                withAnimation(reduceMotion ? nil : YueJiMotion.content) { row.scrollTo(chosen, anchor: .center) }
             }
         }
         .accessibilityElement(children: .contain)

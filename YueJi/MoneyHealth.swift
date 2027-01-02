@@ -424,18 +424,11 @@ struct MoneyHealthView: View {
             let scored: [MoneyHealth.Part] = health.parts.filter { $0.score != nil }.sorted { ($0.score ?? 0) < ($1.score ?? 0) }
             let waiting: [MoneyHealth.Part] = health.parts.filter { $0.score == nil }
             Section {
-                HStack(spacing: 18) {
-                    MoneyHealthRing(score: health.score, ready: health.ready, total: health.parts.count)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(health.score.map(MoneyHealth.grade) ?? tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai")).font(.title2.bold())
-                        Text(healthBasis(health)).font(.footnote).foregroundStyle(IslandTheme.quiet)
-                        if health.score == nil {
-                            Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面标着“—”的项目就能评分。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones marked “—” below to get a score."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang bertanda “—” di bawah untuk mendapat skor."))
-                                .font(.footnote).foregroundStyle(IslandTheme.quiet)
-                        }
+                ScoreCard(tool: .health, score: health.score, grade: health.score.map(MoneyHealth.grade), line: healthBasis(health)) {
+                    if health.score == nil {
+                        Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面标着“—”的项目就能评分。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones marked “—” below to get a score."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang bertanda “—” di bawah untuk mendapat skor."))
                     }
                 }
-                .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
             // The weakest first: that is where a change helps most.
             if !scored.isEmpty {
@@ -479,7 +472,7 @@ private struct MoneyHealthPartRow: View {
     }
 }
 
-/// What the score is based on, under the ring.
+/// What the score is based on, on its card.
 func healthBasis(_ health: MoneyHealth) -> String {
     if health.early { return tr("初步估算：根据本月到目前为止", "Early estimate from this month so far", "Anggaran awal daripada bulan ini setakat ini") }
     let months: Int = health.months
@@ -495,40 +488,21 @@ func moneyHealthColor(_ score: Int?) -> Color {
     return IslandPalette.coral
 }
 
-/// Also the ring of a body check's score.
-struct MoneyHealthRing: View {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
+/// A score out of a hundred on its tool's card: Money health and Body health.
+struct ScoreCard<Note: View>: View {
+    let tool: ToolRoute
+    /// nil while there is too little to go by.
     let score: Int?
-    var ready: Int = 0
-    var total: Int = 4
-    var label: String? = nil
-    @State private var shown: Double = 0
-    /// The score, or before there is one, how many parts are ready.
-    private var target: Double { score.map { Double($0) / 100 } ?? Double(ready) / Double(max(total, 1)) }
+    let grade: String?
+    let line: String
+    @ViewBuilder let note: () -> Note
     var body: some View {
-        ZStack {
-            Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 10)
-            Circle().trim(from: 0, to: shown)
-                .stroke(score == nil ? Color.secondary.opacity(0.55) : moneyHealthColor(score), style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            if let score {
-                Text(String(score)).font(.title.bold().monospacedDigit()).contentTransition(.numericText())
-            } else {
-                Text("\(ready)/\(total)").font(.title3.bold().monospacedDigit()).foregroundStyle(IslandTheme.quiet)
-            }
+        DetailCard(symbol: tool.symbol, color: tool.color, title: grade ?? tool.title, line: line,
+                   figure: score.map { .count(String($0), "/ 100") } ?? .words(tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai"))) { ink in
+            if let score { ThinMeter(value: Double(score) / 100, tint: ink).padding(.bottom, 4) }
+            note()
         }
-        .onAppear {
-            if reduceMotion { shown = target } else { withAnimation(.easeOut(duration: 0.9)) { shown = target } }
-        }
-        .onChange(of: target) { _, value in
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.5)) { shown = value }
-        }
-        .frame(width: 92, height: 92)
-        // The stroke is drawn on the circle's edge, half of it outside; the list would cut that half off.
-        .padding(5)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label ?? tr("财务健康分数", "Money health score", "Skor kesihatan kewangan"))
-        .accessibilityValue(score.map { String($0) } ?? "\(ready)/\(total)")
+        .cardRow()
     }
 }
 

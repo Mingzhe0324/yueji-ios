@@ -2143,7 +2143,7 @@
       "evidence": []
     },
     {
-      "id": "MoneyHealth.swift:MoneyHealthRing",
+      "id": "MoneyHealth.swift:ScoreCard",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
