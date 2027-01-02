@@ -986,7 +986,7 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
         guard let dueDate, let days = daysLeft(now: now) else { return nil }
         let day: String = dueDate.appFormatted(date: .abbreviated, time: .omitted)
         if group == .fixedDeposit {
-            if days < 0 { return tr("已于 \(day) 到期，请更新", LocalizedPhrase("Matured on \(day). Update it"), "Matang pada \(day). Kemas kini") }
+            if days < 0 { return tr("已于 \(day) 到期，请续存或更新", LocalizedPhrase("Matured on \(day). Renew or update"), "Matang pada \(day). Perbaharui atau kemas kini") }
             if days == 0 { return tr("今天到期", "Matures today", "Matang hari ini") }
             return tr("\(day) 到期 · 还有 \(days) 天", LocalizedPhrase("Matures \(day) · \(days) days left"), "Matang \(day) · \(days) hari lagi")
         }
