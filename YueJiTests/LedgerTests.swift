@@ -268,7 +268,7 @@ final class EverydayFlowTests: XCTestCase {
     func testPartOfADepositIsHeldForSomeoneAndTheRestIsIncome() throws {
         let day = Date().addingTimeInterval(-7_200)
         var (ledger, bank) = cashBank(day)
-        var split = ReceiptSplit()
+        var split = IncomingSplit()
         XCTAssertNotNil(split.problem(total: 35_000, date: day, ledger: ledger), "No amount yet")
         split.parts[0].amount = "50"
         XCTAssertNotNil(split.problem(total: 35_000, date: day, ledger: ledger), "Nobody named yet")
