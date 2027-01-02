@@ -81,13 +81,10 @@ struct FriendsView: View {
                     .tint(IslandPalette.lagoon)
             }
         }
+        // The same two for everyone; grey where there is nothing to settle or to ask for.
         .contextMenu {
-            if !settled {
-                Button { settling = friend } label: { Label(tr("结算", "Settle", "Selesaikan"), systemImage: "checkmark") }
-            }
-            if friend.owed > friend.payable {
-                Button { remind(friend) } label: { Label(tr("发送提醒", "Send a reminder", "Hantar peringatan"), systemImage: "bell") }
-            }
+            Button { settling = friend } label: { Label(tr("结算", "Settle", "Selesaikan"), systemImage: "checkmark") }.disabled(settled)
+            Button { remind(friend) } label: { Label(tr("发送提醒", "Send a reminder", "Hantar peringatan"), systemImage: "bell") }.disabled(friend.owed <= friend.payable)
         }
     }
     var body: some View {

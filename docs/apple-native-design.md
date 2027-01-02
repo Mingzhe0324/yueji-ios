@@ -293,6 +293,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - **The other half of a transfer is offered first** (`TransferMatchSection`, `Ledger.transferMatch`): same amount, another
   account, within half an hour, and only when there is exactly one. A tap joins them; a recorded transfer isn't counted again.
 - **A settlement waiting for its payment** is listed only when one of exactly this amount exists.
+- **Everyone on the People tab has the same buttons**: Settle, Remind, My QR and Statement, always in that order. One
+  with nothing to do is grey, never gone.
 
 ## Every payment has an answer (3.9.0)
 
