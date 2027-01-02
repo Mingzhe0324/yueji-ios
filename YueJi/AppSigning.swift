@@ -97,13 +97,12 @@ enum SigningReminders {
 /// On the Overview only when there is something to do.
 struct SigningCard: View {
     @Environment(\.locale) private var uiLocale
-    @EnvironmentObject private var model: LedgerModel
     @AppStorage(AppSigning.refreshedKey) private var refreshed = 0.0
     /// Changes when the day does.
     let today: Date
     var body: some View {
         let _ = (uiLocale.identifier, refreshed)
-        if !model.isPreview, let term = SigningTerm.current(now: max(today, Date())), term.due {
+        if let term = SigningTerm.current(now: max(today, Date())), term.due {
             Section {
                 // By value, so the page stays open when the answer takes this row away.
                 NavigationLink(value: OverviewRoute.signing) {
