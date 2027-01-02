@@ -595,7 +595,7 @@ enum PreviewExtras {
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
         // -previewSigning N: the signature ends in N days; -1 is yesterday.
         if UserDefaults.standard.object(forKey: "previewSigning") != nil {
-            let end: Date = Date().addingTimeInterval(Double(UserDefaults.standard.integer(forKey: "previewSigning")) * 86_400 + 3_600)
+            let end: Date = Date().addingTimeInterval(Double(UserDefaults.standard.integer(forKey: "previewSigning") == 99 ? -1 : UserDefaults.standard.integer(forKey: "previewSigning")) * 86_400 + 3_600)
             AppSigning.current = AppSigning(signed: end.addingTimeInterval(-7 * 86_400), ends: end)
         }
         trips(&ledger, day)
