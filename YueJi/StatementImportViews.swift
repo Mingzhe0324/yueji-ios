@@ -156,7 +156,7 @@ struct StatementImportView: View {
                         }
                         Button(tr("撤销这次导入", "Undo this import", "Batal import ini"), role: .destructive) { undoBatch = batch.id }.disabled(working)
                     } header: {
-                        Text(tr("导入于 ", "Imported ", "Diimport ") + day(batch.date) + " · \(batch.notices.count)").foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: tr("导入于 ", "Imported ", "Diimport ") + day(batch.date) + " · \(batch.notices.count)")
                     } footer: {
                         Text(tr("待确认记录尚未影响余额。已编辑、确认或用于预算／转账的批次不能整体撤销。", "Pending entries do not affect the balance. A batch cannot be undone after its entries are edited, confirmed or used in budgets/transfers.", "Rekod menunggu semakan tidak menjejaskan baki. Kelompok yang diubah, disahkan atau digunakan dalam bajet/pindahan tidak boleh dibatalkan.")).foregroundStyle(IslandTheme.quiet)
                     }

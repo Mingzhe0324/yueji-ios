@@ -36,6 +36,11 @@ struct BankAccountPicker: View {
     var side: Side = .either
     /// The app chose the usual account; nobody has picked one yet.
     var suggested = false
+    /// Cash is always among the choices, except where the money has to be at a bank.
+    var offersCash = true
+    /// Cash has no account of its own yet: choosing it makes one.
+    private var addsCash: Bool { offersCash && model.ledger.cashAccount == nil }
+    private func chooseCash() { model.addCash { selection = $0 } }
     private var title: String {
         switch side {
         case .from: return tr("付款账户", "Paid from", "Dibayar daripada")
@@ -66,7 +71,17 @@ struct BankAccountPicker: View {
             }
             ScrollViewReader { row in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { ForEach(accounts) { account in chip(account) } }
+                    HStack(spacing: 8) {
+                        ForEach(accounts) { account in chip(account) }
+                        if addsCash {
+                            let cash: String = tr("现金", "Cash", "Tunai")
+                            Button { chooseCash(); FeedbackHaptics.selection() } label: {
+                                AccountChip(name: cash, identity: BankIdentity.of(name: cash), chosen: false)
+                            }
+                            .buttonStyle(TilePressStyle())
+                            .accessibilityIdentifier("account.cash")
+                        }
+                    }
                 }
                 .scrollClipDisabled()
                 .onAppear { if let selection { row.scrollTo(selection, anchor: .center) } }
@@ -83,16 +98,18 @@ struct BankAccountPicker: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        let accounts: [BankAccount] = model.largestAccountsFirst
+        let accounts: [BankAccount] = offersCash ? model.largestAccountsFirst : model.largestAccountsFirst.filter { !Ledger.isCash($0) }
         Group {
             if accounts.isEmpty {
+                if addsCash { chips(accounts) }
                 NavigationLink { BankAccountsPage() } label: {
                     LabeledContent(title) { Text(tr("添加账户", "Add account", "Tambah akaun")) }
                 }
             } else if typeSize.isAccessibilitySize {
-                Picker(title, selection: $selection) {
+                Picker(title, selection: Binding(get: { selection }, set: { if $0 == Ledger.newCashID { chooseCash() } else { selection = $0 } })) {
                     Text(tr("未分配账户", "Unassigned", "Belum ditetapkan")).tag(String?.none)
                     ForEach(accounts) { account in Text(account.name).tag(Optional(account.id)) }
+                    if addsCash { Text(tr("现金", "Cash", "Tunai")).tag(Optional(Ledger.newCashID)) }
                 }
             } else {
                 chips(accounts)
@@ -115,6 +132,10 @@ extension LedgerModel {
 }
 
 extension LedgerModel {
+    /// Makes the Cash account when someone chooses Cash for the first time, and hands over its ID.
+    func addCash(_ chosen: @escaping @MainActor (String) -> Void) {
+        perform(key: "account-cash", postRecurring: false, action: { $0.addCash() }, completion: { chosen($0) })
+    }
     /// The accounts wherever one is chosen, in the order of the cards on the Accounts page.
     var largestAccountsFirst: [BankAccount] { AccountOrder.largestFirst(ledger.bankAccounts, accountSummaries) }
 }
@@ -252,7 +273,8 @@ struct BankAccountsView: View {
     var body: some View { NavigationStack { BankAccountsPage(root: true) } }
 }
 
-/// Every account: what they hold together, then a card for each in its bank's own colours. Settings and a record that
+/// Every account: what they hold together and what can be done, then a card for each in its bank's own colours, what came
+/// in and went out, and everything else owned or owed. The chips show one of these alone. Settings and a record that
 /// waits for an account open this page too, inside their own navigation, so it brings none.
 struct BankAccountsPage: View {
     @Environment(\.locale) private var uiLocale
@@ -263,20 +285,24 @@ struct BankAccountsPage: View {
     @Namespace private var cards
     /// The tab itself: on the coloured page with a large title, with the tools that belong to money that is put aside.
     var root = false
-    private enum Route: Hashable { case account(String), investment, parking }
+    private enum Route: Hashable { case account(String), worth(String), investment, netWorth }
+    /// What the page shows under its figure. All leaves nothing out.
+    private enum Part: Hashable { case all, accounts, assets, liabilities, activity }
     private enum Editor: Identifiable {
-        case account, transfer, entry, record(BankTransfer)
+        case account, transfer, entry, record(BankTransfer), worth
         var id: String {
             switch self {
             case .account: return "account"
             case .transfer: return "transfer"
             case .entry: return "entry"
             case .record(let transfer): return "record-" + transfer.id
+            case .worth: return "worth"
             }
         }
     }
     @State private var route: Route?
     @State private var editor: Editor?
+    @State private var part: Part = [Part.all, .accounts, .assets, .liabilities, .activity][UserDefaults.standard.integer(forKey: "previewPart")]
 
     /// A star is taking money from one card to another.
     @State private var starMoves = false
@@ -284,12 +310,19 @@ struct BankAccountsPage: View {
     @State private var orderHeld = false
     @State private var lastOrder: [String] = []
 
-    private var latest: [LatestMovement] {
+    /// The last few on the whole page, more where the page shows nothing else.
+    private func latest(_ limit: Int) -> [LatestMovement] {
         let ledger: Ledger = model.ledger
-        let key: String = (model.isPreview ? "preview|" : "") + "accounts.latest"
-        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { LatestMovement.of(ledger) }
+        let key: String = (model.isPreview ? "preview|" : "") + "accounts.latest." + String(limit)
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { LatestMovement.of(ledger, limit: limit) }
     }
 
+    /// Everything owned and owed: the accounts, other assets, debts, and what people owe each other.
+    private var worth: NetWorthSnapshot {
+        let ledger: Ledger = model.ledger
+        let key: String = (model.isPreview ? "preview|" : "") + "accounts.worth"
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { ledger.netWorth() }
+    }
     private func header(_ accounts: [BankAccount], _ summaries: [String: AccountSummary]) -> some View {
         var totals: [String: Int] = [:]
         var total = 0
@@ -309,22 +342,40 @@ struct BankAccountsPage: View {
     }
     /// What can be done here, under the page's figure as on the Overview: in reach however many cards there are. Moving
     /// money comes first: it is the everyday one, and the star that carries it from card to card is seen right below.
-    private func actions(_ count: Int) -> some View {
+    private func actions() -> some View {
         QuickActionBar {
-            if count > 1 {
+            if model.ledger.canTransfer {
                 QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
-                                  identifier: "bankAccount.transfer") { editor = .transfer }
+                                  identifier: "bankAccount.transfer") {
+                    // The star flies from card to card, so they have to be there.
+                    if part != .all && part != .accounts { part = .all }
+                    editor = .transfer
+                }
             }
             QuickActionButton(title: tr("添加账户", "Add account", "Tambah akaun"), symbol: "plus", tint: IslandPalette.mint,
                               identifier: "bankAccount.add") { editor = .account }
+            QuickActionButton(title: tr("资产或负债", "Asset or debt", "Aset / hutang"), symbol: "scalemass.fill", tint: IslandPalette.pumpkin,
+                              identifier: "netWorth.add") { editor = .worth }
             if root {
                 QuickActionButton(title: ToolRoute.market.title, symbol: ToolRoute.market.symbol, tint: ToolRoute.market.color,
                                   identifier: "bankAccount.investments") { route = .investment }
-                QuickActionButton(title: ToolRoute.parking.title, symbol: ToolRoute.parking.symbol, tint: ToolRoute.parking.color,
-                                  identifier: "bankAccount.parking") { route = .parking }
             }
         }
         .pageRow(top: 4, bottom: 11)
+    }
+    private var side: WorthSections.Side? {
+        switch part {
+        case .assets: return .assets
+        case .liabilities: return .liabilities
+        default: return nil
+        }
+    }
+    private var parts: some View {
+        ChipPicker(title: tr("显示什么", "What to show", "Apa yang ditunjukkan"), selection: $part,
+                   choices: [(.all, tr("全部", "All", "Semua")), (.accounts, tr("账户", "Accounts", "Akaun")), (.assets, tr("资产", "Assets", "Aset")),
+                             (.liabilities, tr("负债", "Liabilities", "Liabiliti")), (.activity, tr("进出", "Activity", "Aktiviti"))])
+            .pageRow(top: 0, bottom: 11)
+            .accessibilityIdentifier("bankAccount.parts")
     }
     private func card(_ account: BankAccount, _ summary: AccountSummary) -> some View {
         let amount: String = hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(summary.balance)
@@ -362,7 +413,7 @@ struct BankAccountsPage: View {
     }
     /// What just came in or went out, whichever account it was, and the way to every transfer.
     private var movements: some View {
-        let rows: [LatestMovement] = latest
+        let rows: [LatestMovement] = latest(part == .activity ? 40 : 5)
         return Section {
             ForEach(rows) { movement in
                 BankMovementLink(entry: movement.entry, hidden: hidden, place: movement.account) { editor = .record($0) }
@@ -376,11 +427,24 @@ struct BankAccountsPage: View {
         }
     }
 
+    /// Under a chip with nothing behind it: what it is for, and the way to add the first one.
+    @ViewBuilder private func nothing(_ snapshot: NetWorthSnapshot) -> some View {
+        let owes: Bool = snapshot.liabilities > 0 || snapshot.items.contains(where: \.group.isLiability)
+        if part == .liabilities && !owes {
+            IslandEmptyState(title: tr("没有欠款", "Nothing owed", "Tiada hutang"),
+                             message: tr("房贷、车贷、学贷或信用卡都可以记在这里。", "Home, car and study loans or a credit card can be kept here.", "Pinjaman rumah, kereta, pelajaran atau kad kredit boleh disimpan di sini."), mood: .happy) {
+                Button(tr("添加负债", "Add a liability", "Tambah liabiliti")) { editor = .worth }.yuejiActionButton()
+            }
+            .listRowBackground(Color.clear)
+        }
+    }
+
     var body: some View {
         let _ = uiLocale.identifier
         let summaries: [String: AccountSummary] = model.accountSummaries
         let sorted: [BankAccount] = AccountOrder.largestFirst(model.ledger.bankAccounts, summaries)
         let accounts: [BankAccount] = orderHeld ? AccountOrder.keeping(lastOrder, sorted) : sorted
+        let snapshot: NetWorthSnapshot = worth
         List {
             if accounts.isEmpty {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
@@ -392,16 +456,30 @@ struct BankAccountsPage: View {
             } else {
                 Section {
                     header(accounts, summaries)
-                    actions(accounts.count)
-                    ForEach(accounts) { account in
-                        let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
-                        card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
-                            .modifier(DealtCard(index: place, of: accounts.count))
+                    actions()
+                    parts
+                    if part != .accounts && part != .activity {
+                        WorthCard(snapshot: snapshot, hidden: hidden) { route = .netWorth }.pageRow(top: 0, bottom: 11)
+                    }
+                }.listSectionSpacing(8)
+                if part == .all || part == .accounts {
+                    review
+                    Section(titled: tr("账户", "Accounts", "Akaun")) {
+                        ForEach(accounts) { account in
+                            let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
+                            card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
+                                .modifier(DealtCard(index: place, of: accounts.count))
+                        }
                     }
                 }
             }
-            review
-            movements
+            if part == .all || part == .activity || accounts.isEmpty { movements }
+            if part != .accounts && part != .activity {
+                WorthSections(snapshot: snapshot, hidden: hidden, overdrawn: snapshot.accounts.filter { $0.cents < 0 },
+                              only: side,
+                              inAccounts: part == .assets ? snapshot.accounts.reduce(0) { $0 + max(0, $1.cents) } : nil) { route = .worth($0.id) }
+                nothing(snapshot)
+            }
         }
         .modifier(AccountsSurface(root: root))
         .animation(reduceMotion ? nil : YueJiMotion.rows, value: accounts.map(\.id))
@@ -431,13 +509,15 @@ struct BankAccountsPage: View {
             case .transfer: BankTransferEditor(overCards: root)
             case .entry: ExpenseEditor(original: nil)
             case .record(let transfer): BankTransferEditor(original: transfer)
+            case .worth: NetWorthItemEditor(original: nil, liability: part == .liabilities).ledgerFeedback(modal: true)
             }
         }
         .navigationDestination(item: $route) { destination in
             switch destination {
             case .account(let id): BankAccountDetail(accountID: id).yuejiZoom(id: "account|" + id, namespace: cards)
             case .investment: InvestmentWatchView()
-            case .parking: ParkingView()
+            case .worth(let id): NetWorthItemDetail(id: id)
+            case .netWorth: NetWorthView()
             }
         }
     }
@@ -745,11 +825,11 @@ private struct BankTransfersView: View {
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("记录转账", "Record transfer", "Rekod pindahan"))
-                .disabled(model.ledger.bankAccounts.count < 2)
+                .disabled(!model.ledger.canTransfer)
         }
         .safeAreaInset(edge: .bottom) {
-            if model.ledger.bankAccounts.count < 2 {
-                Text(tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu."))
+            if !model.ledger.canTransfer {
+                Text(tr("请先添加一个银行或电子钱包账户。", "Add a bank or e-wallet account first.", "Tambah akaun bank atau e-dompet dahulu."))
                     .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
             }
         }
@@ -840,7 +920,7 @@ struct TransferMatchSection: View {
         if needsAccounts(match) { chooseAccounts(); return }
         let id: String = notice.id
         let way: String = route(match)
-        let moved: String = SavedWords.amount(notice.cents ?? 0, hidden: SavedWords.hidden)
+        let moved: String = SavedWords.amount(match.cents, hidden: SavedWords.hidden)
         model.perform(key: "notice-" + id, action: { try $0.linkTransferMatch(match, noticeID: id) }, completion: { _ in
             model.showSaved(message: moved, detail: way)
             onLinked()
@@ -851,12 +931,12 @@ struct TransferMatchSection: View {
         if let match = model.ledger.transferMatch(for: notice) {
             let answer: PurposeAnswer = PurposeAnswer.answer("ownTransfer", incoming: match.incoming)
             let recorded: Bool = match.transfer != nil
+            let spent: Bool = notice.expenseID != nil || match.notice?.expenseID != nil
             let date: Date = match.transfer?.date ?? match.notice?.date ?? notice.date
             Section {
-                RecordRow(symbol: answer.symbol, color: answer.color, title: route(match)) {
-                    Text(SavedWords.amount(notice.cents ?? 0, hidden: SavedWords.hidden))
-                } details: {
-                    Text(when(date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                // Both account names need the whole line; the amount stands in large figures right above.
+                RecordRow(symbol: answer.symbol, color: answer.color, title: route(match)) { EmptyView() } details: {
+                    Text((SavedWords.hidden ? "" : money(match.cents) + " · ") + when(date)).font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
                 .accessibilityElement(children: .combine)
                 Button { link(match) } label: {
@@ -867,10 +947,11 @@ struct TransferMatchSection: View {
                 .accessibilityIdentifier("notice.transfer.link")
                 .alert(tr("无法关联", "Unable to link", "Tidak dapat memautkan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
             } header: {
-                Text(recorded ? tr("这是转账的另一边？", "The other half of this transfer?", "Separuh lagi pindahan ini?")
-                     : tr("同一笔钱，两条通知？", "One transfer, two notices?", "Satu pindahan, dua notifikasi?")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: recorded ? tr("这是转账的另一边？", "The other half of this transfer?", "Separuh lagi pindahan ini?")
+                     : tr("同一笔钱，两条通知？", "One transfer, two notices?", "Satu pindahan, dua notifikasi?"))
             } footer: {
-                Text(recorded ? tr("两边余额已经记过，不会重复计算。", "Both balances are recorded already. Nothing is counted twice.", "Kedua-dua baki sudah direkod. Tiada yang dikira dua kali.")
+                Text(spent ? tr("付款已自动记成消费。关联后那笔消费会移除，只算一次转账。", "The payment was recorded as spending. Joining them removes that entry, so the money counts once, as a transfer.", "Bayaran itu direkod sebagai belanja. Menggabungkannya membuang rekod itu, jadi wang dikira sekali sahaja, sebagai pindahan.")
+                     : recorded ? tr("两边余额已经记过，不会重复计算。", "Both balances are recorded already. Nothing is counted twice.", "Kedua-dua baki sudah direkod. Tiada yang dikira dua kali.")
                      : tr("两条通知会一起处理，不算收入或消费。", "Both notices are settled together. It isn't income or spending.", "Kedua-dua notifikasi diselesaikan bersama. Ia bukan pendapatan atau belanja.")).foregroundStyle(IslandTheme.quiet)
             }
         } else if let other = model.ledger.incomeOfTheSameMoney(notice) {
@@ -885,7 +966,7 @@ struct TransferMatchSection: View {
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text(tr("是同一笔钱吗？", "Is it the same money?", "Adakah wang yang sama?")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("是同一笔钱吗？", "Is it the same money?", "Adakah wang yang sama?"))
             } footer: {
                 Text(tr("\(place) 那边记成了收入。如果是自己转的，打开它并撤销确认，再回来关联。", LocalizedPhrase("It was recorded as income in \(place). If you moved it yourself, open it and undo that, then come back to link the two."), "Ia direkod sebagai pendapatan di \(place). Jika anda memindahkannya sendiri, buka dan batalkan, kemudian kembali untuk memautkannya.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -957,7 +1038,7 @@ struct BankTransferForm: View {
     private var existingTransfers: [BankTransfer] {
         guard let notice else { return [] }
         return model.ledger.bankTransfers.filter { transfer in
-            transfer.cents == notice.cents && (transfer.noticeIDs ?? []).count < 2 &&
+            model.ledger.possibleCents(notice).contains(transfer.cents) && (transfer.noticeIDs ?? []).count < 2 &&
             (requiredPairedID.map { (transfer.noticeIDs ?? []).contains($0) } ?? true) &&
             !(transfer.noticeIDs ?? []).contains(notice.id) &&
             !(transfer.noticeIDs ?? []).contains(where: { id in model.notice(id: id).map { ($0.kind == "incoming") == noticeIncoming } ?? false }) &&
@@ -969,6 +1050,7 @@ struct BankTransferForm: View {
     /// so one transfer takes both and neither is left to handle again.
     private func suggestedPairID(incoming: Bool) -> String? {
         guard let notice else { return nil }
+        if let match = model.ledger.transferMatch(for: notice), match.incoming == incoming { return match.notice?.id }
         let near = model.ledger.ownTransferPairCandidates(noticeID: notice.id, incoming: incoming).filter { other in
             abs(other.date.timeIntervalSince(notice.date)) <= 30 * 60 &&
             (other.bankAccountID == nil || other.bankAccountID != notice.bankAccountID)
@@ -977,12 +1059,14 @@ struct BankTransferForm: View {
     }
     /// A transfer already recorded from the other side within 30 minutes: this notice belongs to it.
     private func suggestedExistingID(incoming: Bool) -> String? {
-        guard let notice, requiredPairedID == nil, notice.cents != nil else { return nil }
+        guard let notice, requiredPairedID == nil else { return nil }
+        if let match = model.ledger.transferMatch(for: notice), match.incoming == incoming { return match.transfer?.id }
         let near: [BankTransfer] = model.ledger.bankTransfers.filter { model.ledger.transferAwaits($0, notice, incoming: incoming) }
         return near.count == 1 ? near[0].id : nil
     }
     /// Fill the empty side with the paired notice's account.
     private func fillOtherAccountFromPair() {
+        if amount.isEmpty, let cents = model.notice(id: pairedID)?.cents { amount = Currency.input(cents, "MYR") }
         guard let pair = model.notice(id: pairedID), let other = pair.bankAccountID,
               other != notice?.bankAccountID, let incoming = noticeIsIncoming else { return }
         if incoming { if fromID.isEmpty { fromID = other } }
@@ -1093,8 +1177,13 @@ struct BankTransferForm: View {
     @ViewBuilder private var routeSections: some View {
         Section {
             TransferRoute(from: side(fromID, sending: true), to: side(toID, sending: false), accounts: model.largestAccountsFirst,
-                          pickFrom: { picked in if picked == toID { turnAround() } else { fromID = picked } },
-                          pickTo: { picked in if picked == fromID { turnAround() } else { toID = picked } },
+                          addsCash: model.ledger.cashAccount == nil,
+                          pickFrom: { picked in
+                              if picked == Ledger.newCashID { model.addCash { fromID = $0 } } else if picked == toID { turnAround() } else { fromID = picked }
+                          },
+                          pickTo: { picked in
+                              if picked == Ledger.newCashID { model.addCash { toID = $0 } } else if picked == fromID { turnAround() } else { toID = picked }
+                          },
                           swap: notice == nil && !fromID.isEmpty && !toID.isEmpty ? { turnAround() } : nil,
                           add: { addingAccount = true })
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -1223,10 +1312,11 @@ struct BankTransferForm: View {
         } else if let notice {
             fromID = notice.kind == "incoming" || notice.kind == "unknown" ? "" : (notice.bankAccountID ?? "")
             toID = notice.kind == "incoming" ? (notice.bankAccountID ?? "") : ""
-            amount = notice.cents.map { Currency.input($0, "MYR") } ?? ""
+            let match: TransferMatch? = model.ledger.transferMatch(for: notice)
+            amount = (notice.cents ?? match?.cents).map { Currency.input($0, "MYR") } ?? ""
             date = min(notice.date, Date()); pairedID = requiredPairedID ?? ""
             // An unclear notice goes the way that fits the other half, when there is one.
-            noticeIsIncoming = notice.kind == "unknown" ? model.ledger.transferMatch(for: notice)?.incoming : notice.kind == "incoming"
+            noticeIsIncoming = notice.kind == "unknown" ? match?.incoming : notice.kind == "incoming"
             if notice.kind != "unknown" {
                 let incoming = notice.kind == "incoming"
                 existingID = suggestedExistingID(incoming: incoming) ?? ""
@@ -1263,6 +1353,7 @@ struct BankTransferForm: View {
                         fromAccountID: transfer.fromAccountID, toAccountID: transfer.toAccountID,
                         cents: transfer.cents, date: transfer.date, existingTransferID: existingID, distinctConfirmed: distinct,
                         note: transfer.note, noticeIncoming: direction)
+                    if existingID == nil { try ledger.keepCashPossible(after: transfer) }
                 }, completion: { _ in finishSave() }, failure: { error = $0.localizedDescription })
                 return
             }
@@ -1271,6 +1362,10 @@ struct BankTransferForm: View {
             model.perform(key: key, action: { ledger in
                 if !moving.isEmpty { try ledger.moveOpening(accountIDs: moving, to: transfer.date, ignoringTransferID: ignoring) }
                 try ledger.saveBankTransfer(transfer, replacing: before)
+                if before == nil {
+                    ledger.joinWaitingNotices(to: transfer.id)
+                    try ledger.keepCashPossible(after: transfer)
+                }
             }, completion: { _ in finishSave() }, failure: { failed in
                 MoonStage.shared.forgetMove()
                 error = failed.localizedDescription
@@ -1365,6 +1460,8 @@ private struct TransferRoute: View {
     let from: Side
     let to: Side
     let accounts: [BankAccount]
+    /// Cash is a choice before it has an account of its own.
+    let addsCash: Bool
     let pickFrom: (String) -> Void
     let pickTo: (String) -> Void
     /// Nil where something else says which way the money went.
@@ -1423,6 +1520,7 @@ private struct TransferRoute: View {
                     if picked == other.account?.id || reduceMotion { pick(picked) } else { withAnimation(YueJiMotion.content) { pick(picked) } }
                 })) {
                     ForEach(accounts) { Text($0.name).tag($0.id) }
+                    if addsCash { Text(tr("现金", "Cash", "Tunai")).tag(Ledger.newCashID) }
                 }
                 .pickerStyle(.inline)
                 Button(tr("添加账户", "Add account", "Tambah akaun"), systemImage: "plus") { add() }

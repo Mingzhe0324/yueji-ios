@@ -683,6 +683,29 @@ final class MoneyPlanningTests: XCTestCase {
         ledger.bankAccounts.reverse()
         XCTAssertEqual(ledger.netWorth().accounts.map(\.name), ["Maybank", "Card"], "The largest account is on top, whatever order they were added in")
         XCTAssertThrowsError(try NetWorthItem(name: "", group: .cash, cents: 1).validate())
+        // A deposit counts at what was placed, a policy only at its cash value; cover and interest are shown, never counted.
+        var deposit = NetWorthItem(name: "12-month FD", group: .fixedDeposit, cents: 1_000_000, updatedAt: day(2026, 1, 1), ratePercent: 3.65)
+        deposit.startDate = day(2026, 3, 1)
+        deposit.dueDate = day(2027, 3, 1)
+        var policy = NetWorthItem(name: "Medical card", group: .insurance, cents: 0)
+        policy.coverCents = 100_000_000
+        policy.premiumCents = 20_000
+        policy.dueDate = day(2027, 2, 1)
+        let before: Int = ledger.netWorth().total
+        try ledger.saveNetWorthItem(deposit, replacing: nil)
+        try ledger.saveNetWorthItem(policy, replacing: nil)
+        XCTAssertEqual(ledger.netWorth().total, before + 1_000_000)
+        XCTAssertEqual(deposit.interestAtMaturity, 36_500)
+        XCTAssertEqual(deposit.daysLeft(now: day(2027, 2, 27)), 2)
+        XCTAssertFalse(deposit.isStale(now: day(2026, 12, 1)), "Its value doesn't change before it matures")
+        XCTAssertEqual(try JSONDecoder().decode(NetWorthItem.self, from: JSONEncoder().encode(policy)), policy)
+        // A week before and the day before, for each.
+        let reminders = RenewalReminders.plan(ledger, now: day(2027, 1, 20))
+        XCTAssertEqual(reminders.map(\.ruleID), [policy.id, policy.id, deposit.id, deposit.id])
+        XCTAssertTrue(reminders.allSatisfy { $0.kind == "worth" })
+        XCTAssertTrue(RenewalReminders.plan(ledger, now: day(2027, 3, 2)).isEmpty)
+        deposit.dueDate = day(2026, 2, 1)
+        XCTAssertThrowsError(try deposit.validate(), "It can't mature before it was placed")
         XCTAssertTrue(NetWorthItem(name: "Old", group: .cash, cents: 1, updatedAt: day(2026, 1, 1)).isStale(now: day(2026, 6, 1)))
     }
 

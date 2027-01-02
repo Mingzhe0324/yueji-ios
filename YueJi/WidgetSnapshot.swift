@@ -198,16 +198,20 @@ enum SharedStore {
         }
         return result
     }
-    /// The App Groups a bundle's embedded provisioning profile grants. The profile is a signed file with the
-    /// property list in plain text inside it.
-    static func profileGroups(in bundle: Bundle) -> [String] {
-        guard let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let data = try? Data(contentsOf: url),
-              let start = data.range(of: Data("<?xml".utf8)),
-              let end = data.range(of: Data("</plist>".utf8), options: [], in: start.lowerBound..<data.endIndex) else { return [] }
+    /// A bundle's embedded provisioning profile: a signed file with the property list in plain text inside it.
+    static func profile(in bundle: Bundle) -> [String: Any]? {
+        guard let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision"), let data = try? Data(contentsOf: url) else { return nil }
+        return profile(data)
+    }
+    static func profile(_ data: Data) -> [String: Any]? {
+        guard let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), options: [], in: start.lowerBound..<data.endIndex) else { return nil }
         let xml: Data = data.subdata(in: start.lowerBound..<end.upperBound)
-        guard let plist = (try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil)) as? [String: Any],
-              let entitlements = plist["Entitlements"] as? [String: Any],
+        return (try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil)) as? [String: Any]
+    }
+    /// The App Groups that profile grants.
+    static func profileGroups(in bundle: Bundle) -> [String] {
+        guard let entitlements = profile(in: bundle)?["Entitlements"] as? [String: Any],
               let groups = entitlements["com.apple.security.application-groups"] as? [String] else { return [] }
         return groups
     }

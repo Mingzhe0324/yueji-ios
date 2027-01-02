@@ -60,8 +60,9 @@ struct SavingsGoalsView: View {
             }
             if model.ledger.savingsGoals.count > 1 {
                 Section {
-                    PageHeadline(title: tr("一共存了", "Set aside in all", "Jumlah disimpan"), cents: model.ledger.savingsGoals.reduce(0) { $0 + $1.balance })
-                        .pageRow(top: 12, bottom: 12)
+                    let all: Int = model.ledger.savingsGoals.reduce(0) { $0 + $1.balance }
+                    DetailCard(tool: .savings, title: tr("一共存了", "Set aside in all", "Jumlah disimpan"), figure: .cents(all)) { _ in EmptyView() }
+                        .cardRow()
                 }.listSectionSpacing(8)
             }
             ForEach(model.ledger.savingsGoals) { goal in
@@ -346,7 +347,7 @@ struct SavingsGoalEditor: View {
             if let projected, hasDeadline && projected > deadline {
                 Button(tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini")) { deadline = projected }
             }
-        } header: { Text(tr("计划", "Plan", "Pelan")).foregroundStyle(IslandTheme.quiet) } footer: { Text(planLine).foregroundStyle(IslandTheme.quiet) }
+        } header: { DashboardSectionHeader(title: tr("计划", "Plan", "Pelan")) } footer: { Text(planLine).foregroundStyle(IslandTheme.quiet) }
     }
     /// For those who would rather say it in a sentence.
     private var sentenceSection: some View {
@@ -522,7 +523,7 @@ struct SavingsGoalDetail: View {
                         .padding(.top, 12)
                     }.frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
-                Section(tr("储蓄计划", "Savings plan", "Pelan simpanan")) {
+                Section(titled: tr("储蓄计划", "Savings plan", "Pelan simpanan")) {
                     if let date = goal.deadline {
                         LabeledContent(tr("目标日期", "Deadline", "Tarikh sasaran"), value: dateLabel(date))
                         let count = SavingsPlanMath.installments(until: date, from: Date())
@@ -535,7 +536,7 @@ struct SavingsGoalDetail: View {
                     if let monthly = goal.monthlyContribution { LabeledContent(tr("计划每月存入", "Planned monthly", "Simpanan bulanan"), value: money(monthly)) }
                     Button(tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan")) { editing = true }
                 }
-                Section(tr("储蓄记录", "Savings history", "Sejarah simpanan")) {
+                Section(titled: tr("储蓄记录", "Savings history", "Sejarah simpanan")) {
                     if goal.entries.isEmpty { Text(tr("记录第一笔存入吧。", "Record your first contribution.", "Rekod simpanan pertama anda.")) }
                     ForEach(goal.entries.reversed()) { entry in
                         HStack {

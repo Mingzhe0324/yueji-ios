@@ -345,6 +345,8 @@ struct RestoredLedgerFeedback {
         // Edits, matched payments and restores move expected payments; reminders follow.
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
+        Task { await HealthReminders.sync() }
+        Task { await SigningReminders.sync() }
         let days: WrittenDays = writtenDays
         Task { await MoonReminderKeeper.shared.sync(days) }
         // Opening the app on a new day or month moves the widget's figures even without a change.
@@ -591,6 +593,11 @@ enum PreviewExtras {
     }
     /// The kinds of account people keep: two banks, a wallet, cash, money abroad, and a place the app has no logo for.
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        // -previewSigning N: the signature ends in N days; -1 is yesterday.
+        if UserDefaults.standard.object(forKey: "previewSigning") != nil {
+            let end: Date = Date().addingTimeInterval(Double(UserDefaults.standard.integer(forKey: "previewSigning") == 99 ? -1 : UserDefaults.standard.integer(forKey: "previewSigning")) * 86_400 + 3_600)
+            AppSigning.current = AppSigning(signed: end.addingTimeInterval(-7 * 86_400), ends: end)
+        }
         trips(&ledger, day)
         // Only for pictures: the unit tests check the app's own sample.
         let big: Bool = UserDefaults.standard.bool(forKey: "previewBig") || UserDefaults.standard.integer(forKey: "previewYear") > 0
@@ -659,6 +666,15 @@ enum PreviewExtras {
                 try? ledger.resolveOwnAccountTransfer(noticeIDs: ["half-tng"], fromAccountID: "tour-maybank", toAccountID: "tour-tng", cents: 10_000, date: moved.addingTimeInterval(5))
             }
         }
+        if UserDefaults.standard.bool(forKey: "previewHalfSpent"), let i = ledger.tngNotices.firstIndex(where: { $0.id == "half-rhb" }) {
+            ledger.expenses.append(Expense(bankAccountID: "tour-maybank", id: "half-spent", merchant: "LEE MEI LING", cents: 10_000, date: ledger.tngNotices[i].date, category: "其他", source: "Maybank"))
+            ledger.tngNotices[i].kind = "payment"; ledger.tngNotices[i].status = "recorded"; ledger.tngNotices[i].expenseID = "half-spent"
+        }
+        var deposit = NetWorthItem(id: "fd-1", name: "Maybank 12-month FD", group: .fixedDeposit, cents: 1_000_000, ratePercent: 3.65)
+        deposit.startDate = day(345); deposit.dueDate = day(-20)
+        var policy = NetWorthItem(id: "ins-1", name: "AIA medical card", group: .insurance, cents: 0)
+        policy.coverCents = 100_000_000; policy.premiumCents = 21_000; policy.premiumYearly = false; policy.dueDate = day(-45)
+        ledger.netWorthItems += [deposit, policy, NetWorthItem(id: "pl-1", name: "SPayLater", group: .payLater, cents: 42_000, monthlyCents: 14_000)]
         if UserDefaults.standard.bool(forKey: "previewHeld") {
             let rows: [(String, String, Int, Int)] = [("held-1", "Amy", 5_000, 1), ("held-2", "Mei Ling", 12_000, 4)]
             for row in rows {
@@ -1084,6 +1100,19 @@ struct PreviewScreens: View {
         case "backupdetails": BackupDetailsView()
         case "anyfriend": NavigationStack { FriendDetailView(key: UserDefaults.standard.string(forKey: "previewFriend") ?? "amy") }
         case "halfout": NavigationStack { NoticePage(id: "half-rhb") }
+        case "healthempty": NavigationStack { BodyHealthView() }
+        case "signing": NavigationStack { SigningView() }
+        case "found": NavigationStack { List { ToolSearchResults(query: UserDefaults.standard.string(forKey: "previewQuery") ?? "car", badges: [:], openTool: { _ in }, openPage: { _ in }) }.yuejiDashboardSurface().navigationTitle("Tools") }
+        case "bodyhealth": HealthStage { NavigationStack { BodyHealthView() } }
+        case "healthreport": HealthStage { NavigationStack { HealthReportView(id: "preview-2") } }
+        case "healthresult": HealthStage { NavigationStack { HealthStage<EmptyView>.result } }
+        case "healthcheck": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft(HealthReader.read(HealthStage<EmptyView>.lines))) }
+        case "healthtype": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft()) }
+        case "worthpage": NavigationStack { NetWorthItemDetail(id: "fd-1") }
+        case "worthdebt": NavigationStack { NetWorthItemDetail(id: UserDefaults.standard.string(forKey: "previewAccount") ?? model.ledger.netWorthItems.first { $0.group.isLiability }?.id ?? "") }
+        case "worthnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: nil) }
+        case "worthfd": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "fd-1" }) }
+        case "worthins": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "ins-1" }) }
         case "halfin": NavigationStack { NoticePage(id: "half-tng") }
         case "incomingrefund": NavigationStack { NoticePage(id: "more-n2", initialPurpose: "refund") }
         case "recorded": NavigationStack { TNGNoticeView(id: "more-n3") }
@@ -1153,9 +1182,9 @@ struct PreviewScreens: View {
         case "filter": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { LedgerFilterEditor(value: LedgerFilter()) { _ in } }
         case "savededit": NavigationStack { ExpenseDetailView(id: "tour-e4", embeddedInNavigation: true) }.ledgerFeedback()
             .task { try? await Task.sleep(for: .seconds(2)); model.didFinishLaunch = true; if let e = model.expense(id: "tour-e4") { model.showSaved(message: SavedWords.payment(e, hidden: false), detail: SavedWords.afterPayment(e, ledger: model.ledger, hidden: false), moment: .saved(cents: e.cents), edit: e) } }
-        case "about": SettingsView(guideDestination: "about")
-        case "looks": SettingsView(guideDestination: "appearance")
-        case "backups": SettingsView(guideDestination: "backup")
+        case "about": SettingsView(page: .about)
+        case "looks": SettingsView(page: .appearance)
+        case "backups": SettingsView(page: .backup, onClose: {})
         case "duplicates", "duplicatesfull": NavigationStack { DuplicateReviewView() }
         case "screenshots": NavigationStack { TransactionScreenshotBatchView() }
         case "automation": NavigationStack { AutomationSetupView() }
@@ -2594,5 +2623,48 @@ struct PreviewSplit: View {
             Form { ReceiptSplitSections(split: $split, total: 35_000, date: Date()) }
                 .yuejiListSurface().navigationTitle("RM350.00").navigationBarTitleDisplayMode(.inline)
         }
+    }
+}
+
+/// Two made-up reports, read from lines as a lab prints them.
+struct HealthStage<Page: View>: View {
+    @State private var ready = false
+    @ViewBuilder let page: () -> Page
+    var body: some View {
+        Group { if ready { page() } else { Color(uiColor: .systemGroupedBackground) } }.task {
+            guard !ready else { return }
+            BodyHealthStore.shared.show(HealthStage<EmptyView>.sample); ready = true
+        }
+    }
+}
+extension HealthStage where Page == EmptyView {
+    static var lines: [String] {
+        ["Contoh Diagnostic Laboratory", "Collected: 05/11/2026", "Glucose, Fasting  5.9  mmol/L  3.9 - 6.0", "HbA1c  6.0  %  < 5.7", "Total Cholesterol  6.4  mmol/L  < 5.2",
+         "HDL Cholesterol  1.3  mmol/L  > 1.0", "LDL Cholesterol  4.3  mmol/L  < 3.4", "Triglycerides  1.5  mmol/L  < 1.7", "ALT (SGPT)  62  U/L  < 50", "AST (SGOT)  31  U/L  < 40", "Albumin  44  g/L  35 - 50",
+         "Creatinine  88  umol/L  62 - 106", "eGFR  96  mL/min/1.73m2  > 90", "Sodium  141  mmol/L  135 - 145", "Potassium  4.2  mmol/L  3.5 - 5.1", "Blood pressure 128/82", "BMI 24.6",
+         "Haemoglobin  14.2  g/dL  13.0 - 18.0", "White Blood Cells  7.2  x10^9/L  4.0 - 11.0", "Platelets  250  x10^9/L  150 - 410", "Vitamin D  42  nmol/L  > 75", "TSH  2.1  mIU/L  0.27 - 4.20"]
+    }
+    static var sample: HealthData {
+        var data = HealthData()
+        let found = HealthReader.read(lines)
+        var new = HealthReport(date: found.date ?? Date(), place: found.place, results: found.results)
+        new.id = "preview-2"
+        var old = new
+        old.id = "preview-1"; old.date = Calendar.app.date(byAdding: .month, value: -24, to: new.date) ?? new.date
+        for index in old.results.indices {
+            if old.results[index].test == "ldl" { old.results[index].value = 4.9 }
+            if old.results[index].test == "hba1c" { old.results[index].value = 5.6 }
+        }
+        if UserDefaults.standard.bool(forKey: "previewWritten") {
+            new.summary = "Your LDL cholesterol is still high at 4.3 mmol/L, though lower than last time. Your three-month sugar has crept up to 6.0 %, which is worth acting on now."
+            new.suggestions = ["Swap nasi lemak for soup noodles on weekdays.", "Walk for 15 minutes after dinner.", "Ask your doctor whether to test your cholesterol again in 3 months."]
+            new.language = AppLanguage.code
+        }
+        data.save(old); data.save(new)
+        return data
+    }
+    static var result: HealthResultView {
+        let report: HealthReport = sample.latest ?? HealthReport(date: Date())
+        return HealthResultView(result: report.results.first { $0.test == "ldl" } ?? report.results[0], report: report)
     }
 }

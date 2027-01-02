@@ -476,7 +476,7 @@ struct ChargeWatchView: View {
                                 }
                         }
                     } header: {
-                        Text(kind.title).foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: kind.title)
                     } footer: {
                         Text(kind.explanation).foregroundStyle(IslandTheme.quiet)
                     }
@@ -571,7 +571,7 @@ struct MonthlyReviewView: View {
                             ReadingRow(label: tr("本机 AI 正在写小结…", "On-device AI is writing a summary…", "AI pada peranti sedang menulis ringkasan…"), size: 56)
                         }
                     } header: {
-                        Text(tr("小结", "Summary", "Ringkasan")).foregroundStyle(IslandTheme.quiet)
+                        DashboardSectionHeader(title: tr("小结", "Summary", "Ringkasan"))
                     } footer: {
                         Text(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik.")).foregroundStyle(IslandTheme.quiet)
                     }
@@ -594,9 +594,9 @@ struct MonthlyReviewView: View {
                     }
                     LabeledContent(tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"), value: "\(review.quietDays) / \(review.days)")
                 } header: {
-                    if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")).foregroundStyle(IslandTheme.quiet) }
+                    if review.budget > 0 || review.income > 0 { DashboardSectionHeader(title: tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
                 }
-                Section(tr("分类", "Categories", "Kategori")) {
+                Section(titled: tr("分类", "Categories", "Kategori")) {
                     let largest: Int = review.categories.map(\.cents).max() ?? 1
                     ForEach(review.categories) { part in
                         ShareRow(symbol: model.ledger.categorySymbol(part.id), color: model.ledger.categoryTint(part.id), title: part.name,
@@ -607,7 +607,7 @@ struct MonthlyReviewView: View {
                     }
                 }
                 if !review.merchants.isEmpty {
-                    Section(tr("花得最多的商家", "Top shops", "Kedai utama")) {
+                    Section(titled: tr("花得最多的商家", "Top shops", "Kedai utama")) {
                         ForEach(review.merchants) { part in
                             RecordRow(symbol: model.ledger.categorySymbol(part.category), color: model.ledger.categoryTint(part.category), title: part.name) {
                                 Text(money(part.cents))
@@ -619,7 +619,7 @@ struct MonthlyReviewView: View {
                         }
                     }
                 }
-                Section(tr("最大的几笔", "Largest purchases", "Pembelian terbesar")) {
+                Section(titled: tr("最大的几笔", "Largest purchases", "Pembelian terbesar")) {
                     ForEach(review.largest) { entry in
                         NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
                             RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {

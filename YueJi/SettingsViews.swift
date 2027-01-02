@@ -13,7 +13,8 @@ struct LedgerDocument: FileDocument {
 struct SettingsView: View {
     @Environment(\.locale) private var uiLocale
     @State private var showingUsageGuide = false
-    var guideDestination: String? = nil
+    /// Set when one page opens by itself, from the search on Tools.
+    var page: SettingsPage? = nil
     /// Set when Settings opens as a sheet from the Overview's gear button.
     var onClose: (() -> Void)? = nil
     @EnvironmentObject var model: LedgerModel
@@ -41,45 +42,29 @@ struct SettingsView: View {
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
-            if guideDestination == "appearance" { appearancePage }
-            else if guideDestination == "categories" { CategoriesView() }
-            else if guideDestination == "backup" { backupPage }
-            else if guideDestination == "about" { aboutPage }
-            else {
+            Group {
+            if let page {
+                destination(page).toolbar { closing }
+            } else {
             List {
                 Section {
                     AccountSettingsCard()
                     AccountSecurityRow()
                 }
                 Section {
-                    NavigationLink { appearancePage } label: {
-                        IslandRowLabel(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender, value: languageName)
-                    }
-                    NavigationLink { NotificationSettingsView() } label: {
-                        IslandRowLabel(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), symbol: "bell.fill", color: IslandPalette.pumpkin, value: reminderState)
-                    }
+                    row(.appearance, value: languageName)
+                    row(.notifications, value: reminderState)
                 }
                 Section {
-                    NavigationLink { AutomationSetupView() } label: {
-                        IslandRowLabel(title: tr("自动记账", "Automatic recording", "Rekod automatik"), symbol: "bolt.fill", color: IslandPalette.lagoon, value: waitingReview)
-                    }
-                    NavigationLink { CategoriesView() } label: {
-                        IslandRowLabel(title: tr("消费分类", "Spending categories", "Kategori belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky, value: String(categories.count + model.ledger.customCategories.count))
-                    }
-                    NavigationLink { RatesView() } label: {
-                        IslandRowLabel(title: tr("外币记账", "Foreign currency", "Mata wang asing"), symbol: "globe", color: IslandPalette.mint, value: savedCurrencies)
-                    }
-                    NavigationLink { AIFeaturesSettingsView() } label: {
-                        IslandRowLabel(title: tr("AI 功能", "AI features", "Ciri AI"), symbol: "sparkles", color: IslandPalette.leaf, value: Self.onOff(aiCategories))
-                    }
+                    row(.automation, value: waitingReview)
+                    row(.categories, value: String(categories.count + model.ledger.customCategories.count))
+                    row(.rates, value: savedCurrencies)
+                    row(.ai, value: Self.onOff(aiCategories))
                 }
                 Section {
-                    NavigationLink { backupPage } label: {
-                        IslandRowLabel(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), symbol: "externaldrive.fill", color: IslandPalette.lavender, value: backupState, alert: backupFailing)
-                    }
-                    NavigationLink { aboutPage } label: {
-                        IslandRowLabel(title: tr("关于月记", "About YueJi", "Tentang YueJi"), symbol: "info.circle.fill", color: IslandPalette.pebble, value: installedVersion)
-                    }
+                    row(.backup, value: backupState, alert: backupFailing)
+                    if let term = SigningTerm.current() { row(.signing, value: term.left, alert: term.due) }
+                    row(.about, value: installedVersion)
                     Button { showingUsageGuide = true } label: {
                         HStack(spacing: 8) {
                             IslandRowLabel(title: tr("使用指南", "Getting started", "Panduan penggunaan"), symbol: "book.fill", color: IslandPalette.mint)
@@ -89,19 +74,40 @@ struct SettingsView: View {
                     }
                 }
             }.yuejiListSurface().navigationTitle(tr("设置", "Settings", "Tetapan"))
-                .toolbar {
-                    if let onClose {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { onClose() }
-                        }
-                    }
-                }
+                .toolbar { closing }
+            }
+            }
                 .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "YueJi-\(monthKey(Date()))") { if case .failure(let e) = $0 { model.error = e.localizedDescription } }
                 .sheet(isPresented: $showingUsageGuide) { UsageGuideView().yuejiSheetSurface().ledgerFeedback(modal: true) }
                 .sheet(item: $restorePreview) { preview in
                     RestorePreviewView(preview: preview) { loadBackups() }.ledgerFeedback(modal: true)
                 }
+        }
+    }
+    @ToolbarContentBuilder private var closing: some ToolbarContent {
+        if let onClose {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { onClose() }
             }
+        }
+    }
+    private func row(_ page: SettingsPage, value: String?, alert: Bool = false) -> some View {
+        NavigationLink { destination(page) } label: {
+            IslandRowLabel(title: page.title, symbol: page.symbol, color: page.color, value: value, alert: alert)
+        }
+        .accessibilityIdentifier("settings." + page.rawValue)
+    }
+    @ViewBuilder private func destination(_ page: SettingsPage) -> some View {
+        switch page {
+        case .appearance: appearancePage
+        case .notifications: NotificationSettingsView()
+        case .automation: AutomationSetupView()
+        case .categories: CategoriesView()
+        case .rates: RatesView()
+        case .ai: AIFeaturesSettingsView()
+        case .backup: backupPage
+        case .signing: SigningView()
+        case .about: aboutPage
         }
     }
     // What each row is set to, at its end: nothing has to be opened to know it.
@@ -164,7 +170,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
             } header: {
-                Text(tr("动画", "Motion", "Gerakan")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("动画", "Motion", "Gerakan"))
             } footer: {
                 Text(tr("开启系统“减弱动态效果”或低电量模式时，动画会自动减少。", "Animations are reduced automatically with Reduce Motion or Low Power Mode.", "Animasi dikurangkan secara automatik dengan Kurangkan Gerakan atau Mod Kuasa Rendah.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -173,7 +179,7 @@ struct SettingsView: View {
                 Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
                 if sounds || haptics { FeedbackSamples().padding(.vertical, 6) }
             } header: {
-                Text(tr("声音与触感", "Sound & touch", "Bunyi & sentuhan")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("声音与触感", "Sound & touch", "Bunyi & sentuhan"))
             } footer: {
                 Text(tr("金额越大，声音越低沉，触感越厚重。声音会听从 iPhone 的静音开关，也不会打断你的音乐。", "The more money it was, the deeper it sounds and the heavier it feels. Sounds obey your iPhone's silent switch and never stop your music.", "Lebih besar jumlahnya, lebih dalam bunyinya dan lebih berat rasanya. Bunyi mengikut suis senyap iPhone dan tidak menghentikan muzik anda.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -241,7 +247,7 @@ struct SettingsView: View {
                                    value: String(max(0, news.count - WhatsNew.fresh)))
                 }
             } header: {
-                Text(tr("新功能", "What's new", "Yang baharu")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("新功能", "What's new", "Yang baharu"))
             }
             Section {
                 let group: String? = SharedStore.connectedGroup
@@ -346,7 +352,7 @@ struct WhatsNew: Identifiable {
     let color: Color
     let title: String
     let detail: String
-    var id: String { symbol }
+    var id: String { title }
     private static var iconDetail: String {
         let detail: String = tr("在主屏幕按住月记的图标：记一笔、记收入、转账或扫描小票。宽的小组件上也有这四个按钮。", "Hold the YueJi icon on the Home Screen: add an entry, income or a transfer, or scan a receipt. The wide widget has the same four buttons.", "Tekan lama ikon YueJi di Skrin Utama: tambah rekod, pendapatan atau pindahan, atau imbas resit. Widget lebar juga ada empat butang itu.")
         if IconShortcut.listening { return detail }
@@ -356,8 +362,24 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "arrow.left.arrow.right", color: IslandPalette.leaf, title: tr("一笔转账，两条通知", "One transfer, two notices", "Satu pindahan, dua notifikasi"),
-                  detail: tr("从 RHB 转到 TNG，两边都会通知。月记会把它们配成一对，点一下就关联，不会重复计算。RHB 的 DuitNow 通知也能看懂了。", "Moving money from RHB to TNG makes two notices. YueJi pairs them: one tap links them and nothing is counted twice. RHB's DuitNow notices are understood now too.", "Memindahkan wang dari RHB ke TNG menghasilkan dua notifikasi. YueJi memadankannya: satu ketikan memautkannya dan tiada yang dikira dua kali. Notifikasi DuitNow RHB kini difahami juga.")),
+        [WhatsNew(symbol: "cross.case.fill", color: IslandPalette.berry, title: tr("体检报告读得更准", "Health reports read more carefully", "Laporan kesihatan dibaca dengan lebih teliti"),
+                  detail: tr("看起来在范围外的结果，月记会先给你看报告上的那一行，你核对后才计分。旧报告请删除后再读一次。", "When a result looks outside its range, YueJi first shows you the line on your report, and counts it only once you have checked it. Delete an older report and read it again.", "Apabila satu keputusan nampak di luar julat, YueJi menunjukkan baris pada laporan dahulu dan hanya mengiranya selepas anda semak. Padam laporan lama dan baca semula.")),
+         WhatsNew(symbol: "rectangle.stack.fill", color: IslandPalette.sky, title: tr("每一页同一个样子", "Every page works the same way", "Setiap halaman sama caranya"),
+                  detail: tr("报销、账单、旅行、人、收入、资产和账目详情都和账户详情一样：上面一张卡片，下面是按钮；右上角的铅笔是编辑，删除在最下面。", "Reimbursements, bills, trips, people, income, assets and entries now look like an account's page: a card on top, the buttons under it, the pencil in the corner to edit, and Delete at the end.", "Tuntutan, bil, perjalanan, orang, pendapatan, aset dan rekod kini seperti halaman akaun: kad di atas, butang di bawahnya, pensel di penjuru untuk edit, dan Padam di hujung.")),
+         WhatsNew(symbol: "building.columns.fill", color: IslandPalette.leaf, title: tr("账户页整理好了", "A tidier Accounts tab", "Tab Akaun yang lebih kemas"),
+                  detail: tr("用上面的按钮只看账户、资产、负债或进出。添加资产或负债就像记一笔账：先填金额，再点种类。停车助手在工具页。", "The chips at the top show only accounts, assets, liabilities or activity. Adding an asset or a debt works like adding an expense: the amount first, then tap what it is. Parking is on Tools.", "Cip di atas menunjukkan akaun, aset, liabiliti atau aktiviti sahaja. Menambah aset atau hutang seperti menambah belanja: amaun dahulu, kemudian ketik jenisnya. Parkir ada di Alat.")),
+         WhatsNew(symbol: "arrow.clockwise", color: IslandPalette.sky, title: tr("该刷新时提醒你", "Reminded before it stops opening", "Diingatkan sebelum ia berhenti dibuka"),
+                  detail: tr("设置里可以看到月记还能打开几天。到期前两天和前一天会提醒你用 AltStore 刷新；刷新后回来点一下“我今天刷新了”。", "Settings shows how many more days YueJi opens. Two days and one day before, it reminds you to refresh it in AltStore; afterwards tap I refreshed it today.", "Tetapan menunjukkan berapa hari lagi YueJi boleh dibuka. Dua hari dan sehari sebelumnya, ia mengingatkan anda untuk menyegarkannya dalam AltStore; selepas itu ketik Saya segarkan hari ini.")),
+         WhatsNew(symbol: "magnifyingglass", color: IslandPalette.mint, title: tr("搜索工具和设置", "Search tools and settings", "Cari alat dan tetapan"),
+                  detail: tr("在工具页输入一个词，例如“验血”“备份”“停车”，就能直接打开。三种语言都可以。", "On Tools, type a word such as blood, backup or parking and open it straight away. All three languages work.", "Di Alat, taip perkataan seperti darah, sandaran atau parkir dan buka terus. Ketiga-tiga bahasa boleh digunakan.")),
+         WhatsNew(symbol: "stethoscope", color: IslandPalette.berry, title: tr("身体健康", "Body health", "Kesihatan badan"),
+                  detail: tr("在工具里选验血或体检的 PDF，月记会列出每项结果、给总分和建议，并提醒你下次体检。报告只在 iPhone 上读取，不会同步到云端。", "In Tools, choose the PDF of a blood test or body check. YueJi lists every result, gives a score and suggestions, and reminds you of the next check. Reports are read on your iPhone and never go to cloud sync.", "Di Alat, pilih PDF ujian darah atau pemeriksaan badan. YueJi menyenaraikan setiap keputusan, memberi skor dan cadangan, serta mengingatkan pemeriksaan seterusnya. Laporan dibaca pada iPhone anda dan tidak disegerakkan ke awan.")),
+         WhatsNew(symbol: "arrow.left.arrow.right", color: IslandPalette.leaf, title: tr("一笔转账，两条通知", "One transfer, two notices", "Satu pindahan, dua notifikasi"),
+                  detail: tr("自己的账户之间转账，两家银行都会通知。不管是哪家银行、先后顺序，月记都会找出另一边，合成一笔，只算一次。同一个名字确认过一次，以后自动合并。", "Moving money between your own accounts makes two notices. Whichever banks they are and whichever comes first, YueJi finds the other half and counts the money once. Confirm a name as yours once, and the next ones join by themselves.", "Memindahkan wang antara akaun sendiri menghasilkan dua notifikasi. Tidak kira bank mana atau yang mana dahulu, YueJi mencari separuh lagi dan mengira wang sekali sahaja. Sahkan satu nama sekali, dan yang berikutnya bergabung sendiri.")),
+         WhatsNew(symbol: "scalemass.fill", color: IslandPalette.mint, title: tr("资产与负债", "Assets and liabilities", "Aset dan liabiliti"),
+                  detail: tr("账户页现在直接显示资产、负债和净资产，并列出每一项。可以记定期存款、保险、黄金、押金、个人贷款和先买后付；定存和保费到期前会提醒。", "The Accounts tab now shows your assets, liabilities and net worth, and lists each one. Fixed deposits, insurance, gold, deposits paid, personal loans and pay later have their own types, with a reminder before a deposit matures or a premium is due.", "Tab Akaun kini menunjukkan aset, liabiliti dan nilai bersih anda, serta menyenaraikan setiap satu. Deposit tetap, insurans, emas, deposit dibayar, pinjaman peribadi dan bayar kemudian ada jenisnya sendiri, dengan peringatan sebelum deposit matang atau premium perlu dibayar.")),
+         WhatsNew(symbol: "banknote.fill", color: IslandPalette.mint, title: tr("收款和转账都能选现金", "Cash wherever money goes", "Tunai di mana-mana"),
+                  detail: tr("别人给你现金，收款账户直接选“现金”。转账的两边也能选现金；还没有现金账户时会自动建立。", "When someone hands you cash, choose Cash as the account it goes into. A transfer can go from or to Cash too, and the Cash account is made for you the first time.", "Apabila orang memberi anda tunai, pilih Tunai sebagai akaun penerima. Pindahan juga boleh dari atau ke Tunai, dan akaun Tunai dibuat untuk anda pada kali pertama.")),
          WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.sky, title: tr("每个用途只出现一次", "Every answer once", "Setiap jawapan sekali sahaja"),
                   detail: tr("确认一笔钱的用途时，所有选择都在同一处，不再有重复的按钮。", "When you confirm what money was for, all the choices are in one place and no button appears twice.", "Apabila mengesahkan tujuan wang, semua pilihan ada di satu tempat dan tiada butang berulang.")),
          WhatsNew(symbol: "banknote.fill", color: IslandPalette.mint, title: tr("ATM 存取现金", "Cash in and out at the ATM", "Tunai masuk dan keluar di ATM"),
@@ -466,7 +488,7 @@ struct AutomationSetupView: View {
                     IslandRowLabel(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
                 }
             } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")).foregroundStyle(IslandTheme.quiet) }
-            Section(tr("已收到的付款", "Payments received", "Bayaran diterima")) {
+            Section(titled: tr("已收到的付款", "Payments received", "Bayaran diterima")) {
                 NavigationLink { LedgerReviewQueue() } label: {
                     IslandRowLabel(title: tr("需要核对", "Needs review", "Perlu semakan"), symbol: "checklist", color: IslandPalette.pumpkin, value: "\(model.readIndex.reviewItems.count)")
                 }

@@ -141,13 +141,13 @@ struct MarketLinkPicker: View {
                     }
                 }
                 if !suggested.isEmpty {
-                    Section(tr("可能是", "Likely matches", "Padanan mungkin")) {
+                    Section(titled: tr("可能是", "Likely matches", "Padanan mungkin")) {
                         ForEach(suggested) { item in row(item) }
                     }
                 }
                 if listed.isEmpty && !market.items.isEmpty { MarketNoMatches() }
                 if !listed.isEmpty {
-                    Section(tr("全部官方商品", "All official items", "Semua item rasmi")) {
+                    Section(titled: tr("全部官方商品", "All official items", "Semua item rasmi")) {
                         ForEach(listed) { item in row(item) }
                     }
                 }
@@ -220,7 +220,7 @@ struct MarketPricesView: View {
                         MarketItemRow(item: item, quote: latest[item.code], previous: market.snapshot?.previous[item.code])
                     }
                 } header: {
-                    Text(tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))"))
                 }
             }
         }

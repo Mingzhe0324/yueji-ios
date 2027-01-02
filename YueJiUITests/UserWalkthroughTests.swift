@@ -107,6 +107,7 @@ final class UserWalkthroughTests: XCTestCase {
         ("tools.savings", "Savings goals"), ("tools.challenges", "Challenges"), ("tools.debtPayoff", "Debt payoff"),
         ("tools.moneyHealth", "Money health"), ("tools.netWorth", "Net worth"), ("tools.forecast", "Month-end forecast"),
         ("tools.market", "Investments"), ("tools.taxRelief", "Tax relief"), ("tools.warranties", "Warranties"),
+        ("tools.bodyHealth", "Body health"),
     ]
 
     private func walkTools() {
@@ -129,7 +130,7 @@ final class UserWalkthroughTests: XCTestCase {
         walkOpen("Transfer", app.buttons["bankAccount.transfer"].firstMatch)
         walkOpen("Add account", app.buttons["bankAccount.add"].firstMatch)
         walkOpen("Accounts › Investments", app.buttons["bankAccount.investments"].firstMatch)
-        walkOpen("Accounts › Parking assistant", app.buttons["bankAccount.parking"].firstMatch)
+        walkOpen("Asset or debt", app.buttons["netWorth.add"].firstMatch)
     }
 
     private func walkFriends() {

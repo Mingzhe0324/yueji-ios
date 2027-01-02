@@ -104,7 +104,7 @@ struct RefundsView: View {
         let _ = uiLocale.identifier
         Form {
             if let e = expense {
-                Section(e.merchant) {
+                Section(titled: e.merchant) {
                     LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: e.cents, direction: .outgoing) }
                     LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(e.refunded))
                     ForEach(model.ledger.tngNotices.filter { $0.expectedRefundExpenseID == e.id && $0.status == "pending" }) { refund in
@@ -148,9 +148,9 @@ struct RefundsView: View {
                         } catch { self.error = error.localizedDescription }
                     }.disabled(e.cents == e.refunded || (e.paidByFriend != nil && refundReceivedByMe && refundAccountID == nil) || model.isWorking("refund-" + expenseID))
                 } header: {
-                    Text(tr("新增退款", "Add refund", "Tambah bayaran balik")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("新增退款", "Add refund", "Tambah bayaran balik"))
                 } footer: { Text(tr("默认按比例分摊，也可以自己填。对方已经还过的部分，要退给他们。", "Shared in proportion unless you type the amounts. What others already paid you back goes back to them.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar orang lain dipulangkan kepada mereka.")).foregroundStyle(IslandTheme.quiet) }
-                Section(tr("退款历史", "Refund history", "Sejarah bayaran balik")) {
+                Section(titled: tr("退款历史", "Refund history", "Sejarah bayaran balik")) {
                     ForEach(e.refunds ?? []) { r in
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
@@ -175,7 +175,7 @@ struct RefundsView: View {
                     }
                 }
                 if e.paidByFriend == nil && e.refunded > 0 {
-                    Section(tr("退回对方", "Return to others", "Pulangkan kepada mereka")) {
+                    Section(titled: tr("退回对方", "Return to others", "Pulangkan kepada mereka")) {
                         ForEach(e.shares.filter { $0.refunded > 0 }) { share in
                             let due = max(0, -model.ledger.outstanding(expense: e, share: share))
                             if due > 0 {
@@ -322,7 +322,7 @@ struct FuelCalculatorView: View {
     var body: some View {
         let _ = uiLocale.identifier
         Form {
-            Section(tr("行程估算", "Trip estimate", "Anggaran perjalanan")) {
+            Section(titled: tr("行程估算", "Trip estimate", "Anggaran perjalanan")) {
                 NamedTextField(title: tr("总里程 km（往返请填合计）", "Total km (include return trip)", "Jumlah km (termasuk pergi balik)"), text: $distance, hint: "0")
                 NamedTextField(title: tr("油耗 L / 100 km", "Fuel use L / 100 km", "Penggunaan L / 100 km"), text: $consumption, hint: "0")
                 Toggle(tr("自动获取官方油价", "Automatic official fuel price", "Harga minyak rasmi automatik"), isOn: $autoPrice)
@@ -347,7 +347,7 @@ struct FuelCalculatorView: View {
             }
             if let total = estimate {
                 let values = equalShares(total: total, count: friends, includeMe: includeMe)
-                Section(tr("估算结果", "Estimated cost", "Kos anggaran")) {
+                Section(titled: tr("估算结果", "Estimated cost", "Kos anggaran")) {
                     LabeledContent(tr("合计", "Total", "Jumlah"), value: money(total))
                     ForEach(values.indices, id: \.self) { index in
                         let typed: String = names[index].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -364,7 +364,7 @@ struct FuelCalculatorView: View {
                     ShareLink(item: shareText(total: total, values: values)) { Label(tr("分享估算", "Share estimate", "Kongsi anggaran"), systemImage: "square.and.arrow.up") }
                 }
             } else { Text(tr("填入有效里程、油耗和油价后显示结果。", "Enter valid distance, fuel use and price to calculate.", "Isi jarak, penggunaan dan harga sah untuk mengira.")) }
-            Section(tr("常用行程资料", "Trip defaults", "Tetapan perjalanan")) {
+            Section(titled: tr("常用行程资料", "Trip defaults", "Tetapan perjalanan")) {
                 Button(tr("保存油耗、油价和同行的人", "Save fuel use, price and companions", "Simpan penggunaan minyak, harga dan penumpang")) {
                     do {
                         let defaults = TripDefaults(consumption: consumption, price: price, companions: Array(names.prefix(friends)), includeDriver: includeMe)
@@ -434,7 +434,7 @@ struct AutomationStatusView: View {
         List {
             PendingBookkeepingCard()
             if !recoveryInputs.isEmpty || recoveryError != nil || unreadableInputs > 0 {
-                Section(tr("还没保存的账目", "Entries waiting to save", "Rekod menunggu untuk disimpan")) {
+                Section(titled: tr("还没保存的账目", "Entries waiting to save", "Rekod menunggu untuk disimpan")) {
                     if !recoveryInputs.isEmpty {
                         LabeledContent(tr("等待保存", "Waiting to save", "Menunggu untuk disimpan"), value: String(recoveryInputs.count))
                         Text(tr("资料已保留，打开月记时会再次尝试。你也可以现在重试。", "The details are kept for another attempt when you open YueJi. You can also retry now.", "Butiran disimpan untuk dicuba semula apabila YueJi dibuka. Anda juga boleh cuba sekarang."))
@@ -489,7 +489,7 @@ struct AutomationStatusView: View {
                     }.padding(.vertical, 4)
                 }
             } header: {
-                Text(tr("最近记录", "Recent activity", "Aktiviti terkini")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("最近记录", "Recent activity", "Aktiviti terkini"))
             } footer: {
                 Text(tr("这里只显示月记收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by YueJi appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima YueJi dipaparkan. Semak Pintasan jika transaksi tiada.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -540,17 +540,16 @@ struct FriendSpendingView: View {
                            choices: [(true, tr("全部月份", "All months", "Semua bulan")), (false, tr("按月", "By month", "Mengikut bulan"))])
                     .pageRow(top: 3, bottom: 3)
                 if !allMonths { MonthPicker(month: $month).pageRow() }
-                PageHeadline(title: tr("净消费份额", "Net spending share", "Bahagian belanja bersih"), cents: breakdown.net) {
+                DetailCard(symbol: "chart.pie.fill", color: IslandPalette.sky, title: tr("净消费份额", "Net spending share", "Bahagian belanja bersih"), figure: .cents(breakdown.net)) { _ in
                     if breakdown.refunds > 0 {
-                        Text(tr("已扣退款 ", "After refunds of ", "Selepas bayaran balik ") + money(breakdown.refunds))
-                            .font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
+                        Text(tr("已扣退款 ", "After refunds of ", "Selepas bayaran balik ") + money(breakdown.refunds)).monospacedDigit()
                     }
                 }
                 // Hidden until known, and a view of its own then, so it never rolls up from zero.
                 .id(loadedQuery == nil).opacity(loadedQuery == nil ? 0 : 1)
-                .pageRow(top: 8, bottom: 12)
+                .cardRow()
             }.listSectionSpacing(8)
-            Section(tr("分别花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
+            Section(titled: tr("分别花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
                 if breakdown.net == 0 { Text(tr("暂无净消费", "No net spending", "Tiada belanja bersih")).foregroundStyle(IslandTheme.quiet) }
                 ForEach(rankedCategories, id: \.self) { category in
                     let n: Int = breakdown.categories[category] ?? 0
@@ -570,7 +569,7 @@ struct FriendSpendingView: View {
                     }
                 }
             } header: {
-                Text(tr("消费明细", "Spending entries", "Butiran belanja")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("消费明细", "Spending entries", "Butiran belanja"))
             } footer: {
                 Text(tr("只算这个人在你账本里分摊的部分，不是对方全部的消费。", "Only this person's share of what is in your ledger, not everything they spend.", "Hanya bahagian orang ini dalam lejar anda, bukan semua belanja mereka.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -682,7 +681,7 @@ struct RestorePreviewView: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                Section(tr("待恢复的备份", "Backup to restore", "Sandaran untuk dipulihkan")) {
+                Section(titled: tr("待恢复的备份", "Backup to restore", "Sandaran untuk dipulihkan")) {
                     LabeledContent(tr("备份时间", "Backup created", "Masa sandaran"), value: preview.ledger.backupCreatedAt.map { dateLabel($0, time: true) } ?? tr("旧备份未记录", "Not recorded in this older backup", "Tidak direkod dalam sandaran lama"))
                     LabeledContent(tr("账目数量", "Entries", "Rekod"), value: String(preview.ledger.expenses.count))
                     LabeledContent(tr("固定消费", "Recurring bills", "Bil berulang"), value: String(preview.ledger.recurring.count))
@@ -1160,8 +1159,8 @@ struct CategoryEditor: View {
                     }
                     .padding(.vertical, 4)
                 }
-                Section(tr("颜色", "Color", "Warna")) { CategoryColorRow(selection: $color) }
-                Section(tr("图标", "Icon", "Ikon")) { CategoryIconGrid(selection: $icon, color: categoryColor(color)) }
+                Section(titled: tr("颜色", "Color", "Warna")) { CategoryColorRow(selection: $color) }
+                Section(titled: tr("图标", "Icon", "Ikon")) { CategoryIconGrid(selection: $icon, color: categoryColor(color)) }
                 if exists {
                     Section {
                         Button(role: .destructive) { deleting = initial } label: {
@@ -1280,11 +1279,11 @@ struct SpendingComparisonView: View {
         List {
             Section {
                 MonthPicker(month: $month).pageRow()
-                PageHeadline(title: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), cents: currentSummary.personal) {
-                    pair(currentSummary.personal, priorPersonal, tint: IslandPalette.lagoon).padding(.top, 6)
-                }
-                .pageRow(top: 8, bottom: 12)
+                DetailCard(symbol: "chart.bar.fill", color: IslandPalette.lagoon, title: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), figure: .cents(currentSummary.personal)) { _ in EmptyView() }
+                    .cardRow()
             }.listSectionSpacing(8)
+            // Room below: a full-width bar at the foot of a row has its ends cut by the row's round corners.
+            Section { pair(currentSummary.personal, priorPersonal, tint: IslandPalette.lagoon).padding(.top, 4).padding(.bottom, 8) }
             if changes.isEmpty, loadedQuery != nil {
                 IslandEmptyState(title: tr("这两个月没有消费记录", "No spending in either month", "Tiada belanja dalam kedua-dua bulan"), mood: .sleepy)
                     .listRowBackground(Color.clear)
@@ -1297,7 +1296,7 @@ struct SpendingComparisonView: View {
                         } else { row(change) }
                     }
                 } header: {
-                    Text(tr("变化最大的在前", "Biggest changes first", "Perubahan terbesar dahulu")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("变化最大的在前", "Biggest changes first", "Perubahan terbesar dahulu"))
                 } footer: {
                     if Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) {
                         Text(tr("这个月还没过完，所以和上个月的同一段日子比较。", "This month is still running, so it is compared with the same days of the month before.", "Bulan ini masih berjalan, jadi dibandingkan dengan hari yang sama bulan sebelumnya.")).foregroundStyle(IslandTheme.quiet)
@@ -1680,14 +1679,14 @@ struct LedgerMonthStory: View {
         List {
             if !ready { ReadingRow(label: tr("正在读取", "Loading", "Memuatkan"), size: 56, patient: true).listRowBackground(Color.clear) }
             else {
-                Section(tr("本月已记录消费", "Recorded spending this month", "Belanja direkod bulan ini")) {
+                Section(titled: tr("本月已记录消费", "Recorded spending this month", "Belanja direkod bulan ini")) {
                     Text(money(summary.personal)).font(.largeTitle.bold())
                     let difference = summary.personal - previous.personal
                     Text((difference >= 0 ? tr("比上月多花了 ", "More than last month: ", "Lebih daripada bulan lalu: ") : tr("比上月少花了 ", "Less than last month: ", "Kurang daripada bulan lalu: ")) + money(abs(difference)))
                     Text(tr("按已记录账目比较；本月未结束时不代表最终结果。", "Compares recorded entries; an unfinished month is not a final result.", "Membandingkan rekod; bulan belum tamat bukan hasil akhir.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     NavigationLink { LedgerStoryEntries(entries: summary.entries) } label: { Label(tr("查看这些账目", "View these entries", "Lihat rekod ini"), systemImage: "list.bullet") }
                 }
-                Section(tr("钱花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
+                Section(titled: tr("钱花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
                     ForEach(categories, id: \.self) { category in
                         NavigationLink {
                             LedgerStoryEntries(entries: summary.entries.filter { $0.personalAmount(category: category) != 0 })
@@ -1700,13 +1699,13 @@ struct LedgerMonthStory: View {
                         }
                     }
                 }
-                Section(tr("固定支出", "Recurring spending", "Belanja berulang")) {
+                Section(titled: tr("固定支出", "Recurring spending", "Belanja berulang")) {
                     let fixed = summary.entries.filter { $0.recurringKey != nil || $0.renewalOf != nil }
                     NavigationLink { LedgerStoryEntries(entries: fixed) } label: {
                         LabeledContent(tr("已关联固定项目的消费", "Spending linked to recurring items", "Belanja dipautkan kepada item berulang"), value: money(fixed.reduce(0) { $0 + $1.personalSpending }))
                     }
                 }
-                Section(tr("剩余预算", "Remaining budget", "Baki bajet")) {
+                Section(titled: tr("剩余预算", "Remaining budget", "Baki bajet")) {
                     let budget = model.ledger.monthlyBudget(monthKey(month))
                     let remaining = budget.total - summary.entries.filter { $0.countsTowardDailyBudget }.reduce(0) { $0 + $1.personalSpending }
                     if model.ledger.budgets[monthKey(month)] != nil || budget.income > 0 {

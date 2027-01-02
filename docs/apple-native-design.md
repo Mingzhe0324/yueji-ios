@@ -283,6 +283,29 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Signature and search (3.12.0)
+
+- **The app says when it stops opening** (`AppSigning`, `SigningTerm`). The end date comes from the provisioning profile inside the app.
+  AltStore's Refresh installs a new profile without touching the app's files, so that date never moves by itself: the user says
+  "I refreshed it today", counted from the start of that day so a reminder comes early rather than late. Once the date has passed and
+  the app still opens, it asks instead of guessing. Without a profile (App Store, TestFlight, simulator) none of it shows.
+- **Search on Tools** finds tools and Settings pages by any name in any of the three languages (`ToolSearch`). `SettingsPage` names each
+  page once for both the Settings list and the search.
+
+## Body health (3.11.0)
+
+- **The report's own range decides** (`HealthReader`, `HealthResult.level`). Only where none is printed does the usual adult range
+  stand in, marked as such, and never where men and women differ. A line that isn't clearly name, value and range is left out.
+- **The score is arithmetic, not an opinion** (`HealthScore`): 100, 70, 40 or 10 a result, averaged within a part of the body and then
+  across the parts, with a cap so an average can't hide a bad result. The page says how it is worked out.
+- **The AI explains, it never judges** (`HealthAI`): it gets test names and figures, no name or identity card number, runs on the iPhone
+  only, and what it writes is dropped when it holds a figure that isn't in the results. Without it the built-in advice stands.
+- **Nobody is frightened by a page**: no illness is named, tumour markers get a calm text of their own, and only a result far outside
+  asks to contact a doctor today.
+- **Health stays out of cloud sync** (`BodyHealthStore`, a file beside the ledger). Backups carry it. The tool's tile shows only that a
+  check is due, never the score.
+- **The next check is counted from the last one** (`HealthPlan`, `HealthReminders`): every 6 months to 3 years, or a day the doctor gave.
+
 ## One question, one place (3.10.0)
 
 - **Every list opens a notice through `NoticePage`.** It shows the answers while the notice waits for one and what became
@@ -291,7 +314,16 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   `NoticePurposeGrid`. A recorded payment: the tiles under "Was it something else?" (`NoticeOtherUses`). No link below a
   grid repeats one of its tiles. Chosen on the page before, the answer shows as one row with Change.
 - **The other half of a transfer is offered first** (`TransferMatchSection`, `Ledger.transferMatch`): same amount, another
-  account, within half an hour, and only when there is exactly one. A tap joins them; a recorded transfer isn't counted again.
+  account, and only when there is exactly one it can be. Half an hour comes first, then up to three days if the money left
+  before it arrived and the names don't speak against it. A half already recorded as spending counts too: joining removes it.
+- **Halves join by themselves only when nothing is left to ask**: a notice whose transfer is recorded already
+  (`linkWaitingTransfer`, `joinWaitingNotices`), or two clear notices in one name confirmed as the person's own before
+  (`joinOwnTransfer`). Words no rule reads may say which way money went (`transferDirection`), never what it was for.
+- **Cash is a choice wherever an account is chosen**, before it has an account of its own (`Ledger.addCash`, `newCashID`). Only
+  the cash machine forms leave it out: there the other side is always a bank.
+- **Assets and liabilities stand on the Accounts tab** (`WorthCard`, `WorthSections`), with the same two figures and the same
+  lists as the Net worth page. A fixed deposit counts at the amount placed; an insurance policy only at its cash value, its
+  sum insured is shown and never counted. Both remind a week and a day before their date (`RenewalReminders.worthPlan`).
 - **A settlement waiting for its payment** is listed only when one of exactly this amount exists.
 - **Everyone on the People tab has the same buttons**: Settle, Remind, My QR and Statement, always in that order. One
   with nothing to do is grey, never gone.
@@ -678,6 +710,23 @@ replaces only what is different: another language, another time. Only the first 
 nobody knows yet whether the ones after it will hold. The last of the fourteen says goodbye: who has stopped is left in
 peace until they open the app again. "Nothing spent" on the notification gives the day its star without opening the app;
 "Add it" opens a new entry. Settings show the next one as it will look (`ReminderPreview`), with the icon that is worn.
+
+**Every details page is built like an account's** (3.13.0). `DetailCard` in `DetailCard.swift` opens it: the thing's own
+symbol on a white tile, its name and a line about it, then one figure in large type and what belongs to that figure, all
+in the ink of a card made from the colour of its row (`BankCardLook.tinted`; `testEveryDetailsCardIsEasyToRead` keeps the
+contrast). Under it come the round buttons, then sections titled with `Section(titled:)` or `DashboardSectionHeader`, and
+Delete as the last row; Edit is the pencil in the top corner. Nothing floats over the foot of a page. Sections inside a
+`Picker` or a `Menu` keep `Section("…")`, because a menu shows only plain text.
+
+**The Accounts tab** shows, from top to bottom: the total, four buttons, chips (All, Accounts, Assets, Liabilities,
+Activity), assets against liabilities, the cards, the latest movements, other assets and liabilities. A chip only hides;
+All leaves nothing out. An asset or a liability is added in the order of an expense: side, amount, kind, name, terms.
+
+**A health result is never called high or low on a guess** (3.13.0). `HealthReader` works the healthy range out from every
+range printed beside a result: bands by their words (desirable, borderline, deficient), ranges for men and women by the
+sex on the report, lines that go on with a range above or below. What can't be settled gets `doubt`: it isn't judged or
+scored, and the person is shown the printed line and asked. In a report read from a file everything outside its range is
+asked about, unless the lab marked it with its own H or L. Photos are straightened and read twice at two sizes.
 
 ## Validation
 

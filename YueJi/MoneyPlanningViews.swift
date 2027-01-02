@@ -119,6 +119,115 @@ private struct OwnAndOweBar: View {
     }
 }
 
+/// What I own and what I owe, each with its name over its figure, and the bar that weighs one against the other.
+/// The Accounts tab and the Net worth page show the same two figures.
+struct AssetsAndLiabilities: View {
+    let snapshot: NetWorthSnapshot
+    let hidden: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private func figure(_ title: String, _ cents: Int, _ color: Color, _ ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(title).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+            }
+            Text(hidden ? "•••" : money(cents)).font(.title3.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+    var body: some View {
+        let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))
+        VStack(alignment: .leading, spacing: 10) {
+            sides {
+                figure(tr("资产", "Assets", "Aset"), snapshot.assets, IslandPalette.mint, .primary)
+                figure(tr("负债", "Liabilities", "Liabiliti"), snapshot.liabilities, IslandPalette.coral, snapshot.liabilities > 0 && !hidden ? IslandPalette.coral : .primary)
+            }
+            if !hidden && snapshot.assets > 0 && snapshot.liabilities > 0 {
+                OwnAndOweBar(own: snapshot.assets, owe: snapshot.liabilities)
+            }
+        }
+    }
+}
+
+/// On the Accounts tab: assets, liabilities and what is left of one after the other. It opens the Net worth page.
+struct WorthCard: View {
+    let snapshot: NetWorthSnapshot
+    let hidden: Bool
+    let open: () -> Void
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 12) {
+                AssetsAndLiabilities(snapshot: snapshot, hidden: hidden)
+                HStack(spacing: 8) {
+                    Text(tr("净资产", "Net worth", "Nilai bersih")).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+                    Spacer(minLength: 8)
+                    Text(hidden ? "•••" : money(snapshot.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
+                    RowChevron()
+                }
+            }
+            .padding(16)
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+        }
+        .buttonStyle(CardPressStyle())
+        .accessibilityIdentifier("bankAccount.netWorth")
+    }
+}
+
+/// What the two figures hold besides the accounts themselves, one list each.
+struct WorthSections: View {
+    enum Side { case assets, liabilities }
+    let snapshot: NetWorthSnapshot
+    let hidden: Bool
+    /// Accounts below zero, where they aren't listed on the same page already.
+    var overdrawn: [NetWorthSnapshot.Account] = []
+    /// Only what is owned or only what is owed; nil shows both.
+    var only: Side? = nil
+    /// The accounts as one line, where they aren't on the same page.
+    var inAccounts: Int? = nil
+    let open: (NetWorthItem) -> Void
+    @EnvironmentObject private var model: LedgerModel
+    private func rows(_ items: [NetWorthItem]) -> some View {
+        ForEach(items) { item in
+            Button { open(item) } label: { NetWorthItemRow(item: item, hidden: hidden).rowInk() }
+        }
+    }
+    var body: some View {
+        let assets: [NetWorthItem] = snapshot.items.filter { !$0.group.isLiability }
+        let debts: [NetWorthItem] = snapshot.items.filter(\.group.isLiability)
+        let owes: Bool = !debts.isEmpty || !overdrawn.isEmpty || snapshot.iOwe > 0 || snapshot.held > 0
+        if only != .liabilities, !assets.isEmpty || snapshot.owedToMe > 0 || inAccounts != nil {
+            Section {
+                if let inAccounts {
+                    PlanningAmountRow(title: tr("账户里的钱", "Money in accounts", "Wang dalam akaun"), cents: inAccounts, hidden: hidden, symbol: "building.columns.fill", symbolTint: IslandPalette.sky)
+                }
+                rows(assets)
+                if snapshot.owedToMe > 0 {
+                    PlanningAmountRow(title: tr("别人欠我", "Others owe me", "Orang lain berhutang kepada saya"), cents: snapshot.owedToMe, hidden: hidden, symbol: "arrow.down.left", symbolTint: IslandPalette.mint)
+                }
+            } header: { DashboardSectionHeader(title: inAccounts == nil ? tr("其他资产", "Other assets", "Aset lain") : tr("资产", "Assets", "Aset")) }
+        }
+        if only != .assets, owes {
+            Section {
+                rows(debts)
+                ForEach(overdrawn) { account in
+                    PlanningAmountRow(title: account.name, cents: -account.cents, sign: "−", tint: IslandPalette.coral, hidden: hidden,
+                                      bank: model.ledger.bankAccounts.first { $0.id == account.id }.map { BankIdentity.of($0) } ?? BankIdentity.of(name: account.name))
+                }
+                if snapshot.iOwe > 0 {
+                    PlanningAmountRow(title: tr("我欠别人", "I owe others", "Saya berhutang kepada orang lain"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hidden, symbol: "arrow.up.right")
+                }
+                if snapshot.held > 0 {
+                    PlanningAmountRow(title: tr("替别人保管", "Held for others", "Dipegang untuk orang lain"), cents: snapshot.held, sign: "−", tint: IslandPalette.coral, hidden: hidden, symbol: "tray.full.fill")
+                }
+            } header: { DashboardSectionHeader(title: tr("负债", "Liabilities", "Liabiliti")) }
+        }
+    }
+}
+
 private func planningAlert(_ error: Binding<String?>) -> Binding<Bool> {
     Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } })
 }
@@ -129,30 +238,19 @@ struct NetWorthView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
-    @State private var editing: NetWorthItem?
+    @State private var opened: String?
     @State private var adding = false
-    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let _ = uiLocale.identifier
         let snapshot = model.ledger.netWorth()
         List {
             Section {
-                PageHeadline(title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), cents: hideAmounts ? nil : snapshot.total) {
-                    // Above the figures: at the foot of the row its ends were cut by the row's round corners.
-                    if !hideAmounts && snapshot.assets > 0 && snapshot.liabilities > 0 {
-                        OwnAndOweBar(own: snapshot.assets, owe: snapshot.liabilities).padding(.vertical, 6)
-                    }
-                    let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
-                    sides {
-                        Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(IslandPalette.mint)
-                        Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(IslandPalette.coral)
-                    }
-                    .labelStyle(.tight).font(.subheadline.monospacedDigit())
-                    .accessibilityElement(children: .combine)
-                }
-                .pageRow(top: 12, bottom: 12)
+                DetailCard(tool: .netWorth, title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), figure: .cents(hideAmounts ? nil : snapshot.total)) { _ in EmptyView() }
+                    .cardRow()
             }.listSectionSpacing(8)
-            Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
+            // Room below: a full-width bar at the foot of a row has its ends cut by the row's round corners.
+            Section { AssetsAndLiabilities(snapshot: snapshot, hidden: hideAmounts).padding(.top, 4).padding(.bottom, 8) }
+            Section(titled: tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
                 if snapshot.accounts.isEmpty {
                     Text(tr("在「账户」页添加银行或电子钱包后会自动计入。", "Accounts you add on the Accounts tab are counted automatically.", "Akaun yang ditambah di tab Akaun dikira secara automatik."))
                         .font(.caption).foregroundStyle(IslandTheme.quiet)
@@ -162,22 +260,8 @@ struct NetWorthView: View {
                                       bank: mark(account))
                 }
             }
-            if snapshot.owedToMe > 0 || snapshot.iOwe > 0 || snapshot.held > 0 {
-                Section(tr("和别人之间", "People", "Orang")) {
-                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("别人欠我", "Others owe me", "Orang lain berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: IslandPalette.mint, hidden: hideAmounts, symbol: "arrow.down.left") }
-                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠别人", "I owe others", "Saya berhutang kepada orang lain"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "arrow.up.right") }
-                    if snapshot.held > 0 { PlanningAmountRow(title: tr("替别人保管", "Held for others", "Dipegang untuk orang lain"), cents: snapshot.held, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "tray.full.fill") }
-                }
-            }
-            itemSection(tr("其他资产", "Other assets", "Aset lain"), items: snapshot.items.filter { !$0.group.isLiability })
-            itemSection(tr("负债", "Debts", "Hutang"), items: snapshot.items.filter(\.group.isLiability))
-            Section {
-                if snapshot.items.isEmpty {
-                    Button { adding = true } label: {
-                        IslandRowLabel(title: tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"), symbol: "plus", color: IslandPalette.mint).rowInk()
-                    }
-                }
-            } footer: {
+            WorthSections(snapshot: snapshot, hidden: hideAmounts) { opened = $0.id }
+            Section {} footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if snapshot.setAside > 0 && !hideAmounts {
                         Text(tr("储蓄目标中的 \(money(snapshot.setAside)) 已在账户余额内，不重复计算。", LocalizedPhrase("\(money(snapshot.setAside)) in savings goals is already in your account balances, so it isn't added again."), "\(money(snapshot.setAside)) dalam matlamat simpanan sudah termasuk dalam baki akaun, jadi tidak ditambah lagi.")).foregroundStyle(IslandTheme.quiet)
@@ -190,23 +274,14 @@ struct NetWorthView: View {
         .navigationTitle(tr("净资产", "Net worth", "Nilai bersih"))
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel(tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"))
+                .accessibilityLabel(tr("添加资产或负债", "Add asset or liability", "Tambah aset atau liabiliti")).accessibilityIdentifier("netWorth.new")
         }
         .sheet(isPresented: $adding) { NetWorthItemEditor(original: nil).ledgerFeedback(modal: true) }
-        .sheet(item: $editing) { item in NetWorthItemEditor(original: item).ledgerFeedback(modal: true) }
+        .navigationDestination(item: $opened) { NetWorthItemDetail(id: $0) }
     }
     private func mark(_ account: NetWorthSnapshot.Account) -> BankIdentity {
         if let found = model.ledger.bankAccounts.first(where: { $0.id == account.id }) { return BankIdentity.of(found) }
         return BankIdentity.of(name: account.name)
-    }
-    @ViewBuilder private func itemSection(_ title: String, items: [NetWorthItem]) -> some View {
-        if !items.isEmpty {
-            Section(title) {
-                ForEach(items) { item in
-                    Button { editing = item } label: { NetWorthItemRow(item: item, hidden: hideAmounts).rowInk() }
-                }
-            }
-        }
     }
 }
 
@@ -215,100 +290,22 @@ private struct NetWorthItemRow: View {
     let hidden: Bool
     var body: some View {
         HStack(spacing: 8) {
-            RecordRow(symbol: item.group.symbol, color: item.group.isLiability ? IslandPalette.coral : IslandPalette.mint, title: item.name) {
-                Text(hidden ? "•••" : (item.group.isLiability ? "−" : "") + money(item.cents))
+            RecordRow(symbol: item.group.symbol, color: item.group.tint, title: item.name) {
+                // A policy without a cash value is there for its cover: no figure, rather than a zero.
+                Text(hidden ? "•••" : item.cents == 0 && item.group == .insurance ? "—" : (item.group.isLiability ? "−" : "") + money(item.cents))
                     .foregroundStyle(item.group.isLiability ? IslandPalette.coral : Color.primary)
             } details: {
+                Text(item.facts(hidden: hidden)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                if let due = item.dueLine() {
+                    Text(due).font(.footnote).foregroundStyle((item.daysLeft() ?? 99) <= 30 ? IslandPalette.pumpkin : IslandTheme.quiet)
+                }
                 if item.isStale() {
                     Label(tr("超过三个月未更新", "Not updated for 3 months", "Tidak dikemas kini 3 bulan"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
                         .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
-                } else {
-                    Text(item.group.label).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
             }
             RowChevron()
         }
-    }
-}
-
-private struct NetWorthItemEditor: View {
-    @Environment(\.locale) private var uiLocale
-    @EnvironmentObject private var model: LedgerModel
-    @Environment(\.dismiss) private var dismiss
-    let original: NetWorthItem?
-    @State private var name = ""
-    @State private var group = NetWorthGroup.investment
-    @State private var amount = ""
-    @State private var note = ""
-    @State private var initialized = false
-    @State private var confirmingDelete = false
-    @State private var error: String?
-    var body: some View {
-        let _ = uiLocale.identifier
-        NavigationStack {
-            Form {
-                Section {
-                    TextField(tr("名称，例如 ASB 或 PTPTN", "Name, for example ASB or PTPTN", "Nama, contohnya ASB atau PTPTN"), text: $name)
-                    Picker(tr("类型", "Type", "Jenis"), selection: $group) {
-                        Section(tr("资产", "Assets", "Aset")) {
-                            ForEach(NetWorthGroup.allCases.filter { !$0.isLiability }) { Label($0.label, systemImage: $0.symbol).tag($0) }
-                        }
-                        Section(tr("负债", "Debts", "Hutang")) {
-                            ForEach(NetWorthGroup.allCases.filter(\.isLiability)) { Label($0.label, systemImage: $0.symbol).tag($0) }
-                        }
-                    }
-                    HStack {
-                        Text(group.isLiability ? tr("尚欠金额", "Amount owed", "Amaun terhutang") : tr("目前价值", "Current value", "Nilai semasa"))
-                        Spacer()
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
-                    }
-                }
-                Section(tr("备注", "Note", "Nota")) {
-                    TextField(tr("可选", "Optional", "Pilihan"), text: $note, axis: .vertical)
-                }
-                if original != nil {
-                    Section {
-                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
-                            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
-                            }
-                    }
-                }
-            }
-            .yuejiListSurface().numberPadBar().yuejiSheetSurface()
-            .navigationTitle(original == nil ? tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang") : tr("更新金额", "Update value", "Kemas kini nilai"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(tr("确认保存", "Confirm", "Sahkan"), systemImage: "checkmark") { save() }.yuejiPrimaryButton() }
-            }
-            .onAppear {
-                guard !initialized, let original else { initialized = true; return }
-                initialized = true
-                name = original.name; group = original.group; note = original.note
-                amount = Currency.input(original.cents, "MYR")
-            }
-            .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
-        }
-    }
-    private func save() {
-        do {
-            let cents = amount.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : try toCents(amount)
-            var item = original ?? NetWorthItem(name: "", group: group, cents: 0)
-            item.name = name.trimmingCharacters(in: .whitespacesAndNewlines); item.group = group; item.cents = cents
-            item.note = note.trimmingCharacters(in: .whitespacesAndNewlines); item.updatedAt = Date()
-            try item.validate()
-            let saved = item
-            model.perform(key: "networth-editor", postRecurring: false, action: { [original] ledger in
-                try ledger.saveNetWorthItem(saved, replacing: original)
-            }, completion: { _ in model.showSaved(); dismiss() }, failure: { self.error = $0.localizedDescription })
-        } catch { self.error = error.localizedDescription }
-    }
-    private func delete() {
-        guard let original else { return }
-        model.perform(key: "networth-editor", postRecurring: false, action: { ledger in
-            try ledger.deleteNetWorthItem(original)
-        }, completion: { _ in dismiss() }, failure: { self.error = $0.localizedDescription })
     }
 }
 
@@ -336,15 +333,14 @@ struct CashForecastView: View {
             } else {
                 Section {
                     let end: String = dateLabel(monthEnd)
-                    PageHeadline(title: tr("预计 \(end) 余额", LocalizedPhrase("Expected on \(end)"), "Dijangka pada \(end)"), cents: forecast.end) {
+                    DetailCard(tool: .forecast, title: tr("预计 \(end) 余额", LocalizedPhrase("Expected on \(end)"), "Dijangka pada \(end)"), figure: .cents(forecast.end)) { _ in
                         if let lowest = forecast.lowest, lowest.balance < 0 {
                             let day: String = dateLabel(lowest.date)
                             Label(tr("约 \(day) 可能透支", LocalizedPhrase("May run short around \(day)"), "Mungkin tidak cukup sekitar \(day)"),
                                   systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
-                                .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
                         }
                     }
-                    .pageRow(top: 12, bottom: 12)
+                    .cardRow()
                 }.listSectionSpacing(8)
                 if forecast.timeline.count > 1 {
                     Section { ForecastChart(forecast: forecast).modifier(ChartHeight(height: 190)).padding(.vertical, 6) }
@@ -360,7 +356,7 @@ struct CashForecastView: View {
                     PlanningAmountRow(title: tr("预计收入", "Expected income", "Pendapatan dijangka"), cents: forecast.incomeTotal, sign: "+", tint: IslandPalette.mint, symbol: "arrow.down.left")
                 }
                 if !forecast.bills.isEmpty {
-                    Section(tr("本月剩余固定消费", "Bills left this month", "Bil berbaki bulan ini")) {
+                    Section(titled: tr("本月剩余固定消费", "Bills left this month", "Bil berbaki bulan ini")) {
                         ForEach(forecast.bills) { bill in
                             if let myr = bill.myr {
                                 PlanningAmountRow(title: bill.name, cents: myr, symbol: "doc.text.fill", symbolTint: IslandPalette.lagoon, note: dateLabel(bill.date))
@@ -372,7 +368,7 @@ struct CashForecastView: View {
                     }
                 }
                 if !forecast.income.isEmpty {
-                    Section(tr("预计收入", "Expected income", "Pendapatan dijangka")) {
+                    Section(titled: tr("预计收入", "Expected income", "Pendapatan dijangka")) {
                         ForEach(forecast.income) { income in
                             PlanningAmountRow(title: income.source, cents: income.cents, tint: IslandPalette.mint, symbol: "arrow.down.left", note: dateLabel(income.date))
                         }
@@ -486,11 +482,10 @@ struct TaxReliefView: View {
             Section {
                 YearPicker(year: year, years: years, kind: "YA") { year = $0 }.pageRow(top: 3, bottom: 8)
                 let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
-                PageHeadline(title: tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini"), cents: claimedTotal) {
+                DetailCard(tool: .taxRelief, title: tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini"), figure: .cents(claimedTotal)) { _ in
                     Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
-                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
-                .pageRow(top: 4, bottom: 12)
+                .cardRow()
             }.listSectionSpacing(8)
             Section {
                 NavigationLink { TaxEstimateView(year: year) } label: {
@@ -561,7 +556,7 @@ struct TaxReliefView: View {
                         .disclosureGroupStyle(.automatic).tint(Color(uiColor: .tertiaryLabel))
                     }
                 } header: {
-                    Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
                 } footer: {
                     Text(tr("根据商户、物品和你以前的申报找出来。不符合的按叉号；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Tap the cross on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Ketik pangkah jika tidak layak, dan semak resit sebelum memfailkan.")).foregroundStyle(IslandTheme.quiet)
                 }
@@ -569,7 +564,7 @@ struct TaxReliefView: View {
             ForEach(TaxRelief.Theme.allCases) { theme in
                 let lines = summary.filter { $0.category.theme == theme }
                 if !lines.isEmpty {
-                    Section(theme.label) {
+                    Section(titled: theme.label) {
                         ForEach(lines) { line in
                             NavigationLink { TaxReliefCategoryView(categoryID: line.category.id, year: year) } label: { TaxReliefLineRow(line: line) }
                         }
@@ -780,16 +775,15 @@ struct TaxEstimateView: View {
         let recorded = model.ledger.recordedTaxableIncome(year: year)
         Form {
             Section {
-                PageHeadline(title: estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik"),
-                             cents: abs(estimate.balance)) {
+                DetailCard(symbol: "percent", color: IslandPalette.leaf, title: estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik"),
+                           figure: .cents(abs(estimate.balance))) { _ in
                     if amount(income) == 0 {
-                        Text(tr("填上全年收入，就会算出来。", "Fill in the year's income to work it out.", "Isi pendapatan setahun untuk mengiranya.")).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+                        Text(tr("填上全年收入，就会算出来。", "Fill in the year's income to work it out.", "Isi pendapatan setahun untuk mengiranya."))
                     } else {
-                        Text(tr("税额 ", "Tax ", "Cukai ") + money(estimate.tax) + " · " + tr("已扣 PCB ", "PCB paid ", "PCB dibayar ") + money(estimate.pcb))
-                            .font(.subheadline).monospacedDigit().foregroundStyle(IslandTheme.quiet)
+                        Text(tr("税额 ", "Tax ", "Cukai ") + money(estimate.tax) + " · " + tr("已扣 PCB ", "PCB paid ", "PCB dibayar ") + money(estimate.pcb)).monospacedDigit()
                     }
                 }
-                .pageRow(top: 12, bottom: 12)
+                .cardRow()
             }.listSectionSpacing(8)
             Section {
                 amountField(tr("全年总收入（扣公积金前）", "Gross income for the year (before EPF)", "Pendapatan kasar setahun (sebelum KWSP)"), text: $income)
@@ -806,11 +800,11 @@ struct TaxEstimateView: View {
                 }
                 amountField(tr("工资扣的 SOCSO 与 EIS", "SOCSO and EIS from salary", "PERKESO dan SIP daripada gaji"), text: $socso)
             } header: {
-                Text(tr("收入（EA 表格）", "Income (EA form)", "Pendapatan (Borang EA)")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("收入（EA 表格）", "Income (EA form)", "Pendapatan (Borang EA)"))
             } footer: {
                 Text(tr("月记里的收入是到账金额；总收入、PCB、EPF 和 SOCSO 可在 EA 表格或工资单上找到。", "Income in YueJi is what reached your bank. Gross income, PCB, EPF and SOCSO are on your EA form or payslips.", "Pendapatan dalam YueJi ialah amaun yang masuk ke bank. Pendapatan kasar, PCB, KWSP dan PERKESO ada pada Borang EA atau slip gaji.")).foregroundStyle(IslandTheme.quiet)
             }
-            Section(tr("家庭", "Family", "Keluarga")) {
+            Section(titled: tr("家庭", "Family", "Keluarga")) {
                 Toggle(tr("配偶没有收入（RM4,000）", "Spouse with no income (RM4,000)", "Pasangan tanpa pendapatan (RM4,000)"), isOn: $spouse)
                 Stepper(tr("18 岁以下子女：\(children)", LocalizedPhrase("Children under 18: \(children)"), "Anak bawah 18: \(children)"), value: $children, in: 0...20)
                 Stepper(tr("18 岁以上读大专或大学的子女：\(studying)", LocalizedPhrase("Children 18+ in a diploma or degree: \(studying)"), "Anak 18+ di diploma atau ijazah: \(studying)"), value: $studying, in: 0...20)
@@ -824,7 +818,7 @@ struct TaxEstimateView: View {
                 if estimate.rebate > 0 { row(tr("回扣", "Rebate", "Rebat"), -estimate.rebate) }
                 row(tr("已扣 PCB", "PCB paid", "PCB dibayar"), -estimate.pcb)
             } header: {
-                Text(tr("估算", "Estimate", "Anggaran")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("估算", "Estimate", "Anggaran"))
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if estimate.savedByTracked > 0 {
@@ -1168,7 +1162,7 @@ private struct TaxReliefCategoryView: View {
                 Text(tr("还没有记录。", "Nothing recorded yet.", "Belum ada rekod.")).font(.caption).foregroundStyle(IslandTheme.quiet)
             }
         } header: {
-            Text(isMain ? tr("记录", "Records", "Rekod") : part.name).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: isMain ? tr("记录", "Records", "Rekod") : part.name)
         }
     }
     private func saveLimit(reset: Bool) {
@@ -1196,7 +1190,7 @@ private struct TaxReliefCategoryPicker: View {
             ForEach(TaxRelief.Theme.allCases) { theme in
                 let mains = TaxRelief.topLevel.filter { $0.theme == theme && model.ledger.taxReliefLimit($0.id, year: year) != nil }
                 if !mains.isEmpty {
-                    Section(theme.label) {
+                    Section(titled: theme.label) {
                         ForEach(mains) { main in
                             row(main, color: taxReliefThemeColor(theme), isPart: false)
                             ForEach(TaxRelief.children(of: main.id).filter { model.ledger.taxReliefLimit($0.id, year: year) != nil }) { part in
@@ -1348,7 +1342,7 @@ private struct TaxReliefClaimEditor: View {
                         Button { scanning = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
                     }
                 } header: {
-                    Text(tr("收据", "Receipt", "Resit")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("收据", "Receipt", "Resit"))
                 } footer: {
                     Text(tr("保存在这部 iPhone 上，并会放进年度 PDF。", "Kept on this iPhone and included in the yearly PDF.", "Disimpan pada iPhone ini dan dimasukkan dalam PDF tahunan.")).foregroundStyle(IslandTheme.quiet)
                 }
@@ -1367,11 +1361,11 @@ private struct TaxReliefClaimEditor: View {
                         Text(tr("这部 iPhone 无法在这里扫描二维码。", "This iPhone can't scan QR codes here.", "iPhone ini tidak dapat mengimbas kod QR di sini.")).foregroundStyle(IslandTheme.quiet)
                     }
                 } header: {
-                    Text(tr("电子发票（MyInvois）", "e-Invoice (MyInvois)", "e-Invois (MyInvois)")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("电子发票（MyInvois）", "e-Invoice (MyInvois)", "e-Invois (MyInvois)"))
                 } footer: {
                     Text(tr("扫描已验证电子发票上的二维码，把 LHDN 的链接留作这笔申报的凭证。", "Scan the QR code on a validated e-invoice to keep LHDN's link as proof for this claim.", "Imbas kod QR pada e-invois yang disahkan untuk menyimpan pautan LHDN sebagai bukti tuntutan ini.")).foregroundStyle(IslandTheme.quiet)
                 }
-                Section(tr("备注", "Note", "Nota")) {
+                Section(titled: tr("备注", "Note", "Nota")) {
                     TextField(tr("可选，例如为谁支付", "Optional, for example who it was for", "Pilihan, contohnya untuk siapa"), text: $note, axis: .vertical)
                 }
                 if original != nil {
@@ -1502,18 +1496,18 @@ struct WarrantiesView: View {
                             }
                     }
                 } header: {
-                    Text(tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini"))
                 } footer: {
                     Text(tr("日期、商店和价格会按这笔账目填好。", "The date, the shop and the price are filled in from the purchase.", "Tarikh, kedai dan harga diisi daripada pembelian.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             if !active.isEmpty {
-                Section(tr("保修中", "Covered", "Dilindungi")) {
+                Section(titled: tr("保修中", "Covered", "Dilindungi")) {
                     ForEach(active) { record in Button { editing = record } label: { WarrantyRow(record: record).rowInk() } }
                 }
             }
             if !expired.isEmpty {
-                Section(tr("已过期", "Ended", "Tamat")) {
+                Section(titled: tr("已过期", "Ended", "Tamat")) {
                     ForEach(expired) { record in Button { editing = record } label: { WarrantyRow(record: record).rowInk() } }
                 }
             }

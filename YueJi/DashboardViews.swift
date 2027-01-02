@@ -5,7 +5,7 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, insights, comparison(Date), year(Date), stars }
+enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, signing, insights, comparison(Date), year(Date), stars }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
@@ -166,6 +166,7 @@ struct DashboardView: View {
         case .savings: SavingsGoalsView()
         case .travel: TravelBooksView()
         case .protection: LedgerProtectionView()
+        case .signing: SigningView()
         case .insights: insightsPage
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
@@ -186,6 +187,7 @@ struct DashboardView: View {
             ScrollViewReader { scroll in
             List {
                 headerSection
+                SigningCard(today: today)
                 LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection
@@ -847,10 +849,8 @@ struct CategoryPaymentsView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
     let category: String
     let month: Date
-    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 40
     private var tint: Color { model.ledger.categoryTint(category) }
     @State private var summary = OverviewSnapshot()
     @State private var entries: [Expense] = []
@@ -873,37 +873,25 @@ struct CategoryPaymentsView: View {
         let query = model.overviewQuery(month: month)
         List {
             Section {
-                // The month's total on the page itself, like every other one, beside the donut of where it went.
-                headerLayout {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
-                            .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
-                        // Its space is kept, but no figure shows until the month's own is known.
-                        HeroAmount(cents: summary.categoryTotals[category] ?? 0, size: heroSize)
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                            .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
-                            .id(loadedQuery == nil)
-                            .accessibilityLabel(money(summary.categoryTotals[category] ?? 0))
-                        HStack(spacing: 0) {
-                            if loadedQuery == query {
-                                Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
-                                    .fontWeight(.semibold).foregroundStyle(Color.primary).monospacedDigit()
-                                    .accessibilityIdentifier("category.spending.percent")
-                                Text(verbatim: " · ")
-                            }
-                            Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran"))
-                                .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
-                        }
-                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if !merchants.isEmpty { MerchantDonutChart(slices: merchants, selection: $selectedMerchant) }
+                let spent: Int = summary.categoryTotals[category] ?? 0
+                let part: String = String(format: "%.1f%%", Double(spent) / Double(max(summary.personal, 1)) * 100)
+                // Its space is kept, but no figure shows until the month's own is known.
+                DetailCard(symbol: model.ledger.categorySymbol(category), color: tint, title: categoryLabel(category),
+                           line: month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))),
+                           label: tr("我的份额", "My spending", "Belanja saya"), figure: .cents(spent)) { _ in
+                    Text((loadedQuery == query ? tr("占全月 \(part)", LocalizedPhrase("\(part) of the month"), "\(part) daripada bulan ini") + " · " : "")
+                         + tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran"))
+                        .monospacedDigit()
                 }
-                .pageRow(top: 12, bottom: 12)
+                .id(loadedQuery == nil).opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
+                .cardRow()
             }.listSectionSpacing(8)
             if !merchants.isEmpty {
                 // The donut's legend and its figures: one row per merchant, largest first.
                 Section {
+                    if merchants.count > 1 {
+                        MerchantDonutChart(slices: merchants, selection: $selectedMerchant).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
                     ForEach(merchants) { slice in merchantRow(slice) }
                 } header: {
                     DashboardSectionHeader(title: tr("按商户", "By merchant", "Mengikut peniaga"))
@@ -950,12 +938,6 @@ struct CategoryPaymentsView: View {
                 } catch is CancellationError { return }
                 catch { model.error = error.localizedDescription }
             }
-    }
-    /// The total beside the donut; stacked above it at accessibility text sizes.
-    private var headerLayout: AnyLayout {
-        typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
     }
     private func share(_ cents: Int) -> String {
         String(format: "%.0f%%", Double(cents) / Double(max(merchants.reduce(0) { $0 + $1.cents }, 1)) * 100)
@@ -1005,6 +987,12 @@ struct OverviewToolsView: View {
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     @AppStorage(ChargeWatch.dismissedKey) private var chargeDismissed = ""
+    @ObservedObject private var bodyHealth = BodyHealthStore.shared
+    /// Under Body health only that a check is due: the score itself is nobody else's business.
+    private var checkDue: String? {
+        guard let day = bodyHealth.data.nextCheck(), day < Date().addingTimeInterval(30 * 86_400) else { return nil }
+        return tr("该体检了", "Check due", "Perlu periksa")
+    }
     /// Live figures under the tool names, worked out once per ledger change, language and day.
     private var badges: [ToolRoute: String] {
         let key: String = "tools.badges|" + AppLanguage.localeID + "|" + (hideAmounts ? "h" : "s") + "|" + chargeDismissed
@@ -1015,6 +1003,9 @@ struct OverviewToolsView: View {
     }
     var month: Date = Date()
     @State private var selected: ToolOpening?
+    @State private var search = ""
+    /// A page of Settings found by the search.
+    @State private var page: SettingsPage?
     @State private var showingRecurring = false
     @State private var adding = false
     @Namespace private var tiles
@@ -1025,16 +1016,19 @@ struct OverviewToolsView: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
+        let live: [ToolRoute: String] = badges
         List {
+            if !search.trimmingCharacters(in: .whitespaces).isEmpty {
+                ToolSearchResults(query: search, badges: live, openTool: { open(ToolOpening(route: $0, tile: .found)) }, openPage: { page = $0 })
+            } else {
             Section {
                 ToolsGlance(namespace: tiles) { route in open(ToolOpening(route: route, tile: .glance)) }.pageRow(top: 4, bottom: 4)
             }
-            let live: [ToolRoute: String] = badges
             ForEach(ToolRoute.groups) { group in
                 Section {
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(group.routes) { route in
-                            tile(route, badge: live[route])
+                            tile(route, badge: route == .bodyHealth ? checkDue : live[route])
                         }
                     }
                     .padding(.horizontal, -8).padding(.vertical, 6)
@@ -1042,12 +1036,16 @@ struct OverviewToolsView: View {
                     DashboardSectionHeader(title: group.title)
                 }
             }
+            }
         }
+        .searchable(text: $search, prompt: tr("搜索工具和设置", "Search tools and settings", "Cari alat dan tetapan"))
         // The same softly lit page as the other tabs, with the festival's colours and motion.
         .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { opening in
-            destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles)
+            // A found one has no tile to grow out of.
+            if opening.tile == .found { destination(opening.route) } else { destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles) }
         }
+        .sheet(item: $page) { found in SettingsView(page: found, onClose: { page = nil }).yuejiSheetSurface().ledgerFeedback(modal: true) }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
         }
@@ -1058,6 +1056,7 @@ struct OverviewToolsView: View {
             }
         }
         .sheet(isPresented: $adding) { ExpenseEditor(original: nil) }
+        .onAppear { if !model.isPreview { bodyHealth.load() } }
     }
     private func tile(_ route: ToolRoute, badge: String?) -> some View {
         Button { open(ToolOpening(route: route)) } label: {
@@ -1100,6 +1099,7 @@ struct OverviewToolsView: View {
         case .market: return AnyView(InvestmentWatchView())
         case .taxRelief: return AnyView(TaxReliefView())
         case .warranties: return AnyView(WarrantiesView())
+        case .bodyHealth: return AnyView(BodyHealthView())
         case .travel: return AnyView(TravelBooksView())
         }
     }
