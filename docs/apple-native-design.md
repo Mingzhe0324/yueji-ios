@@ -292,6 +292,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - **A receipt for several things needs one amount fewer than it has parts** (`IncomingSplit`): the last part is always the rest, so the
   parts can't miss the total. `ReceiptSplitSections` is the same on a notice and on the add screen.
 - **An answer looks the same everywhere** (`PurposeAnswer`): on a notice, on the add screen's tiles and inside a split.
+- **The other person is anyone**, not only a friend: family, a colleague, a customer. Texts say "someone", "they", "others" or the name, and
+  the tab is called People (分账, Orang). The word "friend" stays in the code's own names only.
 - **A bank's wording is only trusted when it was seen.** Words about cash machines offer an answer (`cashMachineMove`) and never record
   by themselves. Notices an older version couldn't read are read again at launch (`readUnclearNotices`) and still wait for the person.
 

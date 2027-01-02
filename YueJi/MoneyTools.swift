@@ -520,7 +520,7 @@ enum PaymentDetails {
     static let payToKey = "friends.payTo.v1"
     static var qrURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Friends", isDirectory: true).appendingPathComponent("pay-qr.jpg")
+            .appendingPathComponent("People", isDirectory: true).appendingPathComponent("pay-qr.jpg")
     }
     static var payTo: String { UserDefaults.standard.string(forKey: payToKey) ?? "" }
     static func qrData() -> Data? { try? Data(contentsOf: qrURL) }

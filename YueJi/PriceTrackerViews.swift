@@ -143,7 +143,7 @@ struct PriceTrackerView: View {
                 Section {
                     PriceStep(symbol: "doc.text.viewfinder",
                               title: tr("扫描收据", "Scan a receipt", "Imbas resit"),
-                              detail: tr("超市、市场或任何商店的收据都可以，包括朋友付的。", "Any shop, supermarket or market receipt, including ones a friend paid.", "Mana-mana resit kedai, pasar raya atau pasar, termasuk yang dibayar rakan."))
+                              detail: tr("超市、市场或任何商店的收据都可以，包括别人付的。", "Any shop, supermarket or market receipt, including ones someone else paid.", "Mana-mana resit kedai, pasar raya atau pasar, termasuk yang dibayar orang lain."))
                     PriceStep(symbol: "arrow.triangle.2.circlepath",
                               title: tr("再次买到", "Buy it again", "Beli lagi"),
                               detail: tr("同一样东西再出现时，会按名称自动配对。", "When the same item shows up again, it's matched by name.", "Apabila item yang sama muncul lagi, ia dipadankan mengikut nama."))

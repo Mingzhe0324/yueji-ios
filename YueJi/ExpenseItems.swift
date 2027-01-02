@@ -35,7 +35,7 @@ struct ItemOwnership: Codable, Equatable {
         guard includesMe || !friends.isEmpty, friends.count <= 100,
               friends.allSatisfy({ !friendKey($0).isEmpty && $0.count <= 200 }),
               Set(friends.map(friendKey)).count == friends.count else {
-            throw reviewError("请选择物品归属，朋友姓名不能重复。", "Choose who the item belongs to, with distinct friend names.", "Pilih pemilik item dengan nama rakan yang berbeza.")
+            throw reviewError("请选择物品归属，姓名不能重复。", "Choose who the item belongs to, with distinct names.", "Pilih pemilik item dengan nama yang berbeza.")
         }
     }
 }
@@ -222,7 +222,7 @@ extension Expense {
         }
         if let payer = paidByFriend {
             guard names.allSatisfy({ friendKey($0) == friendKey(payer) }) else {
-                throw reviewError("朋友付款的账目只能分给自己和付款人。", "Friend-paid purchases can only be split between you and the payer.", "Belanja dibayar rakan hanya boleh dibahagi antara anda dan pembayar.")
+                throw reviewError("别人付款的账目只能分给自己和付款人。", "A purchase someone else paid can only be split between you and the payer.", "Belanja dibayar orang lain hanya boleh dibahagi antara anda dan pembayar.")
             }
             names = [payer]
         }

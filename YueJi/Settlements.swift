@@ -501,8 +501,8 @@ struct FriendSettlement: Codable, Equatable, Identifiable {
     var active: Bool { voidedAt == nil }
     var accountDirection: AccountDirection { transfer > 0 ? .incoming : (transfer < 0 ? .outgoing : .neutral) }
     var paymentTitle: String {
-        if transfer > 0 { return tr("朋友还款", "Friend repayment", "Bayaran balik daripada rakan") }
-        if transfer < 0 { return tr("还给朋友", "Repayment to friend", "Bayaran balik kepada rakan") }
+        if transfer > 0 { return tr("对方还款", "Repayment received", "Bayaran balik daripada mereka") }
+        if transfer < 0 { return tr("还给对方", "Repayment to them", "Bayaran balik kepada mereka") }
         return tr("债务抵扣", "Debt offset", "Tolakan hutang")
     }
 }
@@ -662,7 +662,7 @@ extension Ledger {
         let plan = try settlementPlan(friend: friend, selected: selected, payment: cents - roundingCents, date: notice.date)
         guard roundingCents == 0 || abs(plan.fullNet) == cents - roundingCents else { throw LedgerError.invalid("Rounding must settle the remaining net debt exactly.") }
         guard plan.transfer == (notice.kind == "incoming" ? cents - roundingCents : -(cents - roundingCents)) else {
-            throw settlementError("转账方向与这位朋友的净欠款相反，请核对所选朋友。", "The payment direction is opposite to this friend's net debt. Check the selected friend.", "Arah bayaran bertentangan dengan hutang bersih rakan ini. Semak rakan dipilih.")
+            throw settlementError("转账方向与对方的净欠款相反，请核对所选的人。", "The payment direction is opposite to this person's net debt. Check who is selected.", "Arah bayaran bertentangan dengan hutang bersih orang ini. Semak orang dipilih.")
         }
         return plan
     }

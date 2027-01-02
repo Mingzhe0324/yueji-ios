@@ -220,7 +220,7 @@ struct ExpenseDetailView: View {
                         }
                         if entry.paidByFriend != nil {
                             LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: entry.cents, direction: .outgoing) }
-                            LabeledContent(tr("我尚欠付款朋友", "I still owe the payer", "Saya masih berhutang kepada pembayar"), value: money(detail.payableToPayer))
+                            LabeledContent(tr("我尚欠付款人", "I still owe the payer", "Saya masih berhutang kepada pembayar"), value: money(detail.payableToPayer))
                             if let payer = entry.paidByFriend {
                                 NavigationLink(tr("\(payer) 的余额", LocalizedPhrase("\(payer)'s balance"), "Baki \(payer)")) { FriendDetailView(key: friendKey(payer)) }
                             }
@@ -268,7 +268,7 @@ struct ExpenseDetailView: View {
                                     LabeledContent(tr("已还", "Repaid", "Telah dibayar"), value: money(share.repaid))
                                     if entry.paidByFriend == nil {
                                         let balance = detail.shareBalances[share.id] ?? 0
-                                        LabeledContent(balance < 0 ? tr("需退给朋友", "Return to friend", "Pulangkan kepada rakan") : tr("待还", "Outstanding", "Belum dibayar"), value: money(abs(balance)))
+                                        LabeledContent(balance < 0 ? tr("需退给对方", "Return to them", "Pulangkan kepada mereka") : tr("待还", "Outstanding", "Belum dibayar"), value: money(abs(balance)))
                                     }
                                 }.font(.subheadline).padding(.vertical, 6)
                             }
@@ -413,7 +413,7 @@ private struct ExpenseDetailHero: View {
                 Text(tr("我的份额", "My share", "Bahagian saya")).font(.caption).foregroundStyle(IslandTheme.quiet)
             }
             if entry.paidByFriend != nil {
-                Text(tr("他人代付 · 我的账户未付款", "Friend paid · no payment from my account", "Rakan membayar · tiada bayaran daripada akaun saya"))
+                Text(tr("他人代付 · 我的账户未付款", "Someone else paid · no payment from my account", "Orang lain membayar · tiada bayaran daripada akaun saya"))
                     .font(.caption).foregroundStyle(IslandTheme.quiet)
             }
             if entry.isNamed || entry.categorySummary != entry.displayName {
@@ -521,7 +521,7 @@ struct ExpenseDeletionConfirmation: ViewModifier {
             Text(entry.displayName + " · " + money(entry.cents) + "\n" + tr(
                 "关联的分账、还款和退款也会删除，统计会同步更新。",
                 "Linked splits, repayments and refunds will also be deleted. Totals will update.",
-                "Pembahagian, bayaran rakan dan bayaran balik berkaitan turut dipadam. Jumlah akan dikemas kini."))
+                "Pembahagian, bayaran orang lain dan bayaran balik berkaitan turut dipadam. Jumlah akan dikemas kini."))
         }
         .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"),
                isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {

@@ -885,7 +885,7 @@ struct ReceiptScanView: View {
         guard !people.isEmpty, friends.count <= 20,
               friends.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
               Set(friends.map { friendKey($0.name) }).count == friends.count else {
-            throw reviewError("请填写朋友姓名，姓名不能重复。", "Enter a unique name for each friend.", "Isi nama unik untuk setiap rakan.")
+            throw reviewError("请填写每个人的姓名，姓名不能重复。", "Enter a unique name for each person.", "Isi nama unik untuk setiap orang.")
         }
         let food: [Int]
         if byItem { food = try ReceiptSplit.food(items: items, people: people.map(\.id), subtotal: amounts.base) }
@@ -1028,7 +1028,7 @@ struct ReceiptScanView: View {
             .disabled(busy)
             .pageRow(top: 3, bottom: 4)
         } footer: {
-            Text(tr("拍下整张收据，核对后按项目或人数分给朋友。", "Take the whole receipt in, check what was read, then split it by item or equally.", "Ambil seluruh resit, semak apa yang dibaca, kemudian bahagi mengikut item atau sama rata.")).foregroundStyle(IslandTheme.quiet)
+            Text(tr("拍下整张收据，核对后按项目或人数分给大家。", "Take the whole receipt in, check what was read, then split it by item or equally.", "Ambil seluruh resit, semak apa yang dibaca, kemudian bahagi mengikut item atau sama rata.")).foregroundStyle(IslandTheme.quiet)
         }
         if busy {
             Section {
@@ -1112,15 +1112,15 @@ struct ReceiptScanView: View {
                         } else { IslandAvatar(name: friend.name, size: 32) }
                     }
                     .frame(width: 32, height: 32).accessibilityHidden(true)
-                    TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: rowBinding(friend, in: $friends).name)
+                    TextField(tr("对方姓名", "Their name", "Nama mereka"), text: rowBinding(friend, in: $friends).name)
                     Button(role: .destructive) {
                         for i in items.indices { items[i].people.remove(friend.id) }
                         friends.removeAll { $0.id == friend.id }
                     } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless)
-                        .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
+                        .accessibilityLabel(tr("移除这个人", "Remove person", "Buang orang ini"))
                 }
             }
-            Button(tr("添加朋友", "Add friend", "Tambah rakan")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20)
+            Button(tr("添加一个人", "Add person", "Tambah orang")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20)
             Toggle(tr("包括我", "Include me", "Termasuk saya"), isOn: $includeMe)
                 .onChange(of: includeMe) { _, value in if !value { for i in items.indices { items[i].people.remove(myID) } } }
             Picker(tr("怎样分账", "Split method", "Cara bahagi"), selection: $byItem) {
@@ -1482,7 +1482,7 @@ struct ReceiptScanView: View {
             if let fx { details.append("Rate: 1 \(fx.currency) = RM \(fx.quote.text) · \(money(total))") }
             for (i, person) in people.enumerated() { details.append(person.name + ": " + money(owed[i])) }
             let summary = details.joined(separator: "\n") + "\n\n" + splitSummary(result)
-            guard summary.count <= 20_000 else { throw reviewError("收据明细过长，请缩短商品或朋友名称。", "Receipt details are too long. Shorten item or friend names.", "Butiran resit terlalu panjang. Pendekkan nama item atau rakan.") }
+            guard summary.count <= 20_000 else { throw reviewError("收据明细过长，请缩短商品名称或姓名。", "Receipt details are too long. Shorten item or people's names.", "Butiran resit terlalu panjang. Pendekkan nama item atau orang.") }
             let recordedDate = date
             var newExpense = Expense(merchant: merchant, cents: total, date: recordedDate, category: category, source: "Receipt", shares: shares, receiptSummary: summary)
             newExpense.foreign = fx

@@ -1477,7 +1477,8 @@ extension Ledger {
     func duplicateNoticeCandidates(_ notice: TNGNotice) -> [TNGNotice] {
         tngNotices.filter {
             $0.id != notice.id && $0.cents == notice.cents &&
-            ($0.kind == "incoming") == (notice.kind == "incoming") &&
+            // An unclear notice may be money either way.
+            (notice.kind == "unknown" || ($0.kind == "incoming") == (notice.kind == "incoming")) &&
             ["recorded", "income", "repayment", "reimbursement", "settlement", "creditReturn"].contains($0.status) &&
             (notice.bankAccountID == nil || $0.bankAccountID == nil || $0.bankAccountID == notice.bankAccountID) &&
             abs($0.date.timeIntervalSince(notice.date)) <= 3 * 86400

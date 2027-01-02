@@ -290,7 +290,7 @@ struct ReceiptAllocationView: View {
                 }
             }
         }.yuejiListSurface().numberPadBar()
-            .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(notice?.receiptParts == nil ? tr("分成几份", "Divide it", "Bahagikan") : tr("收到的钱", "Money received", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if let notice, notice.status == "pending" {
                     Button(tr("保存", "Save", "Simpan")) { save() }
@@ -1173,7 +1173,7 @@ struct ManualSettlementEntryView: View {
             ManualEntryTypeSection(selection: $entryType)
             if open.isEmpty {
                 IslandEmptyState(title: tr("都结清了", "All settled", "Semua selesai"),
-                                 message: tr("没有未结的欠款。要分账，先记下那笔消费，再加朋友。", "Nobody has anything open. To share a cost, add the expense first, then your friends.", "Tiada hutang terbuka. Untuk berkongsi kos, tambah belanja dahulu, kemudian rakan anda."),
+                                 message: tr("没有未结的欠款。要分账，先记下那笔消费，再加上一起分的人。", "Nobody has anything open. To share a cost, add the expense first, then the people who share it.", "Tiada hutang terbuka. Untuk berkongsi kos, tambah belanja dahulu, kemudian orang yang berkongsi."),
                                  mood: .excited)
                     .listRowBackground(Color.clear)
             } else {
@@ -1436,7 +1436,7 @@ struct FriendDetailView: View {
                     }
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("朋友余额", "Friend balance", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("对方余额", "Their balance", "Baki setiap orang")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $route) { route in
                 switch route {
                 case .settle: SettlementSelectionView(friend: key, done: { self.route = nil })
@@ -1531,7 +1531,7 @@ struct SplitHistoryView: View {
                     RowPill(title: item.balance > 0 ? tr("还款", "Repay", "Bayar") : tr("退回", "Return", "Pulangkan")).target
                 }
                 .buttonStyle(TilePressStyle())
-                .accessibilityLabel(item.balance > 0 ? tr("单笔还款", "Repay this item", "Bayar rekod ini") : tr("退回朋友", "Return to friend", "Pulangkan kepada rakan"))
+                .accessibilityLabel(item.balance > 0 ? tr("单笔还款", "Repay this item", "Bayar rekod ini") : tr("退回对方", "Return to them", "Pulangkan kepada mereka"))
             }
         }
     }
@@ -1944,7 +1944,7 @@ struct RefundFriendPaymentView: View {
     var body: some View {
         refundForm
             .yuejiListSurface().numberPadBar().entryFormSpacing()
-            .navigationTitle(entryType != nil ? EntryKindButton.pageTitle : tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan"))
+            .navigationTitle(entryType != nil ? EntryKindButton.pageTitle : tr("退钱给别人", "Return money to someone", "Pulangkan wang kepada seseorang"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $reviewing) { reviewDestination }
             .onAppear(perform: initializeSelection)
@@ -1968,7 +1968,7 @@ struct RefundFriendPaymentView: View {
             }
             ForEach(items) { item in refundRow(item) }
             if friends.isEmpty {
-                Text(tr("暂无待退给朋友的款项。先关联商家退款与原账单，并保留朋友原来的还款记录。", "No money is due back to friends. Link the merchant refund to the original purchase and retain the friend's earlier payment.", "Tiada wang perlu dipulangkan. Pautkan bayaran balik peniaga kepada pembelian asal dan kekalkan bayaran rakan terdahulu."))
+                Text(tr("暂无待退给别人的款项。先关联商家退款与原账单，并保留对方原来的还款记录。", "No money is due back to anyone. Link the merchant refund to the original purchase and keep their earlier payment.", "Tiada wang perlu dipulangkan. Pautkan bayaran balik peniaga kepada pembelian asal dan kekalkan bayaran mereka terdahulu."))
                     .foregroundStyle(IslandTheme.quiet)
             }
         }
@@ -2441,7 +2441,7 @@ struct NoticeSettlementFriendView: View {
                 Text(tr("没有可结算的欠款，请先记录原账目及分账。", "No debts to settle. Record the original entries and shares first.", "Tiada hutang untuk diselesaikan. Rekod transaksi asal dan bahagian dahulu."))
                     .foregroundStyle(IslandTheme.quiet)
             }
-        }.yuejiListSurface().navigationTitle(tr("选择对象", "Choose a friend", "Pilih rakan"))
+        }.yuejiListSurface().navigationTitle(tr("选择对象", "Choose a person", "Pilih orang"))
     }
 }
 
@@ -2534,7 +2534,7 @@ struct SettlementNoticeSection: View {
                     }
                 }
                 if ["payment", "transfer"].contains(notice.kind) {
-                    NavigationLink(tr("退钱给对方", "Return money to a friend", "Pulangkan wang kepada rakan")) {
+                    NavigationLink(tr("退钱给对方", "Return money to someone", "Pulangkan wang kepada seseorang")) {
                         RefundFriendPaymentView(initialNoticeID: notice.id)
                     }
                 }
@@ -2543,7 +2543,7 @@ struct SettlementNoticeSection: View {
                         ForEach(model.ledger.settlements.filter { $0.active && $0.paymentNoticeID == nil && $0.transfer != 0 && abs($0.transfer) == notice.cents && ($0.transfer > 0 ? notice.kind == "incoming" : ["payment", "transfer"].contains(notice.kind)) }) { record in
                             NavigationLink(record.name + " · " + dateLabel(record.date)) { SettlementPaymentLinkView(settlementID: record.id, initialNoticeID: notice.id) }
                         }
-                        Text(tr("先在朋友页面预览并确认结算，再手动选择付款。", "Review and confirm a settlement on the friend's page first, then select its payment manually.", "Semak dan sahkan penyelesaian di halaman rakan dahulu, kemudian pilih bayaran secara manual.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                        Text(tr("先在对方的页面预览并确认结算，再手动选择付款。", "Review and confirm a settlement on their page first, then select its payment manually.", "Semak dan sahkan penyelesaian di halaman mereka dahulu, kemudian pilih bayaran secara manual.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }.yuejiListSurface().navigationTitle(tr("选择结算", "Choose settlement", "Pilih penyelesaian"))
                 }
             }
