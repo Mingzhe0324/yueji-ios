@@ -1310,6 +1310,11 @@ struct NotificationDestinationView: View {
                     BodyHealthView()
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
+            } else if target.kind == "signing" {
+                NavigationStack {
+                    SigningView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
             } else if target.kind == "recurring" {
                 // A renewal reminder opens its schedule.
                 NavigationStack {

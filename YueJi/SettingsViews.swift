@@ -13,7 +13,8 @@ struct LedgerDocument: FileDocument {
 struct SettingsView: View {
     @Environment(\.locale) private var uiLocale
     @State private var showingUsageGuide = false
-    var guideDestination: String? = nil
+    /// Set when one page opens by itself, from the search on Tools.
+    var page: SettingsPage? = nil
     /// Set when Settings opens as a sheet from the Overview's gear button.
     var onClose: (() -> Void)? = nil
     @EnvironmentObject var model: LedgerModel
@@ -41,45 +42,29 @@ struct SettingsView: View {
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
-            if guideDestination == "appearance" { appearancePage }
-            else if guideDestination == "categories" { CategoriesView() }
-            else if guideDestination == "backup" { backupPage }
-            else if guideDestination == "about" { aboutPage }
-            else {
+            Group {
+            if let page {
+                destination(page).toolbar { closing }
+            } else {
             List {
                 Section {
                     AccountSettingsCard()
                     AccountSecurityRow()
                 }
                 Section {
-                    NavigationLink { appearancePage } label: {
-                        IslandRowLabel(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender, value: languageName)
-                    }
-                    NavigationLink { NotificationSettingsView() } label: {
-                        IslandRowLabel(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), symbol: "bell.fill", color: IslandPalette.pumpkin, value: reminderState)
-                    }
+                    row(.appearance, value: languageName)
+                    row(.notifications, value: reminderState)
                 }
                 Section {
-                    NavigationLink { AutomationSetupView() } label: {
-                        IslandRowLabel(title: tr("自动记账", "Automatic recording", "Rekod automatik"), symbol: "bolt.fill", color: IslandPalette.lagoon, value: waitingReview)
-                    }
-                    NavigationLink { CategoriesView() } label: {
-                        IslandRowLabel(title: tr("消费分类", "Spending categories", "Kategori belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky, value: String(categories.count + model.ledger.customCategories.count))
-                    }
-                    NavigationLink { RatesView() } label: {
-                        IslandRowLabel(title: tr("外币记账", "Foreign currency", "Mata wang asing"), symbol: "globe", color: IslandPalette.mint, value: savedCurrencies)
-                    }
-                    NavigationLink { AIFeaturesSettingsView() } label: {
-                        IslandRowLabel(title: tr("AI 功能", "AI features", "Ciri AI"), symbol: "sparkles", color: IslandPalette.leaf, value: Self.onOff(aiCategories))
-                    }
+                    row(.automation, value: waitingReview)
+                    row(.categories, value: String(categories.count + model.ledger.customCategories.count))
+                    row(.rates, value: savedCurrencies)
+                    row(.ai, value: Self.onOff(aiCategories))
                 }
                 Section {
-                    NavigationLink { backupPage } label: {
-                        IslandRowLabel(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), symbol: "externaldrive.fill", color: IslandPalette.lavender, value: backupState, alert: backupFailing)
-                    }
-                    NavigationLink { aboutPage } label: {
-                        IslandRowLabel(title: tr("关于月记", "About YueJi", "Tentang YueJi"), symbol: "info.circle.fill", color: IslandPalette.pebble, value: installedVersion)
-                    }
+                    row(.backup, value: backupState, alert: backupFailing)
+                    if let term = SigningTerm.current() { row(.signing, value: term.left, alert: term.due) }
+                    row(.about, value: installedVersion)
                     Button { showingUsageGuide = true } label: {
                         HStack(spacing: 8) {
                             IslandRowLabel(title: tr("使用指南", "Getting started", "Panduan penggunaan"), symbol: "book.fill", color: IslandPalette.mint)
@@ -89,19 +74,40 @@ struct SettingsView: View {
                     }
                 }
             }.yuejiListSurface().navigationTitle(tr("设置", "Settings", "Tetapan"))
-                .toolbar {
-                    if let onClose {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { onClose() }
-                        }
-                    }
-                }
+                .toolbar { closing }
+            }
+            }
                 .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "YueJi-\(monthKey(Date()))") { if case .failure(let e) = $0 { model.error = e.localizedDescription } }
                 .sheet(isPresented: $showingUsageGuide) { UsageGuideView().yuejiSheetSurface().ledgerFeedback(modal: true) }
                 .sheet(item: $restorePreview) { preview in
                     RestorePreviewView(preview: preview) { loadBackups() }.ledgerFeedback(modal: true)
                 }
+        }
+    }
+    @ToolbarContentBuilder private var closing: some ToolbarContent {
+        if let onClose {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { onClose() }
             }
+        }
+    }
+    private func row(_ page: SettingsPage, value: String?, alert: Bool = false) -> some View {
+        NavigationLink { destination(page) } label: {
+            IslandRowLabel(title: page.title, symbol: page.symbol, color: page.color, value: value, alert: alert)
+        }
+        .accessibilityIdentifier("settings." + page.rawValue)
+    }
+    @ViewBuilder private func destination(_ page: SettingsPage) -> some View {
+        switch page {
+        case .appearance: appearancePage
+        case .notifications: NotificationSettingsView()
+        case .automation: AutomationSetupView()
+        case .categories: CategoriesView()
+        case .rates: RatesView()
+        case .ai: AIFeaturesSettingsView()
+        case .backup: backupPage
+        case .signing: SigningView()
+        case .about: aboutPage
         }
     }
     // What each row is set to, at its end: nothing has to be opened to know it.
@@ -356,7 +362,11 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "stethoscope", color: IslandPalette.berry, title: tr("身体健康", "Body health", "Kesihatan badan"),
+        [WhatsNew(symbol: "arrow.clockwise", color: IslandPalette.sky, title: tr("该刷新时提醒你", "Reminded before it stops opening", "Diingatkan sebelum ia berhenti dibuka"),
+                  detail: tr("设置里可以看到月记还能打开几天。到期前两天和前一天会提醒你用 AltStore 刷新；刷新后回来点一下“我今天刷新了”。", "Settings shows how many more days YueJi opens. Two days and one day before, it reminds you to refresh it in AltStore; afterwards tap I refreshed it today.", "Tetapan menunjukkan berapa hari lagi YueJi boleh dibuka. Dua hari dan sehari sebelumnya, ia mengingatkan anda untuk menyegarkannya dalam AltStore; selepas itu ketik Saya segarkan hari ini.")),
+         WhatsNew(symbol: "magnifyingglass", color: IslandPalette.mint, title: tr("搜索工具和设置", "Search tools and settings", "Cari alat dan tetapan"),
+                  detail: tr("在工具页输入一个词，例如“验血”“备份”“停车”，就能直接打开。三种语言都可以。", "On Tools, type a word such as blood, backup or parking and open it straight away. All three languages work.", "Di Alat, taip perkataan seperti darah, sandaran atau parkir dan buka terus. Ketiga-tiga bahasa boleh digunakan.")),
+         WhatsNew(symbol: "stethoscope", color: IslandPalette.berry, title: tr("身体健康", "Body health", "Kesihatan badan"),
                   detail: tr("在工具里选验血或体检的 PDF，月记会列出每项结果、给总分和建议，并提醒你下次体检。报告只在 iPhone 上读取，不会同步到云端。", "In Tools, choose the PDF of a blood test or body check. YueJi lists every result, gives a score and suggestions, and reminds you of the next check. Reports are read on your iPhone and never go to cloud sync.", "Di Alat, pilih PDF ujian darah atau pemeriksaan badan. YueJi menyenaraikan setiap keputusan, memberi skor dan cadangan, serta mengingatkan pemeriksaan seterusnya. Laporan dibaca pada iPhone anda dan tidak disegerakkan ke awan.")),
          WhatsNew(symbol: "arrow.left.arrow.right", color: IslandPalette.leaf, title: tr("一笔转账，两条通知", "One transfer, two notices", "Satu pindahan, dua notifikasi"),
                   detail: tr("自己的账户之间转账，两家银行都会通知。不管是哪家银行、先后顺序，月记都会找出另一边，合成一笔，只算一次。同一个名字确认过一次，以后自动合并。", "Moving money between your own accounts makes two notices. Whichever banks they are and whichever comes first, YueJi finds the other half and counts the money once. Confirm a name as yours once, and the next ones join by themselves.", "Memindahkan wang antara akaun sendiri menghasilkan dua notifikasi. Tidak kira bank mana atau yang mana dahulu, YueJi mencari separuh lagi dan mengira wang sekali sahaja. Sahkan satu nama sekali, dan yang berikutnya bergabung sendiri.")),

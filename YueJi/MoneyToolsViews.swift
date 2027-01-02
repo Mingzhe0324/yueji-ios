@@ -34,7 +34,7 @@ private func toolsAlert(_ error: Binding<String?>) -> Binding<Bool> {
 
 /// Every tool in More tools, each with one home group. One job, one place: upcoming bills live in Bills &
 /// subscriptions, duplicates in Charge watch and budget leftovers in Savings goals, so none has a tile of its own.
-enum ToolRoute: String, Hashable, Identifiable {
+enum ToolRoute: String, Hashable, Identifiable, CaseIterable {
     case receipt, screenshot, reimbursements, recurring, upcoming, prices, travel
     case parking, carCosts, fuel
     case monthlyReview, yearReview, chargeWatch, duplicates
@@ -149,7 +149,7 @@ struct ToolGroup: Identifiable {
 /// The tile a tool was opened from, so its page grows out of that tile and returns to it. The same tool can be both at
 /// a glance and in the grid.
 struct ToolOpening: Hashable, Identifiable {
-    enum Tile: String { case glance, grid }
+    enum Tile: String { case glance, grid, found }
     let route: ToolRoute
     var tile: Tile = .grid
     var id: String { tile.rawValue + "." + route.rawValue }

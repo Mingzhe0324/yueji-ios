@@ -1111,7 +1111,10 @@ enum HealthReminders {
         // A file that can't be read just now leaves the reminders as they are.
         let kept: HealthData
         do { kept = try BodyHealthStore.read(LocalStore.shared.folder.lastPathComponent) ?? HealthData() } catch { return }
-        let wanted: [Planned] = plan(kept, now: now)
+        await schedule(plan(kept, now: now), prefix: prefix, kind: "bodyHealth")
+    }
+    /// Brings the pending reminders with this prefix in step with the wanted ones; a tap opens the page of that kind.
+    static func schedule(_ wanted: [Planned], prefix: String, kind: String) async {
         let center = UNUserNotificationCenter.current()
         let names: Set<String> = Set(wanted.map(\.identifier))
         let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix) }
@@ -1124,8 +1127,8 @@ enum HealthReminders {
             content.title = item.title
             content.body = item.body
             content.sound = .default
-            content.threadIdentifier = "yueji.bodycheck"
-            content.userInfo = ["recordID": "bodyHealth", "recordKind": "bodyHealth"]
+            content.threadIdentifier = String(prefix.dropLast())
+            content.userInfo = ["recordID": kind, "recordKind": kind]
             try? await center.add(UNNotificationRequest(identifier: item.identifier, content: content,
                                                         trigger: UNCalendarNotificationTrigger(dateMatching: item.components, repeats: false)))
         }
