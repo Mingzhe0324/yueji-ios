@@ -1056,7 +1056,7 @@ struct ReceiptScanView: View {
         }
     }
     private var reviewSection: some View {
-        Section(tr("1. 核对收据", "1. Review receipt", "1. Semak resit")) {
+        Section(titled: tr("1. 核对收据", "1. Review receipt", "1. Semak resit")) {
             LabeledContent(tr("商家", "Merchant", "Peniaga")) {
                 TextField(tr("商家名称", "Merchant name", "Nama peniaga"), text: $merchant).multilineTextAlignment(.trailing)
             }
@@ -1101,7 +1101,7 @@ struct ReceiptScanView: View {
         }
     }
     private var peopleSection: some View {
-        Section(tr("2. 谁参与分账？", "2. Who is sharing?", "2. Siapa berkongsi?")) {
+        Section(titled: tr("2. 谁参与分账？", "2. Who is sharing?", "2. Siapa berkongsi?")) {
             let offered: [String] = SplitFriends.offered(model.ledger, taken: friends.map(\.name))
             if !offered.isEmpty { SplitFriendChips(names: offered) { addFriend($0) } }
             ForEach(friends) { friend in
@@ -1215,7 +1215,7 @@ struct ReceiptScanView: View {
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
     private var itemsSection: some View {
-        Section(tr("3. 项目明细", "3. Items", "3. Butiran item")) {
+        Section(titled: tr("3. 项目明细", "3. Items", "3. Butiran item")) {
             if existingID.isEmpty {
                 Toggle(tr("按物品保存分类", "Save categories by item", "Simpan kategori mengikut item"), isOn: $itemizeCategories)
                 if savesCategories {
@@ -1264,7 +1264,7 @@ struct ReceiptScanView: View {
         // Worked out once per redraw: every keystroke on this screen redraws it.
         let matches: [Expense] = matching
         let split: (food: [Int], totals: [Int])? = try? breakdown()
-        return Section(tr("4. 每人应付", "4. Each person pays", "4. Bayaran setiap orang")) {
+        return Section(titled: tr("4. 每人应付", "4. Each person pays", "4. Bayaran setiap orang")) {
             if let result = split {
                 let ringgit: [Int]? = try? ringgitShares(result)
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, person in

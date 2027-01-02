@@ -1398,7 +1398,7 @@ private struct ParkingVehicleEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(plate) {
+                Section(titled: plate) {
                     if adding {
                         TextField(tr("车牌号码", "Plate number", "Nombor plat"), text: $newPlate)
                             .textInputAutocapitalization(.characters).autocorrectionDisabled()
@@ -1588,7 +1588,7 @@ struct ParkingDetail: View {
             Button(tr("确认已付款并设置提醒", "Confirm payment and set reminder", "Sahkan bayaran dan tetapkan peringatan"), action: confirmPayment)
                 .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy)
         } header: {
-            Text(tr("缴费与提醒", "Payment and reminder", "Bayaran dan peringatan")).foregroundStyle(IslandTheme.quiet)
+            DashboardSectionHeader(title: tr("缴费与提醒", "Payment and reminder", "Bayaran dan peringatan"))
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if !message.isEmpty { Text(message).foregroundStyle(IslandTheme.quiet) }
@@ -1666,7 +1666,7 @@ struct ParkingDetail: View {
                 }
             }
             if session.endedAt != nil {
-                Section(tr("补录停车费用", "Add final parking fee", "Tambah bayaran akhir parkir")) {
+                Section(titled: tr("补录停车费用", "Add final parking fee", "Tambah bayaran akhir parkir")) {
                     NamedTextField(title: tr("累计付款金额 · MYR", "Total paid · MYR", "Jumlah dibayar · MYR"), text: $amount)
                     Button(tr("保存费用", "Save fee", "Simpan bayaran")) {
                         do {

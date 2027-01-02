@@ -1108,6 +1108,8 @@ struct PreviewScreens: View {
         case "healthresult": HealthStage { NavigationStack { HealthStage<EmptyView>.result } }
         case "healthcheck": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft(HealthReader.read(HealthStage<EmptyView>.lines))) }
         case "healthtype": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft()) }
+        case "worthpage": NavigationStack { NetWorthItemDetail(id: "fd-1") }
+        case "worthdebt": NavigationStack { NetWorthItemDetail(id: UserDefaults.standard.string(forKey: "previewAccount") ?? model.ledger.netWorthItems.first { $0.group.isLiability }?.id ?? "") }
         case "worthnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: nil) }
         case "worthfd": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "fd-1" }) }
         case "worthins": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "ins-1" }) }

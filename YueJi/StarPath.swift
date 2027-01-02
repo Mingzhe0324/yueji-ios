@@ -733,14 +733,14 @@ private struct StarDayEntries: View {
                 }
             }
             if !earned.isEmpty {
-                Section(tr("收入", "Income", "Pendapatan")) {
+                Section(titled: tr("收入", "Income", "Pendapatan")) {
                     ForEach(earned) { entry in
                         LabeledContent(entry.source) { Text("+" + money(entry.cents)).foregroundStyle(IncomeStyle.tint).monospacedDigit() }
                     }
                 }
             }
             if !moved.isEmpty {
-                Section(tr("转账", "Transfers", "Pindahan")) {
+                Section(titled: tr("转账", "Transfers", "Pindahan")) {
                     ForEach(moved) { entry in
                         LabeledContent(entry.note.isEmpty ? tr("账户之间", "Between accounts", "Antara akaun") : entry.note) { Text(money(entry.cents)).monospacedDigit() }
                     }

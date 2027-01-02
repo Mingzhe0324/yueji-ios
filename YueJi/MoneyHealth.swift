@@ -439,12 +439,12 @@ struct MoneyHealthView: View {
             }.listSectionSpacing(8)
             // The weakest first: that is where a change helps most.
             if !scored.isEmpty {
-                Section(tr("分数怎么来的", "What makes the score", "Asas skor")) {
+                Section(titled: tr("分数怎么来的", "What makes the score", "Asas skor")) {
                     ForEach(scored) { part in MoneyHealthPartRow(part: part) }
                 }
             }
             if !waiting.isEmpty {
-                Section(tr("还没有评分", "Not scored yet", "Belum dinilai")) {
+                Section(titled: tr("还没有评分", "Not scored yet", "Belum dinilai")) {
                     ForEach(waiting) { part in MoneyHealthPartRow(part: part) }
                 }
             }
@@ -546,18 +546,14 @@ struct FuelSubsidyView: View {
         List {
             Section {
                 MonthPicker(month: $month, latest: Date(), spending: false).pageRow()
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
-                    HeroCount(figure: FuelSubsidy.litres(summary.used), rest: "/ " + FuelSubsidy.litres(summary.quota))
-                    ThinMeter(value: summary.share, tint: quotaColor(summary.share), height: 8)
-                    Text(statusLine(summary)).font(.footnote).foregroundStyle(IslandTheme.quiet)
-                        .fixedSize(horizontal: false, vertical: true)
+                DetailCard(tool: .fuel, title: tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan"),
+                           figure: .count(FuelSubsidy.litres(summary.used), "/ " + FuelSubsidy.litres(summary.quota))) { ink in
+                    ThinMeter(value: summary.share, tint: ink).padding(.bottom, 4)
+                    Text(statusLine(summary))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .pageRow(top: 8, bottom: 12)
+                .cardRow()
             }.listSectionSpacing(8)
-            Section(tr("价格", "Prices", "Harga")) {
+            Section(titled: tr("价格", "Prices", "Harga")) {
                 LabeledContent(tr("BUDI95 补贴价", "BUDI95 price", "Harga BUDI95"), value: String(format: "RM %.2f / L", subsidisedPrice))
                 LabeledContent(tr("RON95 市场价", "RON95 market price", "Harga pasaran RON95"),
                                value: marketPrice.map { String(format: "RM %.2f / L", $0) } ?? tr("暂时无法获取", "Unavailable", "Tidak tersedia"))
@@ -573,7 +569,7 @@ struct FuelSubsidyView: View {
                     NavigationLink { ExpenseDetailView(id: fill.expense.id, embeddedInNavigation: true) } label: { FuelFillRow(fill: fill) }
                 }
             } header: {
-                Text(tr("加油记录", "Fill-ups", "Isian minyak")).foregroundStyle(IslandTheme.quiet)
+                DashboardSectionHeader(title: tr("加油记录", "Fill-ups", "Isian minyak"))
             } footer: {
                 Text(tr("按在加油站付的金额估算，实际余额以官方记录为准。在站内商店买的，请改到其他分类。", "Estimated from what you paid at petrol stations; the official balance may differ. Move station shop purchases to another category.", "Dianggar daripada bayaran di stesen minyak; baki rasmi mungkin berbeza. Pindahkan pembelian kedai stesen ke kategori lain.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -608,11 +604,6 @@ struct FuelSubsidyView: View {
             }
         }
         return line
-    }
-    private func quotaColor(_ share: Double) -> Color {
-        if share >= 1 { return IslandPalette.coral }
-        if share >= 0.8 { return IslandPalette.pumpkin }
-        return IslandPalette.mint
     }
     private func refreshPrices() async {
         if let quote = try? await FuelPriceService.fetch("ron95_budi95") { subsidisedPrice = NSDecimalNumber(decimal: quote.price).doubleValue }

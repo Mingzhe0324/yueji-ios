@@ -130,7 +130,7 @@ final class UserWalkthroughTests: XCTestCase {
         walkOpen("Transfer", app.buttons["bankAccount.transfer"].firstMatch)
         walkOpen("Add account", app.buttons["bankAccount.add"].firstMatch)
         walkOpen("Accounts › Investments", app.buttons["bankAccount.investments"].firstMatch)
-        walkOpen("Accounts › Parking assistant", app.buttons["bankAccount.parking"].firstMatch)
+        walkOpen("Asset or debt", app.buttons["netWorth.add"].firstMatch)
     }
 
     private func walkFriends() {

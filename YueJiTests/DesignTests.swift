@@ -634,6 +634,20 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    func testEveryDetailsCardIsEasyToRead() {
+        let colours: [(String, Color)] = [("mint", IslandPalette.mint), ("sky", IslandPalette.sky), ("lavender", IslandPalette.lavender), ("pumpkin", IslandPalette.pumpkin),
+                                          ("coral", IslandPalette.coral), ("berry", IslandPalette.berry), ("lagoon", IslandPalette.lagoon), ("leaf", IslandPalette.leaf), ("pebble", IslandPalette.pebble)]
+        for (name, colour) in colours {
+            let look: BankCardLook = .tinted(colour)
+            for tone in [look.top, look.bottom, look.top.mixed(with: look.bottom, 0.5)] {
+                XCTAssertGreaterThanOrEqual(look.ink.contrast(with: tone), 4.5, name)
+            }
+        }
+        for group in NetWorthGroup.allCases {
+            XCTAssertFalse(group.short.isEmpty || group.amountTitle.isEmpty, group.rawValue)
+        }
+    }
+
     func testAccountsFindTheirBanksColours() {
         XCTAssertEqual(BankIdentity.named("Maybank").look, BankCardLook.banks["Maybank"])
         XCTAssertEqual(BankIdentity.named("Maybank").logo, "BankMaybank")

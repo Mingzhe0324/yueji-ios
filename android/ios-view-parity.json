@@ -410,6 +410,20 @@
       "evidence": []
     },
     {
+      "id": "BodyHealthViews.swift:HealthCheckRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BodyHealthViews.swift:HealthDoubtSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "BodyHealthViews.swift:HealthResultView",
       "android": [],
       "behavior": "unreviewed",
@@ -616,6 +630,20 @@
     },
     {
       "id": "DashboardViews.swift:ReceiptPaper",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "DetailCard.swift:DetailCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "DetailCard.swift:PersonMark",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1015,13 +1043,6 @@
     },
     {
       "id": "ExpenseDetailViews.swift:ExpenseDetailHero",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ExpenseDetailViews.swift:RecordActionBar",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2199,13 +2220,6 @@
       "evidence": []
     },
     {
-      "id": "MoneyPlanningViews.swift:NetWorthItemEditor",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "MoneyPlanningViews.swift:CashForecastView",
       "android": [],
       "behavior": "unreviewed",
@@ -2466,20 +2480,6 @@
     },
     {
       "id": "MonthMoon.swift:HeroAmount",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthMoon.swift:HeroCount",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthMoon.swift:RecordHero",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -4061,6 +4061,27 @@
     },
     {
       "id": "VisualDetails.swift:TodaySpendingRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "WorthItemViews.swift:WorthGroupGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "WorthItemViews.swift:NetWorthItemEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "WorthItemViews.swift:NetWorthItemDetail",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

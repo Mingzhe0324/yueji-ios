@@ -104,8 +104,9 @@ struct BodyHealthView: View {
                       systemImage: "exclamationmark.triangle.fill").labelStyle(.tight).foregroundStyle(IslandPalette.coral)
             }
         }
+        HealthDoubtSection(report: report)
         if !score.outside.isEmpty {
-            Section(tr("范围以外", "Outside the range", "Di luar julat")) {
+            Section(titled: tr("范围以外", "Outside the range", "Di luar julat")) {
                 ForEach(score.outside) { result in HealthResultLink(result: result, report: report) }
             }
         }
@@ -116,14 +117,14 @@ struct BodyHealthView: View {
                     NavigationLink { HealthReportView(id: report.id, area: part.area) } label: { HealthAreaRow(part: part) }
                 }
             } header: {
-                Text(tr("分数怎么来的", "What makes the score", "Asas skor"))
+                DashboardSectionHeader(title: tr("分数怎么来的", "What makes the score", "Asas skor"))
             } footer: {
                 Text(tr("范围内 100 分，略偏 70，明显偏离 40，远离 10。先算各部分的平均，再算总平均。有一项明显偏离，总分最多 79；有一项远离，最多 39。这是月记的算法，不是医学标准。", "In range counts 100, a little outside 70, clearly outside 40 and far outside 10, averaged in each part and then across the parts. One clearly outside keeps the total at 79 or less, one far outside at 39 or less. This is YueJi's own score, not a medical one.", "Dalam julat dikira 100, sedikit di luar 70, jelas di luar 40 dan jauh di luar 10, dipuratakan bagi setiap bahagian dan kemudian semua bahagian. Satu yang jelas di luar mengehadkan jumlah kepada 79, satu yang jauh di luar kepada 39. Ini skor YueJi sendiri, bukan skor perubatan.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
     private var history: some View {
-        Section(tr("报告", "Reports", "Laporan")) {
+        Section(titled: tr("报告", "Reports", "Laporan")) {
             ForEach(store.data.ordered) { report in
                 NavigationLink { HealthReportView(id: report.id) } label: { HealthReportRow(report: report) }
             }
@@ -142,22 +143,22 @@ struct BodyHealthView: View {
             let access: Bool = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             let data: Data = try Data(contentsOf: url)
-            if picture { return (data, try HealthReader.lines(photo: data)) }
+            if picture { return (data, try HealthReader.draft(photos: [data])) }
             return (data, nil)
         }
     }
-    /// Reads the file's bytes, and then its lines unless they come back already read.
-    private func start(_ load: @escaping @Sendable () throws -> (Data, [String]?)) {
+    /// Reads the file's bytes, and then its results unless they come back already read.
+    private func start(_ load: @escaping @Sendable () throws -> (Data, HealthReader.Draft?)) {
         begin {
-            let worker = Task.detached(priority: .userInitiated) { () throws -> (Data, [String]?) in try load() }
-            let (data, lines): (Data, [String]?) = try await worker.value
-            if let lines { return lines }
+            let worker = Task.detached(priority: .userInitiated) { () throws -> (Data, HealthReader.Draft?) in try load() }
+            let (data, found): (Data, HealthReader.Draft?) = try await worker.value
+            if let found { return found }
             return try await Self.pdf(data, password: nil) { locked = data }
         }
     }
-    private static func pdf(_ data: Data, password: String?, whenLocked: () -> Void) async throws -> [String] {
+    private static func pdf(_ data: Data, password: String?, whenLocked: () -> Void) async throws -> HealthReader.Draft {
         do {
-            return try await Task.detached(priority: .userInitiated) { try HealthReader.lines(pdf: data, password: password) }.value
+            return try await Task.detached(priority: .userInitiated) { try HealthReader.draft(pdf: data, password: password) }.value
         } catch let failure as HealthReadFailure where failure == .locked {
             whenLocked()
             throw failure
@@ -170,22 +171,22 @@ struct BodyHealthView: View {
     }
     private func open(_ items: [PhotosPickerItem]) {
         begin {
-            var lines: [String] = []
+            var pictures: [Data] = []
             for item in items {
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw HealthReadFailure.unreadable }
-                lines += try await Task.detached(priority: .userInitiated) { try HealthReader.lines(photo: data) }.value
+                pictures.append(data)
             }
-            return lines
+            let all: [Data] = pictures
+            return try await Task.detached(priority: .userInitiated) { try HealthReader.draft(photos: all) }.value
         }
     }
-    private func begin(_ read: @escaping @MainActor () async throws -> [String]) {
+    private func begin(_ read: @escaping @MainActor () async throws -> HealthReader.Draft) {
         task?.cancel()
         reading = true
         task = Task {
             defer { reading = false }
             do {
-                let lines: [String] = try await read()
-                var found: HealthReader.Draft = await Task.detached(priority: .userInitiated) { HealthReader.read(lines) }.value
+                var found: HealthReader.Draft = try await read()
                 if !found.unread.isEmpty, YueJiAI.appleModelReady { await ask(&found) }
                 try Task.checkCancellation()
                 guard !found.results.isEmpty else { throw HealthReadFailure.nothingFound }
@@ -221,6 +222,7 @@ private struct HealthScoreHeader: View {
     var body: some View {
         let outside: Int = score.outside.count
         let judged: Int = score.judged
+        let unsure: Int = report.results.filter { $0.doubt == true }.count
         HStack(spacing: 18) {
             MoneyHealthRing(score: score.score, ready: judged, total: max(judged, HealthScore.minimum), label: tr("身体健康分数", "Body health score", "Skor kesihatan badan"))
             VStack(alignment: .leading, spacing: 4) {
@@ -228,6 +230,10 @@ private struct HealthScoreHeader: View {
                 Text(outside == 0 ? tr("\(judged) 项结果都在范围内", LocalizedPhrase("All \(judged) results in range"), "Semua \(judged) keputusan dalam julat")
                     : tr("\(judged) 项结果中有 \(outside) 项在范围外", LocalizedPhrase("\(outside) of \(judged) results outside the range"), "\(outside) daripada \(judged) keputusan di luar julat"))
                     .font(.subheadline)
+                if unsure > 0 {
+                    Text(tr("\(unsure) 项等你核对，还没计分", LocalizedPhrase("\(unsure) to check, not counted yet"), "\(unsure) perlu disemak, belum dikira"))
+                        .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
+                }
                 Text([healthDay(report.date), report.place].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }
@@ -259,7 +265,7 @@ private struct HealthAdviceSections: View {
                     }
                 }
             } header: {
-                Text(tr("AI 分析", "AI analysis", "Analisis AI"))
+                DashboardSectionHeader(title: tr("AI 分析", "AI analysis", "Analisis AI"))
             } footer: {
                 Text(tr("由 iPhone 上的 Apple AI 写成，没有上传。可能出错，以医生的话为准。", "Written by Apple's AI on your iPhone; nothing was uploaded. It can be wrong: what your doctor says comes first.", "Ditulis oleh AI Apple pada iPhone anda; tiada apa dimuat naik. Ia boleh silap: utamakan nasihat doktor.")).foregroundStyle(IslandTheme.quiet)
             }
@@ -275,7 +281,7 @@ private struct HealthAdviceSections: View {
                                 text: tr("有结果明显在范围外。最近约个时间，请医生看看要不要复查。", "Something is clearly outside its range. Book a visit soon and ask whether to test again.", "Ada keputusan yang jelas di luar julat. Tempah lawatan tidak lama lagi dan tanya sama ada perlu diuji semula."))
             }
         } header: {
-            Text(tr("建议", "What helps", "Apa yang membantu"))
+            DashboardSectionHeader(title: tr("建议", "What helps", "Apa yang membantu"))
         } footer: {
             if !YueJiAI.appleModelReady, !written {
                 Text(tr("这些建议来自月记内置的资料。开启 Apple Intelligence 后，这里会多一段 AI 分析。", "These come from YueJi's built-in guide. With Apple Intelligence turned on, an AI analysis appears here too.", "Cadangan ini daripada panduan terbina YueJi. Dengan Apple Intelligence dihidupkan, analisis AI juga muncul di sini.")).foregroundStyle(IslandTheme.quiet)
@@ -287,7 +293,9 @@ private struct HealthAdviceSections: View {
         BodyTest.all.first { $0.topic == topic }?.area.symbol ?? HealthArea.other.symbol
     }
     private func write() async {
-        guard !written, !model.isPreview, YueJiAI.appleModelReady, score.judged >= HealthScore.minimum else { return }
+        // With nothing outside there is nothing to explain, and a model asked anyway looks for a fault.
+        guard !written, !model.isPreview, YueJiAI.appleModelReady, score.judged >= HealthScore.minimum, !score.outside.isEmpty,
+              !report.results.contains(where: { $0.doubt == true }) else { return }
         writing = true
         defer { writing = false }
         let language: String = AppLanguage.code
@@ -397,6 +405,8 @@ private struct HealthResultRow: View {
     let result: HealthResult
     var before: (value: Double, date: Date)? = nil
     private var verdict: String {
+        if result.doubt == true { return tr("请对照报告，还没计分", "Check it on your report; not counted yet", "Semak pada laporan; belum dikira") }
+        if result.mark == "normal" { return tr("你的报告说正常", "Normal on your report", "Normal pada laporan anda") }
         guard let level = result.level else { return tr("没有范围，不计分", "No range, so not scored", "Tiada julat, jadi tidak dinilai") }
         let words: String = level.words(above: (result.side ?? 1) > 0)
         return result.rangeText.isEmpty ? words : words + " · " + tr("范围", "range", "julat") + " " + result.rangeText
@@ -406,7 +416,7 @@ private struct HealthResultRow: View {
         RecordRow(symbol: result.known?.area.symbol ?? HealthArea.other.symbol, color: level?.color ?? IslandPalette.pebble, title: result.title) {
             (Text(result.figure) + Text(result.unit.isEmpty ? "" : " " + result.unit).font(.footnote).foregroundStyle(IslandTheme.quiet))
         } details: {
-            if result.low != nil || result.high != nil { HealthRangeBar(result: result) }
+            if result.low != nil || result.high != nil, result.doubt != true, result.mark != "normal" { HealthRangeBar(result: result) }
             Text(verdict).font(.footnote).foregroundStyle(level == nil || level == .inRange ? IslandTheme.quiet : level?.color ?? IslandTheme.quiet)
             if let before {
                 let earlier: String = HealthResult.figure(before.value)
@@ -429,12 +439,99 @@ private struct HealthResultLink: View {
     }
 }
 
+/// A result to compare with the paper: what was printed, what was read from it, and what the report says about it.
+private struct HealthCheckRow: View {
+    let result: HealthResult
+    let settle: (HealthResult) -> Void
+    let fix: () -> Void
+    private var read: String {
+        let value: String = result.figure + (result.unit.isEmpty ? "" : " " + result.unit)
+        let range: String = result.rangeText
+        if range.isEmpty { return tr("读到 \(value)，没有范围", LocalizedPhrase("Read as \(value), with no range"), "Dibaca sebagai \(value), tanpa julat") }
+        if result.usual == true { return tr("读到 \(value)；报告的范围看不清，一般是 \(range)", LocalizedPhrase("Read as \(value). The range wasn't clear; the usual one is \(range)"), "Dibaca sebagai \(value). Julat tidak jelas; biasanya \(range)") }
+        return tr("读到 \(value)，范围 \(range)", LocalizedPhrase("Read as \(value), range \(range)"), "Dibaca sebagai \(value), julat \(range)")
+    }
+    private func choose(_ mark: String?) {
+        var settled: HealthResult = result
+        settled.doubt = nil
+        if let mark { settled.mark = mark }
+        FeedbackHaptics.selection()
+        settle(settled)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            RecordRow(symbol: result.known?.area.symbol ?? HealthArea.other.symbol, color: IslandPalette.pumpkin, title: result.title) { EmptyView() } details: {
+                Text(read).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                if let line = result.line, !line.isEmpty {
+                    Text(tr("报告上写：", "Printed: ", "Dicetak: ") + line).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { buttons }
+                VStack(alignment: .leading, spacing: 8) { buttons }
+            }
+        }
+        .padding(.bottom, 6)
+    }
+    // Each has its own style, or a tap anywhere in the row would press them all.
+    @ViewBuilder private var buttons: some View {
+        Button(tr("报告说正常", "It's normal", "Ia normal")) { choose("normal") }.yuejiActionButton(color: IslandPalette.mint).accessibilityIdentifier("bodyHealth.normal")
+        if result.isOutside {
+            Button((result.reading ?? 1) > 0 ? tr("真的偏高", "It's high", "Ia tinggi") : tr("真的偏低", "It's low", "Ia rendah")) { choose(nil) }
+                .yuejiActionButton(color: IslandPalette.pumpkin).accessibilityIdentifier("bodyHealth.outside")
+        }
+        Button(tr("改数字", "Fix figures", "Betulkan")) { fix() }.yuejiActionButton(color: IslandPalette.pebble)
+    }
+}
+
+/// What is still to be compared with the paper in a report that is kept.
+private struct HealthDoubtSection: View {
+    @ObservedObject private var store = BodyHealthStore.shared
+    let report: HealthReport
+    @State private var editing: HealthResult?
+    @State private var error: String?
+    var body: some View {
+        let open: [HealthResult] = report.results.filter { $0.doubt == true }
+        if !open.isEmpty {
+            Section {
+                ForEach(open) { result in HealthCheckRow(result: result) { change($0) } fix: { editing = result } }
+            } header: {
+                // Here and not on the section, which would hand them to every row of it.
+                DashboardSectionHeader(title: tr("请对照报告", "Check these on your report", "Semak ini pada laporan"))
+                    .sheet(item: $editing) { result in HealthResultEditor(original: result, isNew: false) { change($0) } remove: { remove(result.id) } }
+                    .alert(tr("请检查", "Please check", "Sila semak"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+            } footer: {
+                Text(tr("这几项看起来在范围外，但可能是读错了。核对后才会计分。", "These looked outside their range, but may have been misread. They count once you have checked them.", "Ini nampak di luar julat, tetapi mungkin tersalah baca. Ia dikira selepas anda semak.")).foregroundStyle(IslandTheme.quiet)
+            }
+        }
+    }
+    private func update(_ action: (inout HealthReport) -> Void) {
+        do {
+            try store.change { data in
+                guard let index = data.reports.firstIndex(where: { $0.id == report.id }) else { return }
+                action(&data.reports[index])
+                // Another set of results needs another analysis.
+                data.reports[index].summary = nil; data.reports[index].suggestions = nil; data.reports[index].language = nil
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+    private func change(_ result: HealthResult) {
+        update { report in
+            if let index = report.results.firstIndex(where: { $0.id == result.id }) { report.results[index] = result }
+        }
+    }
+    private func remove(_ id: String) { update { $0.results.removeAll { $0.id == id } } }
+}
+
 /// One result on its own: what helps, where its range comes from, and the same test in every report.
 struct HealthResultView: View {
     @Environment(\.locale) private var uiLocale
     @ObservedObject private var store = BodyHealthStore.shared
     let result: HealthResult
     let report: HealthReport
+    /// As it is kept now: it may have been checked on this page.
+    private var now: HealthResult { store.data.reports.first { $0.id == report.id }?.results.first { $0.id == result.id } ?? result }
     private var past: [(date: Date, result: HealthResult)] {
         store.data.ordered.compactMap { item in
             let match: HealthResult? = item.results.first { result.test.isEmpty ? $0.name.lowercased() == result.name.lowercased() : $0.test == result.test }
@@ -444,19 +541,22 @@ struct HealthResultView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Section { HealthResultRow(result: result) } footer: {
-                if result.usual == true {
+            Section { HealthResultRow(result: now) } footer: {
+                if now.usual == true {
                     Text(tr("报告没有印范围，这里用的是成年人一般的范围。", "The report printed no range, so this is the usual one for adults.", "Laporan tidak mencetak julat, jadi ini julat biasa bagi orang dewasa.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
-            if let side = result.side, side != 0 {
+            if now.doubt == true {
+                HealthDoubtSection(report: HealthReport(id: report.id, date: report.date, results: [now]))
+            }
+            if let side = now.side, side != 0 {
                 let words: (title: String, text: String) = HealthAdvice.advice(result.known?.topic ?? .other, above: side > 0)
-                Section(tr("建议", "What helps", "Apa yang membantu")) {
-                    HealthAdviceRow(symbol: result.known?.area.symbol ?? HealthArea.other.symbol, color: result.level?.color ?? IslandPalette.pebble, title: words.title, text: words.text)
+                Section(titled: tr("建议", "What helps", "Apa yang membantu")) {
+                    HealthAdviceRow(symbol: result.known?.area.symbol ?? HealthArea.other.symbol, color: now.level?.color ?? IslandPalette.pebble, title: words.title, text: words.text)
                 }
             }
             if past.count > 1 {
-                Section(tr("每次的结果", "Each time", "Setiap kali")) {
+                Section(titled: tr("每次的结果", "Each time", "Setiap kali")) {
                     ForEach(Array(past.enumerated()), id: \.offset) { _, item in
                         LabeledContent(healthDay(item.date)) {
                             Text(item.result.figure + (item.result.unit.isEmpty ? "" : " " + item.result.unit)).monospacedDigit()
@@ -486,14 +586,17 @@ struct HealthReportView: View {
         let _ = uiLocale.identifier
         List {
             if let report = store.data.reports.first(where: { $0.id == id }) {
-                if area == nil { Section { HealthScoreHeader(report: report, score: HealthScore(report)) }.listSectionSpacing(8) }
+                if area == nil {
+                    Section { HealthScoreHeader(report: report, score: HealthScore(report)) }.listSectionSpacing(8)
+                    HealthDoubtSection(report: report)
+                }
                 ForEach(HealthArea.allCases.filter { area == nil || $0 == area }) { part in
                     let results: [HealthResult] = report.results.filter { ($0.known?.area ?? .other) == part }
                     if !results.isEmpty {
                         Section {
                             ForEach(results) { result in HealthResultLink(result: result, report: report) }
                         } header: {
-                            if area == nil { Text(part.title) }
+                            if area == nil { DashboardSectionHeader(title: part.title) }
                         }
                     }
                 }
@@ -534,7 +637,13 @@ struct HealthReportDraft: Identifiable {
     init() { report = HealthReport(date: Calendar.app.startOfDay(for: Date())) }
     init(_ report: HealthReport) { self.report = report; isNew = false }
     init(_ found: HealthReader.Draft) {
-        report = HealthReport(date: found.date ?? Calendar.app.startOfDay(for: Date()), place: found.place, results: found.results)
+        // What looks outside its range counts only once it has been compared with the paper, unless the lab marked it itself.
+        let results: [HealthResult] = found.results.map { item in
+            var result: HealthResult = item
+            if result.isOutside, result.byFigures == 0 || result.mark == nil { result.doubt = true }
+            return result
+        }
+        report = HealthReport(date: found.date ?? Calendar.app.startOfDay(for: Date()), place: found.place, results: results)
         read = true
         missed = found.unread.count
     }
@@ -552,14 +661,24 @@ struct HealthReportEditor: View {
     var body: some View {
         let _ = uiLocale.identifier
         let count: Int = draft.report.results.count
+        let unsure: [HealthResult] = draft.report.results.filter { $0.doubt == true }
         NavigationStack {
             Form {
+                if !unsure.isEmpty {
+                    Section {
+                        ForEach(unsure) { result in HealthCheckRow(result: result) { put($0) } fix: { editing = result } }
+                    } header: {
+                        DashboardSectionHeader(title: tr("先核对这 \(unsure.count) 项", LocalizedPhrase("Check these \(unsure.count) first"), "Semak \(unsure.count) ini dahulu"))
+                    } footer: {
+                        Text(tr("它们看起来在范围外，但可能是读错了。看一看报告再选。没核对的不会计分。", "They look outside their range, but may have been misread. Look at your report, then choose. What you leave isn't counted.", "Ini nampak di luar julat, tetapi mungkin tersalah baca. Lihat laporan, kemudian pilih. Yang dibiarkan tidak dikira.")).foregroundStyle(IslandTheme.quiet)
+                    }
+                }
                 Section {
                     DatePicker(tr("检查日期", "Test date", "Tarikh ujian"), selection: $draft.report.date, in: ...Date(), displayedComponents: .date)
                     TextField(tr("诊所或化验所（可选）", "Clinic or lab (optional)", "Klinik atau makmal (pilihan)"), text: $draft.report.place)
                 }
                 Section {
-                    ForEach(draft.report.results) { result in
+                    ForEach(draft.report.results.filter { $0.doubt != true }) { result in
                         Button { editing = result } label: {
                             HStack(spacing: 12) { HealthResultRow(result: result); RowChevron() }.rowInk()
                         }
@@ -567,7 +686,7 @@ struct HealthReportEditor: View {
                     Button { editing = HealthResult(name: "", value: 0) } label: { Label(tr("加一项结果", "Add a result", "Tambah keputusan"), systemImage: "plus") }
                         .accessibilityIdentifier("bodyHealth.addResult")
                 } header: {
-                    if count > 0 { Text(tr("\(count) 项结果", LocalizedPhrase("\(count) results"), "\(count) keputusan")) }
+                    if count > 0 { DashboardSectionHeader(title: tr("\(count) 项结果", LocalizedPhrase("\(count) results"), "\(count) keputusan")) }
                 } footer: {
                     if draft.read {
                         Text(tr("请对照报告检查数字，点一下就能改。只读取有数字的结果。", "Check the figures against your report; tap one to correct it. Only results with a figure are read.", "Semak angka dengan laporan anda; ketik untuk membetulkan. Hanya keputusan berangka dibaca.")
@@ -584,11 +703,14 @@ struct HealthReportEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button(tr("确认保存", "Confirm", "Sahkan"), systemImage: "checkmark") { save() }.yuejiPrimaryButton().disabled(count == 0) }
             }
             .sheet(item: $editing) { result in
-                HealthResultEditor(original: result, isNew: !draft.report.results.contains { $0.id == result.id }) { saved in
-                    if let index = draft.report.results.firstIndex(where: { $0.id == saved.id }) { draft.report.results[index] = saved } else { draft.report.results.append(saved) }
-                } remove: { draft.report.results.removeAll { $0.id == result.id } }
+                HealthResultEditor(original: result, isNew: !draft.report.results.contains { $0.id == result.id }) { saved in put(saved) } remove: { draft.report.results.removeAll { $0.id == result.id } }
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+        }
+    }
+    private func put(_ result: HealthResult) {
+        withAnimation(YueJiMotion.press) {
+            if let index = draft.report.results.firstIndex(where: { $0.id == result.id }) { draft.report.results[index] = result } else { draft.report.results.append(result) }
         }
     }
     private func save() {
@@ -619,6 +741,7 @@ private struct HealthResultEditor: View {
     @State private var unit = ""
     @State private var low = ""
     @State private var high = ""
+    @State private var normal = false
     @State private var initialized = false
     @State private var error: String?
     private static let units: [String] = ["", "mmol/L", "µmol/L", "nmol/L", "pmol/L", "mmol/mol", "%", "g/L", "g/dL", "mg/L", "mg/dL", "µg/L", "µg/dL", "ng/mL", "pg/mL", "ng/dL", "pg", "fL", "×10⁹/L", "×10¹²/L",
@@ -647,8 +770,9 @@ private struct HealthResultEditor: View {
                 Section {
                     number(tr("最低", "From", "Dari"), $low)
                     number(tr("最高", "Up to", "Hingga"), $high)
+                    Toggle(tr("报告说这项正常", "My report says it's normal", "Laporan saya kata normal"), isOn: $normal)
                 } header: {
-                    Text(tr("报告上的范围", "Range on the report", "Julat pada laporan"))
+                    DashboardSectionHeader(title: tr("报告上的范围", "Range on the report", "Julat pada laporan"))
                 } footer: {
                     Text(tr("只有一边就填一边。两边都空，就用成年人一般的范围（如果有）。", "Fill in one side if only one is printed. With both empty, the usual range for adults is used where there is one.", "Isi satu sahaja jika hanya satu dicetak. Jika kedua-duanya kosong, julat biasa orang dewasa digunakan jika ada.")).foregroundStyle(IslandTheme.quiet)
                 }
@@ -665,7 +789,7 @@ private struct HealthResultEditor: View {
             .onAppear {
                 guard !initialized else { return }
                 initialized = true
-                test = original.test; name = original.name; unit = original.unit
+                test = original.test; name = original.name; unit = original.unit; normal = original.mark == "normal"
                 if !isNew { value = original.figure }
                 // The usual range isn't the report's, so it isn't shown as if it were.
                 guard original.usual != true else { return }
@@ -704,8 +828,11 @@ private struct HealthResultEditor: View {
             if !same { result.open = nil }
             // The printed mark belonged to the figure as it was read.
             if amount != original.value || !same { result.mark = nil }
+            // Typed or looked at by the person, so there is no doubt left.
+            result.doubt = nil
+            if normal { result.mark = "normal" } else if result.mark == "normal" { result.mark = nil }
             result.usual = nil
-            result.fillUsualRange()
+            if result.mark == nil { result.fillUsualRange() }
             save(result)
             dismiss()
         } catch { self.error = error.localizedDescription }
@@ -763,7 +890,7 @@ private struct HealthPlanSection: View {
                 }
             }
         } header: {
-            Text(tr("提醒去体检", "Body check reminder", "Peringatan pemeriksaan badan"))
+            DashboardSectionHeader(title: tr("提醒去体检", "Body check reminder", "Peringatan pemeriksaan badan"))
         } footer: {
             Text(tr("到期前一个月和当天会提醒你。年轻又健康，可以每 2 到 3 年一次；40 岁以上，或有结果在范围外，最好每年一次。以医生的建议为准。", "You are reminded a month before and on the day. Every 2 to 3 years suits most young, healthy adults; from 40, or with a result outside its range, once a year is better. Your doctor's advice comes first.", "Anda diingatkan sebulan sebelum dan pada harinya. Setiap 2 hingga 3 tahun sesuai bagi kebanyakan orang muda yang sihat; dari umur 40, atau jika ada keputusan di luar julat, sekali setahun lebih baik. Utamakan nasihat doktor.")).foregroundStyle(IslandTheme.quiet)
         }

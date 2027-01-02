@@ -181,7 +181,7 @@ struct SigningView: View {
                     }
                     .accessibilityIdentifier("signing.open")
                 } header: {
-                    Text(tr("怎么刷新", "How to refresh", "Cara menyegarkan")).foregroundStyle(IslandTheme.quiet)
+                    DashboardSectionHeader(title: tr("怎么刷新", "How to refresh", "Cara menyegarkan"))
                 } footer: {
                     Text(tr("过了期也不用删除月记：刷新之后照样打开，记录都在。", "If the day passes, don't delete YueJi: once refreshed it opens again with every record.", "Jika terlepas, jangan padam YueJi: selepas disegarkan ia dibuka semula dengan semua rekod.")).foregroundStyle(IslandTheme.quiet)
                 }

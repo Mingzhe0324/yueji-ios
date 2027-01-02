@@ -412,17 +412,6 @@ private struct YueJiTabBarMotion: ViewModifier {
     }
 }
 
-struct YueJiActionBarSurface: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    func body(content: Content) -> some View {
-        content.background {
-            if reduceTransparency { IslandTheme.paper }
-            // The capsule buttons already provide their own native material.
-            // Keep this safe-area spacer clear during normal scrolling.
-        }
-    }
-}
-
 /// Opens Ledger on a month, as the Overview's "View all" does for its recent entries.
 struct LedgerMonthRequest: Equatable {
     let month: Date

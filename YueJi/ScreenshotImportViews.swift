@@ -249,7 +249,7 @@ struct TransactionScreenshotView: View {
                     Text(tr("截图包含转账、收款、退款或未完成状态，请到对应功能核对，不能作为消费导入。", "This image mentions a transfer, receipt, refund or incomplete status. Review it in the appropriate feature, not as a purchase.", "Imej menyebut pindahan, penerimaan, pulangan atau status belum selesai. Semak dalam ciri berkaitan, bukan sebagai belian."))
                         .foregroundStyle(IslandPalette.pumpkin)
                 } else {
-                    Section(tr("核对付款", "Review payment", "Semak bayaran")) {
+                    Section(titled: tr("核对付款", "Review payment", "Semak bayaran")) {
                         VStack(alignment: .leading, spacing: 8) {
                             Label(tr("保存前请核对", "Review before saving", "Semak sebelum simpan"), systemImage: "checklist").labelStyle(.tight)
                                 .font(.subheadline.weight(.semibold))
