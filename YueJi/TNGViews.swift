@@ -1128,7 +1128,7 @@ struct NoticePurposeGrid: View {
         case "incoming":
             return (duplicate + ["settlement", "income", "allowance", "reimbursement", "held", "several", "cash", "ownTransfer", "refund", "ignore"], [])
         default:
-            return (duplicate + ["expense", "paidFor", "loan", "income", "held", "several", "cash", "cashOut", "ownTransfer", "ignore"], ["split", "passOn", "refund", "reimbursement", "allowance"])
+            return (duplicate + ["expense", "paidFor", "loan", "income", "held", "several", "cash", "cashOut", "ownTransfer", "split", "passOn", "ignore"], ["refund", "reimbursement", "allowance"])
         }
     }
     var body: some View {
@@ -1430,6 +1430,9 @@ struct FinancialNoticeReviewView: View {
             return all.count == 1 ? all[0] : ""
         case "passOn":
             let all: [HeldMoney] = model.ledger.heldMoney
+            // Sent to the very person, or else the same amount.
+            let named: [HeldMoney] = all.filter { friendKey($0.person) == friendKey(party) }
+            if named.count == 1 { return named[0].id }
             let same: [HeldMoney] = all.filter { $0.cents == typedCents }
             if same.count == 1 { return same[0].id }
             return all.count == 1 ? all[0].id : ""

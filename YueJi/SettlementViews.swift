@@ -290,7 +290,7 @@ struct ReceiptAllocationView: View {
                 }
             }
         }.yuejiListSurface().numberPadBar()
-            .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(notice?.receiptParts == nil ? tr("分成几份", "Divide it", "Bahagikan") : tr("收到的钱", "Money received", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if let notice, notice.status == "pending" {
                     Button(tr("保存", "Save", "Simpan")) { save() }
