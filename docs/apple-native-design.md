@@ -736,6 +736,11 @@ known by the heading of its notices (`bankHeadings`). Foreign amounts are shown 
 and are never recorded without the person.
 
 **A deposit has a term** (3.13.1): 1, 3, 6, 9 or 12 months, or a day of its own. `renewed` places it again for the same term.
+One the bank renews by itself (`autoRenews`, 3.13.2) goes on in `postDue`, once per term, until the person ends it. Its
+interest joins it only when the person said so, and the amount typed for an older deposit is the one that lies there now.
+
+**EPF grows in two ways** (3.13.2). Contributions are known, so they join the balance on the 15th. The yearly dividend is
+not: it is shown as an estimate and a reminder comes in early March, but it is never added.
 
 ## Validation
 

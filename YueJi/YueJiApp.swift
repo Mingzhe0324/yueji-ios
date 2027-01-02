@@ -682,6 +682,12 @@ enum PreviewExtras {
         ledger.tngNotices.append(dollars)
         var policy = NetWorthItem(id: "ins-1", name: "AIA medical card", group: .insurance, cents: 0)
         policy.coverCents = 100_000_000; policy.premiumCents = 21_000; policy.premiumYearly = false; policy.dueDate = day(-45)
+        if UserDefaults.standard.bool(forKey: "previewAuto") { deposit.autoRenews = true; deposit.interestJoins = false; deposit.renewedOn = UserDefaults.standard.bool(forKey: "previewRenewed") ? day(3) : nil }
+        if UserDefaults.standard.bool(forKey: "previewAuto") {
+            var fund = NetWorthItem(id: "epf-1", name: "EPF", group: .retirement, cents: 5_330_000, ratePercent: 6.15, monthlyCents: 110_000)
+            fund.updatedAt = day(75); fund.addedCents = 330_000; fund.nextAddition = NetWorthItem.nextContribution(after: Date())
+            ledger.netWorthItems.append(fund)
+        }
         ledger.netWorthItems += [deposit, policy, NetWorthItem(id: "pl-1", name: "SPayLater", group: .payLater, cents: 42_000, monthlyCents: 14_000)]
         if UserDefaults.standard.bool(forKey: "previewHeld") {
             let rows: [(String, String, Int, Int)] = [("held-1", "Amy", 5_000, 1), ("held-2", "Mei Ling", 12_000, 4)]
@@ -1121,6 +1127,8 @@ struct PreviewScreens: View {
         case "healthresult": HealthStage { NavigationStack { HealthStage<EmptyView>.result } }
         case "healthcheck": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft(HealthReader.read(HealthStage<EmptyView>.lines))) }
         case "healthtype": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft()) }
+        case "epfpage": NavigationStack { NetWorthItemDetail(id: "epf-1") }
+        case "epfform": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "epf-1" }) }
         case "worthpage": NavigationStack { NetWorthItemDetail(id: "fd-1") }
         case "worthdebt": NavigationStack { NetWorthItemDetail(id: UserDefaults.standard.string(forKey: "previewAccount") ?? model.ledger.netWorthItems.first { $0.group.isLiability }?.id ?? "") }
         case "worthnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: nil) }
