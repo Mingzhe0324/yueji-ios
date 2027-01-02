@@ -649,6 +649,18 @@ enum PreviewExtras {
         ledger.expenses.append(Expense(id: "more-f5", merchant: "Concert tickets", cents: 40_000, date: day(12), category: "娱乐",
             shares: [Share(id: "more-f5a", name: "Diana", cents: 20_000, repayments: [Repayment(id: "more-f5r", cents: 20_000, date: day(10))], refundCents: 20_000)],
             refunds: [RefundRecord(id: "more-f5b", cents: 40_000, date: day(5), personalCents: 20_000, shares: ["more-f5a": 20_000])]))
+        if UserDefaults.standard.bool(forKey: "previewHeld") {
+            let rows: [(String, String, Int, Int)] = [("held-1", "Amy", 5_000, 1), ("held-2", "Mei Ling", 12_000, 4)]
+            for row in rows {
+                var kept = TNGNotice(bankAccountID: "tour-maybank", id: row.0, body: "Manual receipt", title: "", date: day(row.3), usesReceivedDate: false, kind: "incoming", status: "repayment", cents: row.2, party: row.1)
+                kept.sourceBank = "手动"
+                kept.receiptParts = [ReceiptPart(id: row.0 + "-p", purpose: "credit", cents: row.2, person: row.1)]
+                kept.repaymentIDs = []
+                ledger.tngNotices.append(kept)
+            }
+            ledger.tngNotices.append(TNGNotice(bankAccountID: "tour-maybank", id: "atm-1", body: "ATM withdrawal of RM200.00 from account ending 1234", title: "", date: day(1), usesReceivedDate: true, kind: "unknown", status: "pending", cents: 20_000, party: nil))
+            ledger.tngNotices.append(TNGNotice(bankAccountID: "tour-maybank", id: "send-1", body: "You've sent RM50.00 to AMY.", title: "", date: day(0), usesReceivedDate: false, kind: "transfer", status: "pending", cents: 5_000, party: "AMY"))
+        }
         ledger.tngNotices += [
             TNGNotice(bankAccountID: "tour-tng", id: "more-n1", body: "Payment of RM 18.00 to Lunch Cafe", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 1_800, party: "Lunch Cafe"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n3", body: "Payment of RM 28.00 to TGV Cinemas", title: "Payment", date: day(14), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 2_800, party: "TGV Cinemas", expenseID: "more-10"),
@@ -1040,6 +1052,17 @@ struct PreviewScreens: View {
         case "recovery": LedgerRecoveryView(failure: "The data couldn’t be read because it isn’t in the correct format.")
         case "challenges": NavigationStack { ChallengesView() }
         case "inbox": NavigationStack { TNGInboxView() }
+        case "cashin": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("cashIn"), initialDate: Date()) } }
+        case "severalentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("receipt"), initialDate: Date()) } }
+        case "cashout": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { CashOutForm(entryType: .constant("cashOut"), initialDate: Date()) } }
+        case "passon": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { PassOnForm(entryType: .constant("passOn"), initialDate: Date()) } }
+        case "paidfor": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { LendingEntryView(entryType: .constant("paidFor")) } }
+        case "splitpage": PreviewSplit()
+        case "incomingheld": NavigationStack { TNGIncomingView(id: "more-n2", initialPurpose: "held") }
+        case "noticeatm": NavigationStack { FinancialNoticeReviewView(id: "atm-1") }
+        case "noticepass": NavigationStack { FinancialNoticeReviewView(id: "send-1", initialPurpose: "passOn") }
+        case "noticesend": NavigationStack { FinancialNoticeReviewView(id: "send-1") }
+        case "heldpage": NavigationStack { ReceiptAllocationView(noticeID: "held-1") }
         case "incoming": NavigationStack { TNGIncomingView(id: "more-n2") }
         case "incomingrepay": NavigationStack { TNGIncomingView(id: "tour-n1", initialPurpose: "repayment") }
         case "notice": NavigationStack { FinancialNoticeReviewView(id: "more-n1") }
@@ -2547,5 +2570,15 @@ private struct ParkingStage: View {
             else if detail, let session = store.sessions.first { NavigationStack { ParkingDetail(store: store, session: session) } }
             else { NavigationStack { ParkingView() } }
         }.task { if !ready { seed(); ready = true } }
+    }
+}
+/// RM350 paid in, RM50 of it Amy's.
+struct PreviewSplit: View {
+    @State private var split = ReceiptSplit(parts: [ReceiptPartDraft(purpose: "credit", amount: "50", person: "Amy")])
+    var body: some View {
+        NavigationStack {
+            Form { ReceiptSplitSections(split: $split, total: 35_000, date: Date()) }
+                .yuejiListSurface().navigationTitle("RM350.00").navigationBarTitleDisplayMode(.inline)
+        }
     }
 }

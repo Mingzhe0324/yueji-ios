@@ -1187,6 +1187,11 @@ final class DesignTests: XCTestCase {
                 XCTAssertEqual(all.contains("settlement"), kind != "unknown", kind)
                 XCTAssertEqual(all.contains("friendRefund"), ["payment", "transfer"].contains(kind), kind)
                 XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: kind == "incoming").title }).count, all.count, "No two tiles read the same")
+                let goesOut: Bool = kind != "incoming", comesIn: Bool = ["incoming", "unknown"].contains(kind)
+                for id in ["paidFor", "split", "passOn", "cashOut"] { XCTAssertEqual(all.contains(id), goesOut, kind + " " + id) }
+                for id in ["held", "several", "cash"] { XCTAssertEqual(all.contains(id), comesIn, kind + " " + id) }
+                let symbols: [String] = all.map { PurposeAnswer.answer($0, incoming: kind == "incoming").symbol }
+                XCTAssertTrue(symbols.allSatisfy { UIImage(systemName: $0) != nil }, "Every symbol exists: \(symbols)")
             }
         }
     }

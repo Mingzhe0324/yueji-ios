@@ -408,6 +408,11 @@ extension Ledger {
               accountID == nil || bankAccounts.contains(where: { $0.id == accountID }) else {
             throw LedgerError.invalid("Account or notification no longer exists")
         }
+        if let parts = tngNotices[index].receiptParts {
+            guard let accountID, !parts.contains(where: { $0.accountID == accountID }) else {
+                throw LedgerError.invalid(tr("请选择另一个到账账户。", "Choose a different receiving account.", "Pilih akaun penerima yang lain."))
+            }
+        }
         if tngNotices[index].resolution == "refund" {
             guard let e = expenses.firstIndex(where: { $0.id == tngNotices[index].relatedRecordID }),
                   let r = expenses[e].refunds?.firstIndex(where: { $0.id == tngNotices[index].relatedRefundID }) else {
@@ -451,6 +456,12 @@ extension Ledger {
             let tngReceipt = (notice.provider == "TNG" || notice.verifiedIncomingBalance == true || ["reimbursement", "repayment"].contains(notice.status)) && notice.kind == "incoming" &&
                 ((notice.status == "pending" && !notice.possibleDuplicate && notice.balanceHeldForReview != true) || ["income", "repayment", "reimbursement", "settlement", "ownTransfer"].contains(notice.status)) && notice.resolution == nil
             if notice.isConfirmedIncome || tngReceipt { visit(notice.date, cents, .receipt(notice.id)) }
+        }
+        // My own cash, paid in together with other money, left the Cash account.
+        for notice in tngNotices where notice.date >= start && notice.resolution == nil && notice.settlementID == nil {
+            for part in notice.receiptParts ?? [] where part.purpose == "cash" && part.accountID == account.id {
+                visit(notice.date, -part.cents, .receipt(notice.id))
+            }
         }
     }
 

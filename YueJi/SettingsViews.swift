@@ -356,7 +356,13 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "paintbrush.fill", color: IslandPalette.lavender, title: tr("自己的分类更好做", "Make a category your own", "Buat kategori anda sendiri"),
+        [WhatsNew(symbol: "banknote.fill", color: IslandPalette.mint, title: tr("ATM 存取现金", "Cash in and out at the ATM", "Tunai masuk dan keluar di ATM"),
+                  detail: tr("点 + 选“ATM 取现金”或“ATM 存现金”。钱在银行和“现金”账户之间移动，不算消费或收入。", "Tap + and choose Cash withdrawal or Cash deposit. The money moves between your bank and a Cash account, so it is neither spending nor income.", "Ketik + dan pilih Pengeluaran tunai atau Deposit tunai. Wang bergerak antara bank dan akaun Tunai, jadi ia bukan belanja atau pendapatan.")),
+         WhatsNew(symbol: "arrow.triangle.branch", color: IslandPalette.leaf, title: tr("一笔钱，几个用途", "One payment, several purposes", "Satu bayaran, beberapa tujuan"),
+                  detail: tr("收到 RM350，其中 RM50 是别人的：选“分几份”，填 RM50，剩下的自动算好。", "RM350 came in and RM50 of it is someone else's: choose Several things, enter RM50, and the rest is worked out.", "RM350 masuk dan RM50 daripadanya wang orang lain: pilih Beberapa, isi RM50, dan selebihnya dikira.")),
+         WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("别人的钱，分开记", "Other people's money kept apart", "Wang orang lain diasingkan"),
+                  detail: tr("帮人代收、转交、帮别人付款，都有自己的选项，不会混进你的收入和消费。Ryt Bank 的付款通知也能看懂了。", "Holding money for someone, passing it on and paying for someone each have their own choice, apart from your income and spending. Ryt Bank payments are read too.", "Memegang wang untuk orang, menyerahkannya dan membayar untuk orang ada pilihan sendiri, berasingan daripada pendapatan dan belanja anda. Bayaran Ryt Bank juga boleh dibaca.")),
+         WhatsNew(symbol: "paintbrush.fill", color: IslandPalette.lavender, title: tr("自己的分类更好做", "Make a category your own", "Buat kategori anda sendiri"),
                   detail: tr("点一下就选颜色和图标，图标有二十个，马上看到样子。", "Tap a colour and one of twenty icons, and see it as you choose.", "Ketik warna dan satu daripada dua puluh ikon, dan lihat hasilnya serta-merta.")),
          WhatsNew(symbol: "chart.bar.xaxis", color: IslandPalette.sky, title: tr("比较更公平", "A fairer comparison", "Perbandingan lebih adil"),
                   detail: tr("还没过完的月份，和上个月的同一段日子比较。", "A month that isn't over is compared with the same days of the month before.", "Bulan yang belum tamat dibandingkan dengan hari yang sama bulan sebelumnya.")),

@@ -294,7 +294,7 @@ struct ExpenseEditor: View {
     private var usesExpenseForm: Bool {
         if original?.isLoan == true || initialDraft?.isLoan == true { return false }
         guard original == nil, initialDraft == nil else { return true }
-        return !["loan", "settlement", "friendRefund", "ownTransfer"].contains(entryType) && !EntryPurpose.receiptTypes.contains(entryType)
+        return !["loan", "paidFor", "passOn", "cashOut", "settlement", "friendRefund", "ownTransfer"].contains(entryType) && !EntryPurpose.receiptTypes.contains(entryType)
     }
     private var hasChanges: Bool { usesExpenseForm && (initialSnapshot.map { $0 != snapshot } ?? false) }
     /// "Split" on a payment that is already recorded: only who shares it, not the whole form again.
@@ -356,11 +356,15 @@ struct ExpenseEditor: View {
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
-            if original?.isLoan == true || initialDraft?.isLoan == true || (original == nil && initialDraft == nil && entryType == "loan") {
+            if original?.isLoan == true || initialDraft?.isLoan == true || (original == nil && initialDraft == nil && ["loan", "paidFor"].contains(entryType)) {
                 LendingEntryView(entryType: $entryType, initialDate: initialDate, original: original, seed: initialDraft, showsTypePicker: original == nil && initialDraft == nil,
                                  onSaved: { finishDraft(); onSaved?() })
             } else if original == nil && initialDraft == nil && entryType == "settlement" {
                 ManualSettlementEntryView(entryType: $entryType, initialDate: initialDate)
+            } else if original == nil && initialDraft == nil && entryType == "cashOut" {
+                CashOutForm(entryType: $entryType, initialDate: initialDate, onSaved: { finishDraft(); onSaved?() })
+            } else if original == nil && initialDraft == nil && entryType == "passOn" {
+                PassOnForm(entryType: $entryType, initialDate: initialDate, onSaved: { finishDraft(); onSaved?() })
             } else if original == nil && initialDraft == nil && entryType == "friendRefund" {
                 RefundFriendPaymentView(entryType: $entryType)
             } else if original == nil && initialDraft == nil && entryType == "ownTransfer" {
@@ -1081,7 +1085,7 @@ struct ExpenseEditor: View {
             foreignExpanded = currency != "MYR"
             if let fx = e.foreign { rate = fx.quote.text; rateDate = fx.quote.date; rateSource = fx.quote.source }
             // "Split this?" on the Friends tab opens an existing payment ready to add friends.
-            if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true }
+            if startWithSplit && !splitting && !friendPays { splitting = true; equal = true }
         }
         accountByHand = original != nil || bankAccountID != nil
         followUsualAccount()

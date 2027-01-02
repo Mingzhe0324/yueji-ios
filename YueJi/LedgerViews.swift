@@ -1018,6 +1018,7 @@ struct TNGTimelineRow: View {
     var timeOnly = false
     private var movementLabel: String {
         if notice.status == "reimbursement" { return tr("报销到账", "Reimbursement received", "Tuntutan diterima") }
+        if notice.receiptParts != nil { return tr("转入", "Incoming", "Masuk") }
         if notice.status == "repayment" { return tr("对方还款", "Friend repayment", "Bayaran balik rakan") }
         if notice.status == "settlement" { return tr("还款／结算", "Repayment / settlement", "Bayaran balik / penyelesaian") }
         switch notice.accountDirection {

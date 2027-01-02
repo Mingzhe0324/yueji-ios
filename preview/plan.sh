@@ -1,15 +1,25 @@
-# 3.8.0: the comparison page, the items row, What's new, categories.
+# 3.9.0: cash, held money, paying for someone, several purposes.
 look light
 clock 13
-N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
-still g_compare 18 -previewScreen compare $N
-still g_comparezh 8 -previewScreen compare -appLanguage zh $N
-still g_detail 8 -previewScreen detail $N
-still g_about 8 -previewScreen about $N
-still g_categories 8 -previewScreen categories $N
+N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+ -previewHeld YES"
+still k_kinds 18 -previewScreen kinds $N
+still k_cashin 8 -previewScreen cashin $N
+still k_severalentry 8 -previewScreen severalentry $N
+still k_splitpage 8 -previewScreen splitpage $N
+still k_cashout 8 -previewScreen cashout $N
+still k_passon 8 -previewScreen passon $N
+still k_paidfor 8 -previewScreen paidfor $N
+still k_incoming 8 -previewScreen incoming $N
+still k_incomingheld 8 -previewScreen incomingheld $N
+still k_noticeatm 8 -previewScreen noticeatm $N
+still k_noticepass 8 -previewScreen noticepass $N
+still k_noticesend 8 -previewScreen noticesend $N
+still k_heldpage 8 -previewScreen heldpage $N
+still k_splitdown 8 -previewScreen splitpage -previewScroll 500 $N
+still k_friends 8 -previewTab 3 -previewScroll 420 $N
 look dark
-still gd_compare 8 -previewScreen compare $N
-look light
-phone "iPhone SE (3rd generation)"
-still gs_compare 18 -previewScreen compare -appLanguage ms $N
-stamp "last over"
+still kd_kinds 8 -previewScreen kinds $N
+still kd_splitpage 8 -previewScreen splitpage $N
+still kd_cashin 8 -previewScreen cashin $N
+still kd_passon 8 -previewScreen passon $N
+stamp "pages over"

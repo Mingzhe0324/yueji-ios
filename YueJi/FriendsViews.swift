@@ -165,6 +165,23 @@ struct FriendsView: View {
                         DashboardSectionHeader(title: tr("要分账吗？", "Split this?", "Bahagi ini?"))
                     }
                 }
+                let held: [HeldMoney] = model.ledger.heldMoney
+                if !held.isEmpty {
+                    Section {
+                        ForEach(held) { item in
+                            NavigationLink { ReceiptAllocationView(noticeID: item.receiptID) } label: {
+                                RecordRow(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: item.person) {
+                                    Text(money(item.cents)).monospacedDigit()
+                                } details: {
+                                    Text(tr("收到：", "Received ", "Diterima ") + recordDay(item.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                                }
+                            }
+                            .accessibilityIdentifier("friends.held")
+                        }
+                    } header: {
+                        DashboardSectionHeader(title: tr("替别人保管的钱", "Money you hold for others", "Wang orang lain yang anda pegang"))
+                    }
+                }
                 let events: [FriendActivity] = activity
                 if !events.isEmpty {
                     Section {
@@ -178,11 +195,6 @@ struct FriendsView: View {
                 Section {
                     NavigationLink { FuelCalculatorView() } label: { IslandRowLabel(title: tr("行程分摊", "Split a trip", "Bahagi perjalanan"), symbol: "car.fill", color: IslandPalette.lagoon) }
                     NavigationLink { SplitHistoryView() } label: { IslandRowLabel(title: tr("全部分账记录", "All split entries", "Semua rekod pembahagian"), symbol: "list.bullet.rectangle.fill", color: IslandPalette.lavender) }
-                    if model.ledger.tngNotices.contains(where: { notice in (notice.receiptParts ?? []).contains { $0.purpose == "credit" && notice.creditRemaining($0) > 0 } }) {
-                        NavigationLink { ReceiptCreditList() } label: {
-                            IslandRowLabel(title: tr("待退 / 可抵扣余额", "Credit to return or apply", "Baki untuk dipulang atau diguna"), symbol: "arrow.uturn.backward", color: IslandPalette.mint)
-                        }
-                    }
                 }
             }.yuejiDashboardSurface()
                 .navigationDestination(item: $opened) { id in
