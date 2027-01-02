@@ -470,7 +470,15 @@ final class EverydayFlowTests: XCTestCase {
         stranger.date = day.addingTimeInterval(120)
         XCTAssertEqual(offered([stranger, notice("mine", "incoming", tng.id, 10_000, 3)]), "mine", "The same name decides between two")
         XCTAssertNil(offered([notice("same bank", "incoming", rhb.id, 10_000, 2)]))
-        XCTAssertNil(offered([notice("a", "incoming", tng.id, 10_000, 2), notice("b", "incoming", tng.id, 10_000, 3)]), "Two it could be: the person chooses in the form")
+        XCTAssertEqual(offered([notice("b", "incoming", tng.id, 10_000, 9), notice("a", "incoming", tng.id, 10_000, 2)]), "a", "The same amount twice: the nearest, and the sums are right either way")
+        XCTAssertNil(offered([notice("a", "incoming", tng.id, 10_000, 2), notice("c", "incoming", nil, 10_000, 3)]), "Two places it could have gone: the person chooses in the form")
+        // Typed in by hand with a rough time.
+        for hours in [-5.0, 5.0] {
+            var typed = ledger
+            typed.tngNotices = [out]
+            typed.bankTransfers = [BankTransfer(id: "typed", fromAccountID: rhb.id, toAccountID: tng.id, cents: 10_000, date: day.addingTimeInterval(hours * 3_600))]
+            XCTAssertEqual(typed.transferMatch(for: out)?.transfer?.id, "typed")
+        }
         var income = ledger
         var received = notice("salary", "incoming", tng.id, 10_000, 2)
         received.status = "income"
