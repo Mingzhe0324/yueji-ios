@@ -237,6 +237,14 @@ extension Ledger {
             notice.bankAccountID = automaticBankAccount(source: provider, suffix: nil)
             notice.cents = singleNotificationAmount(text)
             notice.bankReference = reference
+            // Typed in at the machine before the bank's own notice came: very likely the same cash, so that is asked first.
+            if cashMachineMove(title + " " + text) == .into, let cents = notice.cents {
+                let linked: Set<String> = Set(tngNotices.compactMap { $0.resolution == "duplicate" ? $0.relatedRecordID : nil })
+                notice.possibleDuplicate = duplicateNoticeCandidates(notice).contains { other in
+                    other.byHand && other.kind == "incoming" && other.cents == cents && !linked.contains(other.id)
+                        && abs(other.date.timeIntervalSince(timestamp)) <= 86_400
+                }
+            }
             tngNotices.append(notice)
             return tr("交易通知已保留待确认，未计入消费。", "Transaction notification kept for review; excluded from spending.", "Notifikasi transaksi disimpan untuk semakan; tidak dikira sebagai belanja.")
         }

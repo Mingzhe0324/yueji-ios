@@ -385,6 +385,24 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(bank), 80_000)
     }
 
+    /// Typed in at the machine as income; the bank's own notice of it offers "Same entry" and adds nothing.
+    func testTheBanksNoticeOfATypedDepositIsNotCountedTwice() throws {
+        let day = Date().addingTimeInterval(-7_200)
+        var (ledger, bank) = cashBank(day)
+        let id = try ledger.addManualReceipt(id: "typed", sender: "Cash deposit", cents: 35_000, date: day, accountID: bank.id)
+        try ledger.allocateReceipt(id: id, parts: [ReceiptPart(purpose: "credit", cents: 5_000, person: "Amy"), ReceiptPart(purpose: "income", cents: 30_000)], date: day)
+        _ = try ledger.receiveTNG(body: "Cash deposit of RM350.00 into your account was completed.", title: "", date: day.addingTimeInterval(300), eventID: nil, sourceApp: "Ryt Bank")
+        let notice = try XCTUnwrap(ledger.tngNotices.last)
+        XCTAssertEqual(notice.kind, "unknown")
+        XCTAssertTrue(notice.possibleDuplicate)
+        XCTAssertEqual(ledger.duplicateNoticeCandidates(notice).map(\.id), [id])
+        try ledger.dismissDuplicateTransactionNotice(id: notice.id, originalNoticeID: id)
+        XCTAssertEqual(ledger.bankBalance(bank), 135_000)
+        // The next deposit of the same amount is a new one.
+        _ = try ledger.receiveTNG(body: "Cash deposit of RM350.00 into your account was completed.", title: "", date: day.addingTimeInterval(3_600), eventID: nil, sourceApp: "Ryt Bank")
+        XCTAssertEqual(ledger.tngNotices.last?.possibleDuplicate, false)
+    }
+
     func testMixedReceiptCreditsAccountOnceAndUndoRestoresAllPurposes() throws {
         let date = Date().addingTimeInterval(-7200)
         let account = BankAccount(name: "Wallet", openingCents: 30000, openingDate: date.addingTimeInterval(-3600))
