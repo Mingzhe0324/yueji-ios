@@ -650,6 +650,7 @@ struct Ledger: Codable {
             notice.reviewReason = "与已有账目的金额、商户和时间相近，请核对是否同一笔。"
             tngNotices.append(notice)
             seenEvents.insert(key)
+            _ = joinSameEntry(noticeID: notice.id)
             return false
         }
         expenses.append(Expense(bankAccountID: bankAccountID, merchant: name, entryDescription: description.isEmpty ? nil : description, cents: value, date: date, category: purchaseCategory(merchant: name, description: description), source: "Apple Pay", foreign: fx, receiptSummary: description.isEmpty ? nil : description, transactionReference: explicit.isEmpty ? nil : explicit))

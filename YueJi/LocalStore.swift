@@ -96,9 +96,10 @@ extension Ledger {
             }
             let entry = saved ? copy.expenses.last : nil
             let pending = copy.tngNotices.count > before ? copy.tngNotices.last : nil
-            let detail = entry.map { automaticExpenseDetail($0) } ?? (pending == nil ? tr("这笔付款已记录，没有重复入账。", "This payment is already recorded. No duplicate was added.", "Bayaran ini telah direkod. Tiada pendua ditambah.") : tr("疑似重复，已保留待确认，尚未再次计入消费。", "Possible duplicate kept for review; not added to spending again.", "Kemungkinan pendua disimpan untuk semakan; tidak ditambah semula pada belanja."))
-            copy.logAutomation(source: "Apple Pay", outcome: saved ? "saved" : (pending == nil ? "duplicate" : "pending"), detail: detail)
-            result = AutomationResult(title: saved ? tr("月记 · 已自动记账", "YueJi · Automatically recorded", "YueJi · Direkod secara automatik") : (pending == nil ? tr("月记 · 未重复记账", "YueJi · Duplicate skipped", "YueJi · Pendua dilangkau") : tr("月记 · Apple Pay 待确认", "YueJi · Apple Pay needs review", "YueJi · Apple Pay perlu semakan")),
+            let joined: Bool = pending?.resolution == "duplicate"
+            let detail = joined ? Self.joinedWords : entry.map { automaticExpenseDetail($0) } ?? (pending == nil ? tr("这笔付款已记录，没有重复入账。", "This payment is already recorded. No duplicate was added.", "Bayaran ini telah direkod. Tiada pendua ditambah.") : tr("疑似重复，已保留待确认，尚未再次计入消费。", "Possible duplicate kept for review; not added to spending again.", "Kemungkinan pendua disimpan untuk semakan; tidak ditambah semula pada belanja."))
+            copy.logAutomation(source: "Apple Pay", outcome: saved ? "saved" : (pending == nil || joined ? "duplicate" : "pending"), detail: detail)
+            result = AutomationResult(title: saved ? tr("月记 · 已自动记账", "YueJi · Automatically recorded", "YueJi · Direkod secara automatik") : (pending == nil || joined ? tr("月记 · 未重复记账", "YueJi · Duplicate skipped", "YueJi · Pendua dilangkau") : tr("月记 · Apple Pay 待确认", "YueJi · Apple Pay needs review", "YueJi · Apple Pay perlu semakan")),
                                       message: detail, expenseID: entry?.id, noticeID: pending?.id, sound: saved ? .outgoing : .neutral)
         }
         if let id = result.expenseID {

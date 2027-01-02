@@ -454,11 +454,33 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertTrue(try first.addPayment(amount: 12.5, merchant: "MR DIY", currency: "MYR", date: day, eventID: nil))
         _ = try first.receiveTNG(body: body, title: "Card payment completed 👍", date: day.addingTimeInterval(8), eventID: nil)
         XCTAssertEqual(first.expenses.count, 1)
-        XCTAssertEqual(first.tngNotices.first?.possibleDuplicate, true)
+        XCTAssertEqual(first.tngNotices.first?.resolution, "duplicate", "It doesn't wait as well")
+        XCTAssertEqual(first.tngNotices.first?.relatedRecordID, first.expenses.first?.id)
+        XCTAssertTrue(LedgerNavigationIndex(ledger: first).reviewItems.isEmpty)
+        // A second coffee is a second payment.
+        XCTAssertTrue(try first.addPayment(amount: 12.5, merchant: "MR DIY", currency: "MYR", date: day.addingTimeInterval(60), eventID: "second"))
+        _ = try first.receiveTNG(body: body, title: "Card payment completed", date: day.addingTimeInterval(400), eventID: nil)
+        XCTAssertEqual(first.expenses.count, 3, "Too long after to be the same")
+        // Taken apart by hand, it stays apart.
+        let joined = try XCTUnwrap(first.tngNotices.first?.id)
+        try first.reopenResolvedNotice(id: joined)
+        _ = first.readUnclearNotices()
+        XCTAssertEqual(first.tngNotices.first?.status, "pending")
         var second = Ledger()
         _ = try second.receiveTNG(body: body, title: "Card payment completed 👍", date: day, eventID: nil)
         XCTAssertFalse(try second.addPayment(amount: 12.5, merchant: "MR DIY", currency: "MYR", date: day.addingTimeInterval(8), eventID: nil))
         XCTAssertEqual(second.expenses.count, 1)
+        XCTAssertTrue(LedgerNavigationIndex(ledger: second).reviewItems.isEmpty)
+        // Waiting since an older version, it joins when the app opens; the bank's account goes to the entry.
+        let bank = BankAccount(name: "Ryt", openingCents: 10_000, openingDate: day.addingTimeInterval(-86_400), institution: "Ryt Bank", automaticSource: "Ryt Bank")
+        var old = Ledger(expenses: [Expense(merchant: "MR DIY", cents: 1_250, date: day, source: "Apple Pay")])
+        old.bankAccounts = [bank]
+        old.tngNotices = [TNGNotice(bankAccountID: bank.id, id: "old", body: body, title: "Card payment completed 👍", date: day.addingTimeInterval(8), usesReceivedDate: true, kind: "payment", status: "pending", cents: 1_250, party: "MR DIY (KK)-ITP", possibleDuplicate: true, sourceBank: "Ryt Bank")]
+        XCTAssertEqual(old.readUnclearNotices(), 1)
+        XCTAssertEqual(old.expenses.first?.bankAccountID, bank.id)
+        XCTAssertEqual(old.bankBalance(bank), 8_750)
+        XCTAssertEqual(old.readUnclearNotices(), 0)
+        _ = try old.validated()
         XCTAssertFalse(sameShop("MR DIY", "MR DIYA CAFE"))
         XCTAssertFalse(sameShop("KFC", "KFC2 TOWN"))
     }
@@ -1350,9 +1372,10 @@ final class EverydayFlowTests: XCTestCase {
         let friendNotice = TNGNotice(body: "Friend paid", title: "", date: date, usesReceivedDate: false, kind: "payment", status: "recorded", cents: 4040, party: "James", expenseID: friendPaid.id)
         ledger.tngNotices = [payment, incoming, duplicate, ignored, friendNotice]
         let queue = LedgerNavigationIndex(ledger: ledger).reviewItems
-        XCTAssertEqual(queue.count, 4)
+        XCTAssertEqual(queue.count, 2, "What stands in the ledger doesn't wait as well")
         XCTAssertEqual(Set(queue.map(\.id)).count, queue.count)
-        XCTAssertEqual(queue.filter { $0.reason == .account }.count, 2)
+        XCTAssertEqual(queue.filter { $0.reason == .account }.count, 0)
+        XCTAssertEqual(Set(ledger.expensesWithoutAccount.map(\.merchant)), ["Shop", "Cafe", "Cash"], "The Accounts tab asks about those")
         XCTAssertEqual(queue.first { $0.id == "notice:" + duplicate.id }?.reason, .duplicate,
                        "Review duplicates before asking for an account; never present two tasks for one receipt")
         XCTAssertEqual(queue.first { $0.id == "notice:" + incoming.id }?.reason, .purpose)
@@ -7470,14 +7493,14 @@ final class NotificationBuild58Tests: XCTestCase {
 }
 
 final class NotificationDuplicateScopeTests: XCTestCase {
-    func testCrossSourceDuplicateRemainsPending() throws {
+    func testTheSamePaymentFromAnotherSourceIsJoined() throws {
         var ledger = Ledger()
         let now = Date()
         ledger.expenses.append(Expense(merchant: "JENG PAN MEE", cents: 4000, date: now, category: "餐饮", source: "Apple Pay"))
         _ = try ledger.receiveTNG(body: "You have paid RM40.00 to JENG PAN MEE.", title: "DuitNow Payment", date: now.addingTimeInterval(30), eventID: nil)
         XCTAssertEqual(ledger.expenses.count, 1)
-        XCTAssertEqual(ledger.tngNotices.first?.status, "pending")
-        XCTAssertEqual(ledger.tngNotices.first?.possibleDuplicate, true)
+        XCTAssertEqual(ledger.tngNotices.first?.status, "ignored")
+        XCTAssertEqual(ledger.tngNotices.first?.resolution, "duplicate")
         _ = try ledger.validated()
     }
     func testDifferentMerchantOrLaterPaymentIsRecorded() throws {
@@ -7567,7 +7590,7 @@ final class AutomationWorkflowTests: XCTestCase {
         let pending = try XCTUnwrap(ledger.tngNotices.last)
         XCTAssertEqual(pending.provider, "Apple Pay")
         XCTAssertTrue(pending.possibleDuplicate)
-        try ledger.dismissDuplicateNotice(id: pending.id, expenseID: ledger.expenses[0].id)
+        XCTAssertEqual(pending.relatedRecordID, ledger.expenses[0].id)
         XCTAssertEqual(ledger.tngNotices.last?.resolution, "duplicate")
         _ = try ledger.validated()
     }

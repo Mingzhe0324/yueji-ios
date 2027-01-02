@@ -1231,13 +1231,15 @@ final class MoneyPlanningTests: XCTestCase {
         var friends = paid("friend", 3, nil); friends.paidByFriend = "Amy"
         ledger.expenses = [paid("early", 1, nil, cents: 2_000), paid("late", 2, nil, cents: 3_000), paid("done", 2, "bank", cents: 500),
                            paid("inbox", 3, nil, source: "TNG"), friends, paid("bill", 4, nil, source: "固定消费", cents: 700)]
-        XCTAssertEqual(ledger.expensesWithoutAccount.map(\.id), ["bill", "late", "early"])
+        XCTAssertEqual(ledger.expensesWithoutAccount.map(\.id), ["bill", "inbox", "late", "early"], "One recorded by itself asks here too, not under To review")
         let bank: BankAccount = ledger.bankAccounts[0]
         XCTAssertEqual(ledger.bankBalance(bank), 99_500)
         try ledger.setAccount("bank", forExpenses: ["late", "bill"])
         XCTAssertEqual(ledger.bankBalance(ledger.bankAccounts[0]), 95_800)
         try ledger.setAccount("bank", forExpenses: ["early"], keepingBalance: true)
         XCTAssertEqual(ledger.bankBalance(ledger.bankAccounts[0]), 95_800, "A balance that was already right stays")
+        XCTAssertEqual(ledger.expensesWithoutAccount.map(\.id), ["inbox"])
+        try ledger.setAccount("bank", forExpenses: ["inbox"])
         XCTAssertTrue(ledger.expensesWithoutAccount.isEmpty)
         // Nothing half done, and never over an account that is already named.
         let before: Ledger = ledger

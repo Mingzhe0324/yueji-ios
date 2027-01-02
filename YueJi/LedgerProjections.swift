@@ -164,6 +164,13 @@ struct BookkeepingReviewItem: Identifiable {
     var date: Date { switch record { case .notice(let n): return n.date; case .expense(let e): return e.date } }
     var title: String { switch record { case .notice(let n): return n.party ?? n.provider; case .expense(let e): return e.displayName } }
     var cents: Int? { switch record { case .notice(let n): return n.cents; case .expense(let e): return e.cents } }
+    /// It stands in the ledger already and only its account is missing, which the Accounts tab asks about.
+    var isRecorded: Bool {
+        switch record {
+        case .expense: return true
+        case .notice(let notice): return notice.status == "recorded" && notice.expenseID != nil
+        }
+    }
     func isDismissed(in ledger: Ledger) -> Bool {
         if ledger.dismissedReviewItems.contains(id) { return true }
         if case .notice(let notice) = record, let expenseID = notice.expenseID {
@@ -236,7 +243,8 @@ struct LedgerNavigationIndex {
     private var applied: [String: Int] = [:]
 
     init(ledger: Ledger) {
-        reviewItems = BookkeepingReviewItem.items(in: ledger)
+        // Nothing both waits here and stands in the ledger.
+        reviewItems = BookkeepingReviewItem.items(in: ledger).filter { !$0.isRecorded }
         let debtItems = ledger.friendDebtItems
         var groupedDebts: [String: [FriendDebtItem]] = [:]
         var balances: [String: FriendBalance] = [:]
@@ -258,7 +266,7 @@ struct LedgerNavigationIndex {
         debtsByFriend = groupedDebts
         for notice in orderedNotices {
             noticesByID[notice.id] = notice
-            if let expenseID = notice.expenseID { noticesByExpense[expenseID, default: []].append(notice) }
+            if let expenseID = notice.expenseID ?? (notice.resolution == "duplicate" ? notice.relatedRecordID : nil) { noticesByExpense[expenseID, default: []].append(notice) }
         }
         for entry in ledger.expenses { expenses[entry.id] = entry }
         for record in ledger.settlements {
