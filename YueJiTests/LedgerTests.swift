@@ -309,7 +309,8 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertNil(ledger.incomeSource(IncomeSourceKey.notice(id)))
         ledger = try LocalStore.decode(LocalStore.exportData(ledger))
         try ledger.reopenTNGIncoming(id: id)
-        XCTAssertEqual(ledger.bankBalance(cash), 20_000, "Undone, the cash is back")
+        // The account as it was saved: its start is cut to the second with everything else.
+        XCTAssertEqual(ledger.bankBalance(try XCTUnwrap(ledger.cashAccount)), 20_000, "Undone, the cash is back")
     }
 
     /// Bought for somebody: they owe all of it and it isn't my spending; money of theirs I hold can pay it back at once.
