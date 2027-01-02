@@ -200,11 +200,44 @@ func merchantIdentity(_ name: String) -> String {
 }
 
 func singleNotificationAmount(_ body: String) -> Int? {
+    let amounts: [Int?] = ringgitAmounts(body)
+    return amounts.count == 1 ? amounts[0] : nil
+}
+
+/// Every ringgit amount in the words, such as the sum moved and the balance left.
+func notificationAmounts(_ body: String) -> [Int] { ringgitAmounts(body).compactMap { $0 } }
+
+private func ringgitAmounts(_ body: String) -> [Int?] {
     let pattern = #"(?i)(?<![A-Za-z0-9])(?:RM|MYR)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?)(?![0-9.,])"#
-    guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
     let matches = regex.matches(in: body, range: NSRange(body.startIndex..., in: body))
-    guard matches.count == 1, let range = Range(matches[0].range(at: 1), in: body) else { return nil }
-    return try? toCents(String(body[range]).replacingOccurrences(of: ",", with: ""))
+    return matches.map { match -> Int? in
+        guard let range = Range(match.range(at: 1), in: body) else { return nil }
+        return try? toCents(String(body[range]).replacingOccurrences(of: ",", with: ""))
+    }
+}
+
+/// Which way money went in words no rule reads: true for in, false for out, nil when they say neither or both.
+/// It only helps to find the other half of a transfer. Nothing is ever recorded as spending or income from it.
+func transferDirection(_ words: String) -> Bool? {
+    let text = words.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").replacingOccurrences(of: "’", with: "'")
+    let into: Bool = notificationMatches(text, #"\bto you\b|\b(?:to|into|in) your (?:[\w/-]+ ){0,3}(?:account|a/c|wallet|card)\b|\breceived\b(?! by)|\bcredited\b(?! (?:in)?to (?!your))|\b(?:incoming|masuk|diterima|menerima|dikreditkan)\b|\b(?:kepada|ke akaun) anda\b|到账|入账|收到|转入|收款"#)
+    let out: Bool = notificationMatches(text, #"\bfrom your\b|\b(?:debited|deducted|outgoing|keluar|didebitkan|ditolak|dibayar|membayar)\b|\byou(?:'ve| have)?(?: successfully)? (?:transferred|sent|paid|spent)\b|\b(?:transfer(?:red)?|sent|dihantar|dipindahkan|pindahan)\s+(?:(?:of\s+|sebanyak\s+)?(?:RM|MYR)\s*[0-9][0-9.,]*\s+)?(?:to|kepada|ke)\s+(?!you|anda|akaun anda)|\bpayment (?:of|to|made)\b|\bdari(?:pada)? akaun anda\b|转出|付款|支付|扣款|汇出"#)
+    return into == out ? nil : into
+}
+
+/// Whether two names are one person: nil when either says nothing, is masked, or is only a bank or wallet.
+/// Banks cut long names short and change their order.
+func samePersonName(_ one: String?, _ other: String?) -> Bool? {
+    guard let one, let other, !one.contains("*"), !other.contains("*"), financialProvider(one) == nil, financialProvider(other) == nil else { return nil }
+    let a: String = merchantIdentity(one)
+    let b: String = merchantIdentity(other)
+    guard a.rangeOfCharacter(from: .letters) != nil, b.rangeOfCharacter(from: .letters) != nil else { return nil }
+    if a == b { return true }
+    let short: String = a.count < b.count ? a : b
+    let long: String = a.count < b.count ? b : a
+    if short.count >= 8, long.hasPrefix(short) { return true }
+    return Set(a.split(separator: " ")) == Set(b.split(separator: " "))
 }
 
 func notificationReference(_ body: String) -> String? {

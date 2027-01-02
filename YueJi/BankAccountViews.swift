@@ -263,15 +263,16 @@ struct BankAccountsPage: View {
     @Namespace private var cards
     /// The tab itself: on the coloured page with a large title, with the tools that belong to money that is put aside.
     var root = false
-    private enum Route: Hashable { case account(String), investment, parking }
+    private enum Route: Hashable { case account(String), investment, parking, netWorth }
     private enum Editor: Identifiable {
-        case account, transfer, entry, record(BankTransfer)
+        case account, transfer, entry, record(BankTransfer), worth(NetWorthItem?)
         var id: String {
             switch self {
             case .account: return "account"
             case .transfer: return "transfer"
             case .entry: return "entry"
             case .record(let transfer): return "record-" + transfer.id
+            case .worth(let item): return "worth-" + (item?.id ?? "")
             }
         }
     }
@@ -290,6 +291,12 @@ struct BankAccountsPage: View {
         return DerivedCache.shared.value(key, revision: model.ledgerRevision) { LatestMovement.of(ledger) }
     }
 
+    /// Everything owned and owed: the accounts, other assets, debts, and what people owe each other.
+    private var worth: NetWorthSnapshot {
+        let ledger: Ledger = model.ledger
+        let key: String = (model.isPreview ? "preview|" : "") + "accounts.worth"
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { ledger.netWorth() }
+    }
     private func header(_ accounts: [BankAccount], _ summaries: [String: AccountSummary]) -> some View {
         var totals: [String: Int] = [:]
         var total = 0
@@ -381,6 +388,7 @@ struct BankAccountsPage: View {
         let summaries: [String: AccountSummary] = model.accountSummaries
         let sorted: [BankAccount] = AccountOrder.largestFirst(model.ledger.bankAccounts, summaries)
         let accounts: [BankAccount] = orderHeld ? AccountOrder.keeping(lastOrder, sorted) : sorted
+        let snapshot: NetWorthSnapshot = worth
         List {
             if accounts.isEmpty {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
@@ -393,6 +401,7 @@ struct BankAccountsPage: View {
                 Section {
                     header(accounts, summaries)
                     actions(accounts.count)
+                    WorthCard(snapshot: snapshot, hidden: hidden) { route = .netWorth }.pageRow(top: 0, bottom: 11)
                     ForEach(accounts) { account in
                         let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
                         card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
@@ -401,6 +410,8 @@ struct BankAccountsPage: View {
                 }
             }
             review
+            WorthSections(snapshot: snapshot, hidden: hidden, overdrawn: snapshot.accounts.filter { $0.cents < 0 }, onTab: true,
+                          showsAdd: !accounts.isEmpty, edit: { editor = .worth($0) }, add: { editor = .worth(nil) })
             movements
         }
         .modifier(AccountsSurface(root: root))
@@ -431,6 +442,7 @@ struct BankAccountsPage: View {
             case .transfer: BankTransferEditor(overCards: root)
             case .entry: ExpenseEditor(original: nil)
             case .record(let transfer): BankTransferEditor(original: transfer)
+            case .worth(let item): NetWorthItemEditor(original: item).ledgerFeedback(modal: true)
             }
         }
         .navigationDestination(item: $route) { destination in
@@ -438,6 +450,7 @@ struct BankAccountsPage: View {
             case .account(let id): BankAccountDetail(accountID: id).yuejiZoom(id: "account|" + id, namespace: cards)
             case .investment: InvestmentWatchView()
             case .parking: ParkingView()
+            case .netWorth: NetWorthView()
             }
         }
     }
@@ -840,7 +853,7 @@ struct TransferMatchSection: View {
         if needsAccounts(match) { chooseAccounts(); return }
         let id: String = notice.id
         let way: String = route(match)
-        let moved: String = SavedWords.amount(notice.cents ?? 0, hidden: SavedWords.hidden)
+        let moved: String = SavedWords.amount(match.cents, hidden: SavedWords.hidden)
         model.perform(key: "notice-" + id, action: { try $0.linkTransferMatch(match, noticeID: id) }, completion: { _ in
             model.showSaved(message: moved, detail: way)
             onLinked()
@@ -851,12 +864,12 @@ struct TransferMatchSection: View {
         if let match = model.ledger.transferMatch(for: notice) {
             let answer: PurposeAnswer = PurposeAnswer.answer("ownTransfer", incoming: match.incoming)
             let recorded: Bool = match.transfer != nil
+            let spent: Bool = notice.expenseID != nil || match.notice?.expenseID != nil
             let date: Date = match.transfer?.date ?? match.notice?.date ?? notice.date
             Section {
-                RecordRow(symbol: answer.symbol, color: answer.color, title: route(match)) {
-                    Text(SavedWords.amount(notice.cents ?? 0, hidden: SavedWords.hidden))
-                } details: {
-                    Text(when(date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                // Both account names need the whole line; the amount stands in large figures right above.
+                RecordRow(symbol: answer.symbol, color: answer.color, title: route(match)) { EmptyView() } details: {
+                    Text((SavedWords.hidden ? "" : money(match.cents) + " · ") + when(date)).font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
                 .accessibilityElement(children: .combine)
                 Button { link(match) } label: {
@@ -870,7 +883,8 @@ struct TransferMatchSection: View {
                 Text(recorded ? tr("这是转账的另一边？", "The other half of this transfer?", "Separuh lagi pindahan ini?")
                      : tr("同一笔钱，两条通知？", "One transfer, two notices?", "Satu pindahan, dua notifikasi?")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(recorded ? tr("两边余额已经记过，不会重复计算。", "Both balances are recorded already. Nothing is counted twice.", "Kedua-dua baki sudah direkod. Tiada yang dikira dua kali.")
+                Text(spent ? tr("付款已自动记成消费。关联后那笔消费会移除，只算一次转账。", "The payment was recorded as spending. Joining them removes that entry, so the money counts once, as a transfer.", "Bayaran itu direkod sebagai belanja. Menggabungkannya membuang rekod itu, jadi wang dikira sekali sahaja, sebagai pindahan.")
+                     : recorded ? tr("两边余额已经记过，不会重复计算。", "Both balances are recorded already. Nothing is counted twice.", "Kedua-dua baki sudah direkod. Tiada yang dikira dua kali.")
                      : tr("两条通知会一起处理，不算收入或消费。", "Both notices are settled together. It isn't income or spending.", "Kedua-dua notifikasi diselesaikan bersama. Ia bukan pendapatan atau belanja.")).foregroundStyle(IslandTheme.quiet)
             }
         } else if let other = model.ledger.incomeOfTheSameMoney(notice) {
@@ -957,7 +971,7 @@ struct BankTransferForm: View {
     private var existingTransfers: [BankTransfer] {
         guard let notice else { return [] }
         return model.ledger.bankTransfers.filter { transfer in
-            transfer.cents == notice.cents && (transfer.noticeIDs ?? []).count < 2 &&
+            model.ledger.possibleCents(notice).contains(transfer.cents) && (transfer.noticeIDs ?? []).count < 2 &&
             (requiredPairedID.map { (transfer.noticeIDs ?? []).contains($0) } ?? true) &&
             !(transfer.noticeIDs ?? []).contains(notice.id) &&
             !(transfer.noticeIDs ?? []).contains(where: { id in model.notice(id: id).map { ($0.kind == "incoming") == noticeIncoming } ?? false }) &&
@@ -969,6 +983,7 @@ struct BankTransferForm: View {
     /// so one transfer takes both and neither is left to handle again.
     private func suggestedPairID(incoming: Bool) -> String? {
         guard let notice else { return nil }
+        if let match = model.ledger.transferMatch(for: notice), match.incoming == incoming { return match.notice?.id }
         let near = model.ledger.ownTransferPairCandidates(noticeID: notice.id, incoming: incoming).filter { other in
             abs(other.date.timeIntervalSince(notice.date)) <= 30 * 60 &&
             (other.bankAccountID == nil || other.bankAccountID != notice.bankAccountID)
@@ -977,12 +992,14 @@ struct BankTransferForm: View {
     }
     /// A transfer already recorded from the other side within 30 minutes: this notice belongs to it.
     private func suggestedExistingID(incoming: Bool) -> String? {
-        guard let notice, requiredPairedID == nil, notice.cents != nil else { return nil }
+        guard let notice, requiredPairedID == nil else { return nil }
+        if let match = model.ledger.transferMatch(for: notice), match.incoming == incoming { return match.transfer?.id }
         let near: [BankTransfer] = model.ledger.bankTransfers.filter { model.ledger.transferAwaits($0, notice, incoming: incoming) }
         return near.count == 1 ? near[0].id : nil
     }
     /// Fill the empty side with the paired notice's account.
     private func fillOtherAccountFromPair() {
+        if amount.isEmpty, let cents = model.notice(id: pairedID)?.cents { amount = Currency.input(cents, "MYR") }
         guard let pair = model.notice(id: pairedID), let other = pair.bankAccountID,
               other != notice?.bankAccountID, let incoming = noticeIsIncoming else { return }
         if incoming { if fromID.isEmpty { fromID = other } }
@@ -1223,10 +1240,11 @@ struct BankTransferForm: View {
         } else if let notice {
             fromID = notice.kind == "incoming" || notice.kind == "unknown" ? "" : (notice.bankAccountID ?? "")
             toID = notice.kind == "incoming" ? (notice.bankAccountID ?? "") : ""
-            amount = notice.cents.map { Currency.input($0, "MYR") } ?? ""
+            let match: TransferMatch? = model.ledger.transferMatch(for: notice)
+            amount = (notice.cents ?? match?.cents).map { Currency.input($0, "MYR") } ?? ""
             date = min(notice.date, Date()); pairedID = requiredPairedID ?? ""
             // An unclear notice goes the way that fits the other half, when there is one.
-            noticeIsIncoming = notice.kind == "unknown" ? model.ledger.transferMatch(for: notice)?.incoming : notice.kind == "incoming"
+            noticeIsIncoming = notice.kind == "unknown" ? match?.incoming : notice.kind == "incoming"
             if notice.kind != "unknown" {
                 let incoming = notice.kind == "incoming"
                 existingID = suggestedExistingID(incoming: incoming) ?? ""
@@ -1271,6 +1289,7 @@ struct BankTransferForm: View {
             model.perform(key: key, action: { ledger in
                 if !moving.isEmpty { try ledger.moveOpening(accountIDs: moving, to: transfer.date, ignoringTransferID: ignoring) }
                 try ledger.saveBankTransfer(transfer, replacing: before)
+                if before == nil { ledger.joinWaitingNotices(to: transfer.id) }
             }, completion: { _ in finishSave() }, failure: { failed in
                 MoonStage.shared.forgetMove()
                 error = failed.localizedDescription

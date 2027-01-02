@@ -1298,6 +1298,12 @@ struct NotificationDestinationView: View {
                     ShoppingListView()
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
+            } else if target.kind == "worth" {
+                // A deposit that matures or a premium that falls due stands on the Net worth page.
+                NavigationStack {
+                    NetWorthView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
             } else if target.kind == "recurring" {
                 // A renewal reminder opens its schedule.
                 NavigationStack {
