@@ -54,10 +54,10 @@ struct EntryKindButton: View {
     static func title(_ type: String) -> String {
         switch type {
         case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
-        case "receipt": return tr("收款 · 多个用途", "Money in, for several things", "Wang masuk, pelbagai tujuan")
-        case "repayment": return tr("朋友还我钱", "A friend paid me back", "Rakan membayar saya balik")
-        case "settlement": return tr("和朋友结算", "Settle with a friend", "Selesaikan dengan rakan")
-        case "friendRefund": return tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan")
+        case "receipt": return tr("收款分几份", "Several things in one", "Beberapa dalam satu")
+        case "repayment": return tr("有人还我钱", "Someone paid me back", "Seseorang membayar saya balik")
+        case "settlement": return tr("和对方结算", "Settle with someone", "Selesaikan dengan seseorang")
+        case "friendRefund": return tr("退钱给别人", "Return money to someone", "Pulangkan wang kepada seseorang")
         case "ownTransfer": return tr("转账 / 充值", "Transfer or top-up", "Pindahan atau tambah nilai")
         default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
         }
@@ -66,7 +66,7 @@ struct EntryKindButton: View {
     static func look(_ type: String) -> (symbol: String, color: Color) {
         switch type {
         case "friendPaid": return ("person.fill.checkmark", IslandPalette.berry)
-        case "receipt": return ("tray.and.arrow.down.fill", IslandPalette.leaf)
+        case "receipt": return ("arrow.triangle.branch", IslandPalette.leaf)
         case "settlement": return ("equal.circle.fill", IslandPalette.mint)
         default:
             let answer: PurposeAnswer = PurposeAnswer.answer(type, incoming: true)
@@ -119,18 +119,20 @@ struct EntryKindSheet: View {
     @ScaledMetric(relativeTo: .subheadline) private var heading: CGFloat = 20
     /// Money out, money in, and what neither spends nor earns.
     static let kinds: [[String]] = [
-        ["expense", "friendPaid", "loan"],
+        ["expense", "paidFor", "loan"],
         ["income", "repayment", "refund", "allowance", "reimbursement", "receipt"],
-        ["ownTransfer", "settlement", "friendRefund"]]
+        ["ownTransfer", "cashOut", "cashIn"],
+        ["friendPaid", "held", "passOn", "settlement", "friendRefund"]]
     private func title(ofGroup index: Int) -> String {
         switch index {
         case 0: return tr("钱出去", "Money out", "Wang keluar")
         case 1: return tr("钱进来", "Money in", "Wang masuk")
-        default: return tr("账户和朋友之间", "Between accounts and friends", "Antara akaun dan rakan")
+        case 2: return tr("自己的账户和现金", "My own accounts and cash", "Akaun dan tunai sendiri")
+        default: return tr("和别人之间", "With other people", "Dengan orang lain")
         }
     }
-    /// As tall as its tiles: four rows of them, three headings and the bar.
-    private var height: CGFloat { 4 * (51 + 2 * line) + 3 * (heading + 10) + 142 }
+    /// As tall as its tiles: six rows of them, four headings and the bar.
+    private var height: CGFloat { 6 * (51 + 2 * line) + 2 * 14 + 4 * (heading + 10) + 148 }
     private func choose(_ kind: String) {
         guard tapped == nil else { return }
         tapped = kind
@@ -668,7 +670,7 @@ struct SplitFriendChips: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
+                    .accessibilityHint(tr("加入分账", "Adds this person to the split", "Tambah orang ini"))
                     .accessibilityIdentifier("transaction.split.friend")
                 }
             }

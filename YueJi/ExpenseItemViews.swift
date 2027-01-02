@@ -42,8 +42,8 @@ struct SavedTransactionItemsSection: View {
                 guard presentationAllowed else { return }
                 onEdit(nil)
             } label: {
-                Label((entry.items ?? []).isEmpty ? tr("添加物品", "Add items", "Tambah item") : tr("编辑物品", "Edit items", "Edit item"), systemImage: "list.bullet.rectangle")
-                    .frame(minHeight: 44)
+                IslandRowLabel(title: (entry.items ?? []).isEmpty ? tr("添加物品", "Add items", "Tambah item") : tr("编辑物品", "Edit items", "Edit item"),
+                               symbol: "list.bullet.rectangle.fill", color: IslandPalette.sky).rowInk()
             }.buttonStyle(.borderless).disabled(!presentationAllowed)
                 .accessibilityIdentifier("transaction.items.edit")
         }
@@ -406,13 +406,13 @@ struct ItemOwnershipPicker: View {
                 }
                 if payer == nil {
                     Button { newName = ""; addingFriend = true } label: {
-                        Label(tr("添加朋友", "Add friend", "Tambah rakan"), systemImage: "person.badge.plus")
+                        Label(tr("添加一个人", "Add person", "Tambah orang"), systemImage: "person.badge.plus")
                     }
                 }
             } footer: {
                 Text(payer == nil
                      ? tr("可选一人或多人；多人按这件物品的小计均分。", "Choose one or more people. Multiple owners split this line total equally.", "Pilih seorang atau lebih. Jumlah baris dibahagi sama rata antara pemilik.")
-                     : tr("朋友付款的账目可分给自己和付款人。", "Split this friend-paid purchase between you and the payer.", "Bahagikan belanja ini antara anda dan pembayar.")).foregroundStyle(IslandTheme.quiet)
+                     : tr("别人付款的账目可分给自己和付款人。", "Split this purchase between you and the person who paid.", "Bahagikan belanja ini antara anda dan pembayar.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 choice(tr("沿用整笔分账", "Use transaction split", "Ikut pembahagian transaksi"), selected: ownership == nil) { ownership = nil }
@@ -433,8 +433,8 @@ struct ItemOwnershipPicker: View {
         }.yuejiListSurface()
             .navigationTitle(tr("属于谁", "Belongs to", "Milik siapa")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
-            .alert(tr("添加朋友", "Add friend", "Tambah rakan"), isPresented: $addingFriend) {
-                TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: $newName)
+            .alert(tr("添加一个人", "Add person", "Tambah orang"), isPresented: $addingFriend) {
+                TextField(tr("对方姓名", "Their name", "Nama mereka"), text: $newName)
                 Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
                 Button(tr("添加", "Add", "Tambah")) {
                     var next = ownership ?? ItemOwnership(includesMe: false, friends: [])

@@ -169,21 +169,9 @@ extension Ledger {
     /// arrives within minutes with the same amount on the transfer's other account; it is linked,
     /// never counted again, because the transfer already moved both balances.
     func waitingTransfer(for notice: TNGNotice) -> BankTransfer? {
-        guard let account = notice.bankAccountID, let cents = notice.cents, notice.kind != "unknown",
+        guard notice.bankAccountID != nil, notice.cents != nil, notice.kind != "unknown",
               !notice.possibleDuplicate, notice.settlementID == nil, notice.resolution == nil else { return nil }
-        let incoming: Bool = notice.kind == "incoming"
-        var matches: [BankTransfer] = []
-        for transfer in bankTransfers {
-            let linked: [String] = transfer.noticeIDs ?? []
-            let side: String = incoming ? transfer.toAccountID : transfer.fromAccountID
-            guard linked.count < 2, transfer.cents == cents, side == account,
-                  abs(transfer.date.timeIntervalSince(notice.date)) <= 30 * 60 else { continue }
-            var otherSide = true
-            for id in linked {
-                guard let other = tngNotices.first(where: { $0.id == id }), (other.kind == "incoming") != incoming else { otherSide = false; break }
-            }
-            if otherSide { matches.append(transfer) }
-        }
+        let matches: [BankTransfer] = bankTransfers.filter { transferAwaits($0, notice, incoming: notice.kind == "incoming") }
         return matches.count == 1 ? matches[0] : nil
     }
 
@@ -237,6 +225,14 @@ extension Ledger {
             notice.bankAccountID = automaticBankAccount(source: provider, suffix: nil)
             notice.cents = singleNotificationAmount(text)
             notice.bankReference = reference
+            // Typed in at the machine before the bank's own notice came: very likely the same cash, so that is asked first.
+            if cashMachineMove(title + " " + text) == .into, let cents = notice.cents {
+                let linked: Set<String> = Set(tngNotices.compactMap { $0.resolution == "duplicate" ? $0.relatedRecordID : nil })
+                notice.possibleDuplicate = duplicateNoticeCandidates(notice).contains { other in
+                    other.byHand && other.kind == "incoming" && other.cents == cents && !linked.contains(other.id)
+                        && abs(other.date.timeIntervalSince(timestamp)) <= 86_400
+                }
+            }
             tngNotices.append(notice)
             return tr("交易通知已保留待确认，未计入消费。", "Transaction notification kept for review; excluded from spending.", "Notifikasi transaksi disimpan untuk semakan; tidak dikira sebagai belanja.")
         }
@@ -433,7 +429,7 @@ extension Ledger {
         var copy = self
         if purpose == "repayment" {
             let key = friendKey(friend)
-            guard !key.isEmpty else { throw LedgerError.invalid("Select a friend") }
+            guard !key.isEmpty else { throw LedgerError.invalid("Select a person") }
             let before = Set(copy.expenses.flatMap { $0.shares.flatMap { $0.repayments.map(\.id) } })
             if roundingCents > 0 {
                 guard let selectedExpenseIDs,
@@ -536,6 +532,15 @@ extension Ledger {
             _ = try recordLoan(borrower: party, cents: cents, date: date, accountID: tngNotices.first(where: { $0.id == id })?.bankAccountID,
                                noticeID: id, distinctConfirmed: distinctConfirmed)
             return
+        }
+        switch purpose {
+        case "cash", "cashOut":
+            try recordCashMove(purpose == "cash" ? .into : .out, accountID: tngNotices.first(where: { $0.id == id })?.bankAccountID ?? "",
+                               cents: cents, date: date, noticeID: id, distinctConfirmed: distinctConfirmed)
+            return
+        case "held": try holdReceipt(id: id, person: party, cents: cents, date: date, distinct: distinctConfirmed); return
+        case "passOn": try passOn(relatedID ?? "", noticeID: id, cents: cents, date: date, distinctConfirmed: distinctConfirmed); return
+        default: break
         }
         guard let i = tngNotices.firstIndex(where: { $0.id == id }),
               ["pending", "transfer"].contains(tngNotices[i].status), tngNotices[i].expenseID == nil,

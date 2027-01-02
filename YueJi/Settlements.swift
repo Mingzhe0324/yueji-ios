@@ -8,6 +8,8 @@ struct ReceiptPart: Codable, Identifiable, Equatable {
     var person: String = ""
     var expenseID: String? = nil
     var repaymentIDs: [String] = []
+    /// For my own cash paid in with the rest: the account it came out of.
+    var accountID: String? = nil
 }
 
 struct ReceiptCreditUse: Codable, Identifiable, Equatable {
@@ -47,7 +49,7 @@ extension Ledger {
     }
 
     mutating func trackExpectedRefund(noticeID: String, expenseID: String?) throws {
-        guard let i = tngNotices.firstIndex(where: { $0.id == noticeID }), tngNotices[i].kind == "incoming",
+        guard let i = tngNotices.firstIndex(where: { $0.id == noticeID }), ["incoming", "unknown"].contains(tngNotices[i].kind),
               tngNotices[i].status == "pending", tngNotices[i].resolution == nil else { throw LedgerError.invalid("Notice changed") }
         if let expenseID {
             guard let entry = expenses.first(where: { $0.id == expenseID }), entry.date <= tngNotices[i].date,
@@ -61,7 +63,8 @@ extension Ledger {
     mutating func returnReceiptCreditManually(receiptID: String, partID: String, cents: Int, date: Date, accountID: String) throws {
         guard bankAccounts.contains(where: { $0.id == accountID }), let receipt = tngNotices.first(where: { $0.id == receiptID }),
               let part = receipt.receiptParts?.first(where: { $0.id == partID }) else { throw LedgerError.invalid("Choose an account and credit") }
-        guard !tngNotices.contains(where: { $0.accountDirection == .outgoing && $0.bankAccountID == accountID && $0.cents == cents && Calendar.app.isDate($0.date, inSameDayAs: date) && $0.status != "ignored" }) else {
+        // Only a payment still waiting for an answer can be this one; a purchase of the same amount is something else.
+        guard !tngNotices.contains(where: { $0.accountDirection == .outgoing && $0.bankAccountID == accountID && $0.cents == cents && Calendar.app.isDate($0.date, inSameDayAs: date) && ["pending", "transfer"].contains($0.status) && $0.expenseID == nil && $0.resolution == nil }) else {
             throw LedgerError.invalid(tr("当天已有同额转出，请关联原付款，避免重复扣款。", "A same-day outgoing payment has this amount. Link that payment to avoid a second debit.", "Bayaran keluar sama amaun wujud pada hari ini. Pautkan bayaran asal."))
         }
         var copy = self
@@ -73,18 +76,22 @@ extension Ledger {
     }
 
     mutating func allocateReceipt(id: String, parts: [ReceiptPart], date: Date, distinct: Bool = false) throws {
-        guard let i = tngNotices.firstIndex(where: { $0.id == id }), tngNotices[i].kind == "incoming",
+        guard let i = tngNotices.firstIndex(where: { $0.id == id }), ["incoming", "unknown"].contains(tngNotices[i].kind),
               tngNotices[i].status == "pending", tngNotices[i].resolution == nil, tngNotices[i].settlementID == nil,
               let account = tngNotices[i].bankAccountID, bankAccounts.contains(where: { $0.id == account }),
               !tngNotices[i].possibleDuplicate || distinct,
               date.timeIntervalSince1970.isFinite, date.timeIntervalSince1970 >= 0, date <= Date(),
               (1...20).contains(parts.count), parts.allSatisfy({ (1...10_000_000_000).contains($0.cents) && $0.repaymentIDs.isEmpty }),
-              parts.reduce(0, { $0 + $1.cents }) == tngNotices[i].cents else {
+              tngNotices[i].cents == nil || parts.reduce(0, { $0 + $1.cents }) == tngNotices[i].cents else {
             throw LedgerError.invalid(tr("分配合计须等于收款，请核对账户、金额和日期。", "Allocations must equal the receipt. Check account, amounts and date.", "Jumlah agihan mesti sama dengan penerimaan. Semak akaun, amaun dan tarikh."))
         }
         try requireUnusedPaymentReference(tngNotices[i])
         var copy = self
         var saved = parts
+        // Dividing it says that money came in, and how much, when the notice itself was unclear.
+        copy.tngNotices[i].kind = "incoming"
+        copy.tngNotices[i].cents = parts.reduce(0) { $0 + $1.cents }
+        if copy.tngNotices[i].party == nil { copy.tngNotices[i].party = "" }
         for p in saved.indices {
             let part = saved[p]
             switch part.purpose {
@@ -97,6 +104,7 @@ extension Ledger {
                 guard let entry = copy.expenses.first(where: { $0.id == part.expenseID }) else { throw LedgerError.invalid("Select a claim") }
                 try copy.receiveReimbursement(expense: entry, receipt: ReimbursementReceipt(id: part.id, cents: part.cents, date: date, noticeID: id))
             case "income", "credit": break
+            case "cash": saved[p].accountID = copy.openCash(at: date)
             default: throw LedgerError.invalid("Invalid receipt purpose")
             }
         }
@@ -104,6 +112,7 @@ extension Ledger {
         copy.tngNotices[i].status = "repayment"
         copy.tngNotices[i].receiptParts = saved
         copy.tngNotices[i].repaymentIDs = saved.flatMap(\.repaymentIDs)
+        for cash in Set(saved.compactMap(\.accountID)) { try copy.keepCashPossible(cash) }
         self = try copy.validated()
     }
 
@@ -164,7 +173,7 @@ extension Ledger {
                   Set(n.repaymentIDs ?? []) == Set(parts.flatMap(\.repaymentIDs)),
                   (n.creditUses ?? []).count <= 1000 else { throw invalid }
             for part in parts {
-                guard ["income", "repayment", "reimbursement", "credit"].contains(part.purpose), part.person.count <= 200,
+                guard ["income", "repayment", "reimbursement", "credit", "cash"].contains(part.purpose), part.person.count <= 200,
                       !["repayment", "credit"].contains(part.purpose) || !friendKey(part.person).isEmpty else { throw invalid }
                 if part.purpose == "repayment" {
                     try validateReceiptRepayments(part.repaymentIDs, expenseID: part.expenseID, person: part.person, cents: part.cents, date: n.date, seen: &linkedRepayments)
@@ -174,7 +183,10 @@ extension Ledger {
                           let receipt = entry.reimbursement?.receipts.first(where: { $0.id == part.id }),
                           receipt.noticeID == n.id, receipt.cents == part.cents, receipt.date == n.date else { throw invalid }
                 }
-                if ["income", "credit"].contains(part.purpose) && part.expenseID != nil { throw invalid }
+                if ["income", "credit", "cash"].contains(part.purpose) && part.expenseID != nil { throw invalid }
+                if part.purpose == "cash" {
+                    guard let source = part.accountID, source != n.bankAccountID, bankAccounts.contains(where: { $0.id == source }) else { throw invalid }
+                } else { guard part.accountID == nil else { throw invalid } }
                 if part.purpose == "credit" && n.creditRemaining(part) < 0 { throw invalid }
             }
             let uses = n.creditUses ?? []
@@ -203,6 +215,236 @@ extension Ledger {
         let payments = entry.shares.filter { friendKey($0.name) == friendKey(person) }.flatMap(\.repayments).filter { ids.contains($0.id) }
         guard payments.count == ids.count, payments.reduce(0, { $0 + $1.cents }) == cents,
               payments.allSatisfy({ $0.date == date }) else { throw LedgerError.invalid("Repayment links changed") }
+    }
+}
+
+// MARK: - Cash, and other people's money
+
+/// Somebody else's money in one of my accounts, until it is passed on.
+struct HeldMoney: Identifiable, Equatable {
+    let receiptID: String
+    let partID: String
+    let person: String
+    let cents: Int
+    let date: Date
+    var id: String { receiptID + "|" + partID }
+}
+
+extension Ledger {
+    /// An account for notes and coins: named so, and no bank's or wallet's.
+    static func isCash(_ account: BankAccount) -> Bool {
+        let bank: String = account.institution ?? ""
+        let known: [String] = MalaysianBanks.conventional + MalaysianBanks.islamic + MalaysianBanks.digital + MalaysianBanks.otherBanks + MalaysianBanks.walletsAndPayments
+        guard account.automaticSource == nil, !known.contains(bank), financialProvider(bank) == nil else { return false }
+        return account.name.range(of: #"(?i)(?<![\p{L}\p{N}])(?:cash|tunai)(?![\p{L}\p{N}])|现金"#, options: .regularExpression) != nil
+    }
+    var cashAccount: BankAccount? { bankAccounts.first(where: { Self.isCash($0) }) }
+
+    /// The Cash account, added the first time it is needed.
+    mutating func openCash(at date: Date) -> String {
+        if let cash = cashAccount {
+            // One added by itself held nothing before its first record, so an earlier record may start it earlier.
+            if cash.openingCents == 0, openingMoveIsClean(accountID: cash.id, to: date, ignoringTransferID: nil),
+               let index = bankAccounts.firstIndex(where: { $0.id == cash.id }) { bankAccounts[index].openingDate = date }
+            return cash.id
+        }
+        let made = BankAccount(name: tr("现金", "Cash", "Tunai"), openingCents: 0, openingDate: date)
+        bankAccounts.append(made)
+        return made.id
+    }
+    /// Nobody holds less than no cash: what went into the bank beyond the Cash account was cash never noted down.
+    mutating func keepCashPossible(_ id: String) throws {
+        guard let cash = bankAccounts.first(where: { $0.id == id }), bankBalance(cash) < 0 else { return }
+        try correctBankBalance(id: id, to: 0)
+    }
+
+    /// Cash drawn or paid in at a machine: a transfer between the bank account and Cash, never spending or income.
+    mutating func recordCashMove(_ move: CashMove, accountID: String, cents: Int, date: Date, note: String = "",
+                                 id: String = UUID().uuidString, noticeID: String? = nil, distinctConfirmed: Bool = false) throws {
+        guard let bank = bankAccounts.first(where: { $0.id == accountID }), !Self.isCash(bank) else {
+            throw reviewError("请选择银行账户，不是现金账户。", "Choose the bank account, not Cash.", "Pilih akaun bank, bukan Tunai.")
+        }
+        guard (1...10_000_000_000).contains(cents), date.timeIntervalSince1970.isFinite, date.timeIntervalSince1970 >= 0, date <= Date() else {
+            throw reviewError("请核对金额和日期。", "Check the amount and the date.", "Semak amaun dan tarikh.")
+        }
+        var copy = self
+        let cash: String = copy.openCash(at: date)
+        let from: String = move == .out ? bank.id : cash
+        let to: String = move == .out ? cash : bank.id
+        if let noticeID {
+            guard let n = copy.tngNotices.firstIndex(where: { $0.id == noticeID }) else { throw LedgerError.invalid("Notification changed") }
+            // The amount may be one the bank left out, or wrote beside a balance.
+            copy.tngNotices[n].cents = cents
+            copy.tngNotices[n].bankAccountID = bank.id
+            // Typed in at the machine before the bank's notice came: the same cash, so it is linked and not counted twice.
+            let typed: [BankTransfer] = copy.bankTransfers.filter { other in
+                other.cents == cents && other.fromAccountID == from && other.toAccountID == to
+                    && (other.noticeIDs ?? []).isEmpty && abs(other.date.timeIntervalSince(date)) <= 30 * 60
+            }
+            let same: BankTransfer? = typed.count == 1 ? typed[0] : nil
+            try copy.resolveOwnAccountTransfer(noticeIDs: [noticeID], fromAccountID: from, toAccountID: to, cents: cents, date: same?.date ?? date,
+                                               existingTransferID: same?.id, distinctConfirmed: distinctConfirmed, note: note, noticeIncoming: move == .into)
+        } else {
+            try copy.saveBankTransfer(BankTransfer(id: id, fromAccountID: from, toAccountID: to, cents: cents, date: date, note: note), replacing: nil)
+        }
+        if move == .into { try copy.keepCashPossible(cash) }
+        self = try copy.validated()
+    }
+
+    /// What I keep for others, the oldest first.
+    var heldMoney: [HeldMoney] {
+        var held: [HeldMoney] = []
+        for notice in tngNotices {
+            for part in notice.receiptParts ?? [] where part.purpose == "credit" {
+                let left: Int = notice.creditRemaining(part)
+                if left > 0 { held.append(HeldMoney(receiptID: notice.id, partID: part.id, person: part.person, cents: left, date: notice.date)) }
+            }
+        }
+        return held.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+    }
+    func heldMoney(for person: String) -> Int {
+        let key: String = friendKey(person)
+        guard !key.isEmpty else { return 0 }
+        return heldMoney.filter { friendKey($0.person) == key }.reduce(0) { $0 + $1.cents }
+    }
+
+    /// Money that came in for somebody else: it raises the balance, and is neither income nor a repayment.
+    mutating func holdReceipt(id: String, person: String, cents: Int, date: Date, distinct: Bool = false) throws {
+        let name: String = person.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !friendKey(name).isEmpty else { throw reviewError("请填写这是谁的钱。", "Say whose money it is.", "Nyatakan wang siapa ini.") }
+        guard let notice = tngNotices.first(where: { $0.id == id }), notice.bankAccountID != nil else {
+            throw reviewError("请先选择钱进了哪个账户。", "Choose the account it went into first.", "Pilih akaun yang menerimanya dahulu.")
+        }
+        var copy = self
+        // An unclear notice may name no amount, or the wrong one of two.
+        if notice.kind == "unknown", let n = copy.tngNotices.firstIndex(where: { $0.id == id }) { copy.tngNotices[n].cents = cents }
+        try copy.allocateReceipt(id: id, parts: [ReceiptPart(purpose: "credit", cents: cents, person: name)], date: date, distinct: distinct)
+        self = copy
+    }
+
+    /// The held money an amount comes out of, and the time it counts from. A transfer made the same day but noted a few
+    /// minutes before the money itself is taken to follow it.
+    private func passingOn(_ heldID: String, cents: Int, date: Date) throws -> (held: HeldMoney, date: Date) {
+        guard let held = heldMoney.first(where: { $0.id == heldID }) else {
+            throw reviewError("请选择转的是谁的钱。", "Choose whose money you passed on.", "Pilih wang siapa yang diserahkan.")
+        }
+        guard cents > 0, cents <= held.cents else {
+            let most: String = money(held.cents)
+            throw LedgerError.invalid(tr("你替 \(held.person) 保管的只有 \(most)。", LocalizedPhrase("You hold only \(most) for \(held.person)."), "Anda hanya memegang \(most) untuk \(held.person)."))
+        }
+        if date >= held.date { return (held, date) }
+        guard Calendar.app.isDate(date, inSameDayAs: held.date) else {
+            throw reviewError("转出日期早于收到这笔钱的日期，请核对。", "This is earlier than the day the money arrived. Check the dates.", "Ini lebih awal daripada hari wang diterima. Semak tarikh.")
+        }
+        return (held, held.date)
+    }
+    mutating func passOnByHand(_ heldID: String, cents: Int, date: Date, accountID: String) throws {
+        let plan = try passingOn(heldID, cents: cents, date: date)
+        try returnReceiptCreditManually(receiptID: plan.held.receiptID, partID: plan.held.partID, cents: cents, date: plan.date, accountID: accountID)
+    }
+    mutating func passOn(_ heldID: String, noticeID: String, cents: Int, date: Date, distinctConfirmed: Bool = false) throws {
+        let plan = try passingOn(heldID, cents: cents, date: date)
+        var copy = self
+        guard let n = copy.tngNotices.firstIndex(where: { $0.id == noticeID }), copy.tngNotices[n].kind != "incoming",
+              !copy.tngNotices[n].possibleDuplicate || distinctConfirmed else { throw LedgerError.invalid("Notification changed") }
+        guard copy.tngNotices[n].bankAccountID != nil else {
+            throw reviewError("请先选择从哪个账户转出。", "Choose the account it left first.", "Pilih akaun asalnya dahulu.")
+        }
+        if copy.tngNotices[n].kind == "unknown" { copy.tngNotices[n].kind = "transfer" }
+        copy.tngNotices[n].cents = cents
+        copy.tngNotices[n].possibleDuplicate = false
+        try copy.useReceiptCredit(receiptID: plan.held.receiptID, partID: plan.held.partID, cents: cents, date: plan.date, returnNoticeID: noticeID)
+        self = copy
+    }
+
+    /// Something I paid for somebody: the shop and category stay, they owe all of it, and none of it is my spending.
+    @discardableResult
+    mutating func recordPaidFor(friend: String, shop: String, cents: Int, date: Date, category: String, accountID: String?,
+                                noticeID: String? = nil, usesHeld: Bool = false, distinctConfirmed: Bool = false) throws -> String {
+        let name: String = friend.trimmingCharacters(in: .whitespacesAndNewlines)
+        let merchant: String = shop.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !friendKey(name).isEmpty, name.count <= 200, merchant.count <= 200, (1...10_000_000_000).contains(cents),
+              date.timeIntervalSince1970.isFinite, date.timeIntervalSince1970 >= 0, date <= Date(), categoryNames.contains(category),
+              accountID == nil || bankAccounts.contains(where: { $0.id == accountID }) else {
+            throw reviewError("请核对对方、金额、日期和付款账户。", "Check the person, amount, date and account.", "Semak orang, amaun, tarikh dan akaun.")
+        }
+        var copy = self
+        var entry = Expense(bankAccountID: accountID, merchant: merchant, cents: cents, date: date, category: category, shares: [Share(name: name, cents: cents)])
+        if merchant.isEmpty { entry.entryDescription = tr("帮 \(name) 付", LocalizedPhrase("Paid for \(name)"), "Bayar untuk \(name)") }
+        var id: String = entry.id
+        if let noticeID {
+            guard let n = copy.tngNotices.firstIndex(where: { $0.id == noticeID }), copy.tngNotices[n].kind != "incoming",
+                  copy.tngNotices[n].resolution == nil, copy.tngNotices[n].settlementID == nil,
+                  !copy.tngNotices[n].possibleDuplicate || distinctConfirmed else { throw LedgerError.invalid("Notification changed") }
+            if let recorded = copy.tngNotices[n].expenseID {
+                // Recorded by itself as my own purchase: only whose it was changes.
+                guard let e = copy.expenses.firstIndex(where: { $0.id == recorded }), copy.expenses[e].canStartSplit, copy.expenses[e].shares.isEmpty,
+                      copy.expenses[e].reimbursement == nil, !hasActiveSettlement(expenseID: recorded) else {
+                    throw reviewError("这笔账目已有分账、退款或报销，请先处理。", "This entry already has a split, refund or claim. Sort that out first.", "Rekod ini sudah ada bahagian, pulangan atau tuntutan. Selesaikan dahulu.")
+                }
+                copy.expenses[e].shares = [Share(name: name, cents: copy.expenses[e].cents)]
+                if !merchant.isEmpty { copy.expenses[e].merchant = merchant }
+                if (copy.expenses[e].items ?? []).isEmpty { copy.expenses[e].category = category }
+                id = recorded
+            } else {
+                copy.tngNotices[n].cents = cents
+                entry.place = copy.tngNotices[n].place
+                try copy.saveNoticeExpense(entry, notice: copy.tngNotices[n])
+                if copy.tngNotices[n].kind == "unknown" { copy.tngNotices[n].kind = "payment" }
+            }
+        } else { copy.expenses.append(entry) }
+        if usesHeld { try copy.payFromHeld(expenseID: id, friend: name) }
+        self = try copy.validated()
+        return id
+    }
+    /// Their own money, which I already hold, pays back what I just paid for them.
+    private mutating func payFromHeld(expenseID: String, friend: String) throws {
+        let key: String = friendKey(friend)
+        for held in heldMoney where friendKey(held.person) == key {
+            guard let item = friendDebtItems.first(where: { $0.expense.id == expenseID && friendKey($0.friend) == key }), item.balance > 0 else { return }
+            try useReceiptCredit(receiptID: held.receiptID, partID: held.partID, cents: min(held.cents, item.balance),
+                                 date: max(held.date, item.expense.date), expenseID: expenseID)
+        }
+    }
+
+    /// Notices an older version couldn't read, read again once their wording is known. Nothing is recorded and no balance
+    /// moves: a notice that was unclear now says who, how much and through which account, and still waits for the person.
+    /// Only the missing half of a transfer that is recorded already joins it, as it would have done on arrival.
+    @discardableResult
+    mutating func readUnclearNotices(now: Date = Date()) -> Int {
+        var count = 0
+        for i in tngNotices.indices {
+            let old: TNGNotice = tngNotices[i]
+            guard old.kind == "unknown", old.status == "pending", old.expenseID == nil, old.resolution == nil, old.settlementID == nil,
+                  old.statementImport == nil, old.expectedRefundExpenseID == nil, !old.byHand, now.timeIntervalSince(old.date) < 90 * 86_400,
+                  !dismissedReviewItems.contains("notice:" + old.id) else { continue }
+            let source: String? = old.sourceBank == "银行 / TNG" ? nil : old.sourceBank
+            guard let read = parseFinancialNotification(old.body, title: old.title, sourceApp: source), read.kind != "unknown" else { continue }
+            let date: Date = read.transactionDate ?? old.date
+            var next: TNGNotice = old
+            next.kind = read.kind
+            next.cents = read.cents
+            next.party = read.party
+            next.recipient = read.recipient
+            next.date = date
+            if read.transactionDate != nil { next.usesReceivedDate = false }
+            next.sourceBank = read.sourceBank == "TNG" ? nil : read.sourceBank
+            next.accountSuffix = read.accountSuffix ?? old.accountSuffix
+            next.bankReference = read.reference ?? old.bankReference
+            next.bankAccountID = old.bankAccountID ?? automaticBankAccount(source: read.sourceBank, suffix: read.accountSuffix)
+            next.reviewReason = next.bankAccountID == nil ? accountMatchExplanation(source: read.sourceBank, suffix: read.accountSuffix) : nil
+            next.balanceHeldForReview = true
+            // Entered by hand in the meantime, most likely.
+            let entered: Bool = read.kind == "payment" && !duplicateExpenseCandidates(cents: read.cents, date: date, accountID: next.bankAccountID).isEmpty
+            next.possibleDuplicate = entered || !duplicateNoticeCandidates(next).isEmpty
+            tngNotices[i] = next
+            count += 1
+            guard next.kind != "payment", let waiting = waitingTransfer(for: next) else { continue }
+            // Linking keeps the order of the notices; anything that doesn't fit stays and waits.
+            try? resolveOwnAccountTransfer(noticeIDs: [next.id], fromAccountID: waiting.fromAccountID, toAccountID: waiting.toAccountID,
+                                           cents: waiting.cents, date: waiting.date, existingTransferID: waiting.id)
+        }
+        return count
     }
 }
 
@@ -264,8 +506,8 @@ struct FriendSettlement: Codable, Equatable, Identifiable {
     var active: Bool { voidedAt == nil }
     var accountDirection: AccountDirection { transfer > 0 ? .incoming : (transfer < 0 ? .outgoing : .neutral) }
     var paymentTitle: String {
-        if transfer > 0 { return tr("朋友还款", "Friend repayment", "Bayaran balik daripada rakan") }
-        if transfer < 0 { return tr("还给朋友", "Repayment to friend", "Bayaran balik kepada rakan") }
+        if transfer > 0 { return tr("对方还款", "Repayment received", "Bayaran balik daripada mereka") }
+        if transfer < 0 { return tr("还给对方", "Repayment to them", "Bayaran balik kepada mereka") }
         return tr("债务抵扣", "Debt offset", "Tolakan hutang")
     }
 }
@@ -425,7 +667,7 @@ extension Ledger {
         let plan = try settlementPlan(friend: friend, selected: selected, payment: cents - roundingCents, date: notice.date)
         guard roundingCents == 0 || abs(plan.fullNet) == cents - roundingCents else { throw LedgerError.invalid("Rounding must settle the remaining net debt exactly.") }
         guard plan.transfer == (notice.kind == "incoming" ? cents - roundingCents : -(cents - roundingCents)) else {
-            throw settlementError("转账方向与这位朋友的净欠款相反，请核对所选朋友。", "The payment direction is opposite to this friend's net debt. Check the selected friend.", "Arah bayaran bertentangan dengan hutang bersih rakan ini. Semak rakan dipilih.")
+            throw settlementError("转账方向与对方的净欠款相反，请核对所选的人。", "The payment direction is opposite to this person's net debt. Check who is selected.", "Arah bayaran bertentangan dengan hutang bersih orang ini. Semak orang dipilih.")
         }
         return plan
     }

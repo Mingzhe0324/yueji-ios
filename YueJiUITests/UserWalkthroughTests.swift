@@ -72,7 +72,7 @@ final class UserWalkthroughTests: XCTestCase {
     private func walkLedger() {
         walkTab("Ledger")
         walkLook("Ledger")
-        walkOpen("Entry with friends (Sushi King)", walkButton(containing: "Sushi King"))
+        walkOpen("Shared entry (Sushi King)", walkButton(containing: "Sushi King"))
         walkOpen("Entry with items (Lotus's)", walkButton(containing: "Lotus"))
         let filters = app.buttons["ledger.filters.toggle"].firstMatch
         if walkReveal(filters) {
@@ -133,7 +133,7 @@ final class UserWalkthroughTests: XCTestCase {
     }
 
     private func walkFriends() {
-        walkTab("Friends")
+        walkTab("People")
         walkLook("Friends")
         let amy = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "friends.open", "Amy")
         walkOpen("Friend (Amy)", app.buttons.matching(amy).firstMatch)

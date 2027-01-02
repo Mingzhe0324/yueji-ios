@@ -287,6 +287,13 @@
       "evidence": []
     },
     {
+      "id": "BankAccountViews.swift:TransferMatchSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "BankAccountViews.swift:BankTransferEditor",
       "android": [
         "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
@@ -1100,6 +1107,20 @@
     },
     {
       "id": "FeatureViews.swift:CategoriesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:CategoryColorRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:CategoryIconGrid",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2018,6 +2039,13 @@
     },
     {
       "id": "MoneyPlanningViews.swift:PlanningAmountRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyPlanningViews.swift:OwnAndOweBar",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3124,14 +3152,21 @@
       "evidence": []
     },
     {
-      "id": "SettlementViews.swift:ReceiptAllocationView",
+      "id": "SettlementViews.swift:ReceiptSplitSections",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
       "evidence": []
     },
     {
-      "id": "SettlementViews.swift:ReceiptPartFields",
+      "id": "SettlementViews.swift:ReceiptPartRows",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ReceiptAllocationView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3145,7 +3180,21 @@
       "evidence": []
     },
     {
-      "id": "SettlementViews.swift:ReceiptCreditList",
+      "id": "SettlementViews.swift:HeldMoneyRows",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:PassOnForm",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:CashOutForm",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3518,6 +3567,34 @@
       "evidence": []
     },
     {
+      "id": "TNGViews.swift:NoticePage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:NoticeDetailsSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:NoticeLinkSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:ExpectedRefundSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "TNGViews.swift:TNGNoticeView",
       "android": [],
       "behavior": "unreviewed",
@@ -3556,6 +3633,13 @@
     },
     {
       "id": "TNGViews.swift:PurposeTiles",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:IncomeKindPicker",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

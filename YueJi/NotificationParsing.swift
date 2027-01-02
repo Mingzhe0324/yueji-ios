@@ -153,10 +153,15 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
         Rule(bank: "AmBank", title: "AmOnline", kind: "transfer", pattern: #"\AAmBank: RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) DuitNow Transfer to \*{3}[0-9]{4}/(.{1,200}?) on ([0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2})\. For queries call AmBank\.\z"#, amount: 1, party: 2, date: 3, format: "dd/MM/yyyy HH:mm"),
         Rule(bank: "Ryt Bank", title: "Your money is in!", kind: "incoming", pattern: #"\AYou've received RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) from (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
         Rule(bank: "Ryt Bank", title: "Nice! Transfer settled!", kind: "transfer", pattern: #"\AYou've sent RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your Main Account\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        Rule(bank: "Ryt Bank", title: "Nice! Payment successful!", kind: "payment", pattern: #"\AYou've (?:paid|spent) RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) (?:to|at) (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your (?:Main Account|(?:Ryt )?(?:debit )?card(?: ending (?:in )?[0-9]{4})?)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        // To a person's or my own account: what it was for is asked. Without an account number it is a shop.
+        Rule(bank: "RHB", title: "Payment Successful", kind: "transfer", pattern: #"\AYou've paid (.{1,200}?)/\*{2,6}[0-9]{4} MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) via DuitNow on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4} [0-9]{1,2}:[0-9]{2}:[0-9]{2} [AP]M)\.\z"#, amount: 2, party: 1, date: 3, format: "d/M/yyyy h:mm:ss a"),
+        Rule(bank: "RHB", title: "Payment Successful", kind: "payment", pattern: #"\AYou've paid ([^/]{1,200}?) MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) via DuitNow(?: QR)? on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4} [0-9]{1,2}:[0-9]{2}:[0-9]{2} [AP]M)\.\z"#, amount: 2, party: 1, date: 3, format: "d/M/yyyy h:mm:ss a"),
         Rule(bank: "RHB", title: "Funds Received", kind: "incoming", pattern: #"\AYou've received MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to your account ([0-9]{4}) on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\.\z"#, amount: 1, account: 2, date: 3, format: "yyyy-MM-dd HH:mm:ss")
     ]
     for rule in rules {
-        guard heading.isEmpty || heading == rule.title,
+        // Some automations pass the app's name as the heading.
+        guard heading.isEmpty || heading == rule.title || exactFinancialProvider(heading) == rule.bank,
               let regex = try? NSRegularExpression(pattern: rule.pattern),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { continue }
         func field(_ index: Int) -> String? {
@@ -173,12 +178,17 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
             formatter.dateFormat = rule.format
             formatter.isLenient = false
             formatter.twoDigitStartDate = Date(timeIntervalSince1970: 946684800)
-            guard let raw = field(rule.date), let parsed = formatter.date(from: raw), formatter.string(from: parsed) == raw else { continue }
+            guard let raw = field(rule.date), let parsed = formatter.date(from: raw), plainDate(formatter.string(from: parsed)) == plainDate(raw) else { continue }
             date = parsed
         }
         return TNGParsed(kind: rule.kind, cents: cents, party: field(rule.party) ?? "", sourceBank: rule.bank, transactionDate: date, accountSuffix: field(rule.account), reference: field(rule.reference))
     }
     return nil
+}
+
+/// The same date whether or not a bank writes 2/1 as 02/01.
+private func plainDate(_ text: String) -> String {
+    text.replacingOccurrences(of: #"(?<![0-9:])0(?=[0-9])"#, with: "", options: .regularExpression)
 }
 
 // Shared fallback for banks and TNG. Never guesses a financial posting.
@@ -288,6 +298,8 @@ func notificationChannel(_ body: String) -> (name: String, range: Range<String.I
     // RFID describes the toll payment method, not a trailing bank sender.
     // Leave the complete sentence to the strict RFID amount/date parser.
     if notificationMatches(channel, #"\ARFID for toll payment on\s"#) { return nil }
+    // DuitNow is how the money travelled, and a date follows it: that names no bank either.
+    if notificationMatches(channel, #"\ADuitNow(?: QR)? on\s[0-9]"#) { return nil }
     return (channel, range)
 }
 
@@ -378,6 +390,19 @@ func isNonTransactionNotification(_ body: String, title: String) -> Bool {
     return isPromotionalNotification(body, title: title)
 }
 
+/// Notes and coins moving between a bank account and the pocket.
+enum CashMove: String { case out = "cashOut", into = "cash" }
+
+/// Whether a bank says that cash was drawn or paid in at a machine. Only its words are read, and only to offer the
+/// likely answer first: banks word these in their own ways, so the person always confirms.
+func cashMachineMove(_ text: String) -> CashMove? {
+    guard !notificationMatches(text, #"\b(?:limits?|fixed deposit|deposit insurance|fees? (?:waived|waiver)|maintenance|had (?:pengeluaran|deposit)|deposit tetap)\b|限额|定期存款|手续费"#) else { return nil }
+    let out: Bool = notificationMatches(text, #"\b(?:cash|atm)\s+withdrawals?\b|\bwithdr(?:awal|awn|ew)\b|\bpengeluaran\b|取款|提款|取现"#)
+    let into: Bool = notificationMatches(text, #"\bcash\s+deposit(?:s|ed)?\b|\bcash\b.{0,40}\bdeposited\b|\bdeposited\b.{0,40}\b(?:cash|cdm|atm)\b|\bdeposit\b.{0,40}\b(?:cdm|atm|cash deposit machine)\b|\bdeposit tunai\b|现金存款|存入现金|存现"#)
+    if out == into { return nil }
+    return out ? .out : .into
+}
+
 func shouldReviewFinancialNotification(_ body: String, title: String) -> Bool {
     guard !isNonTransactionNotification(body, title: title) else { return false }
     let text = notificationText(title + " " + body)
@@ -385,10 +410,15 @@ func shouldReviewFinancialNotification(_ body: String, title: String) -> Bool {
     let financial = notificationMatches(text, #"\b(?:charged|spent|paid|payment|transfer|received|deducted|credited|debited|refund|reversed|reload|top[- ]?up|purchase|transaction|cash\s?back|bayaran|pembayaran|pemindahan|pindahan|diterima|dibayar|dikreditkan|didebitkan|transaksi|pulangan)\b|付款|支付|消费|扣款|转账|转入|收款|入账|退款|充值|交易|返现"#)
     let amountMentioned = notificationMatches(text, #"(?:RM|MYR|USD|SGD|EUR|GBP|CNY|RMB|JPY|AUD|THB|IDR|INR|HKD)\s*[0-9]|[$€£¥]\s*[0-9]"#)
     let completed = notificationMatches(text, #"\b(?:(?:payment|purchase|transfer|transaction) (?:successful|completed)|(?:you have|you've) (?:paid|received|sent)|(?:was|has been) (?:charged|debited|credited))\b|付款成功|支付成功|交易成功|pembayaran berjaya|transaksi berjaya"#)
-    return financial && (amountMentioned || completed)
+    return (financial && (amountMentioned || completed)) || (amountMentioned && cashMachineMove(text) != nil)
 }
 
 func financialReviewReason(_ body: String) -> String {
+    switch cashMachineMove(body) {
+    case .out: return tr("看起来是取现金，请确认；未计入消费。", "Looks like a cash withdrawal. Confirm it; it isn't counted as spending.", "Nampaknya pengeluaran tunai. Sahkan; tidak dikira sebagai belanja.")
+    case .into: return tr("看起来是存现金，请说明这笔钱是什么。", "Looks like a cash deposit. Say what the money was.", "Nampaknya deposit tunai. Nyatakan wang apa itu.")
+    case nil: break
+    }
     if notificationMatches(body, #"\b(?:refund|cash\s?back|reversal|reload|top[- ]?up)\b|退款|返现|充值|pulangan tunai"#) {
         return "可能是退款、返现或充值，请确认用途；未计入消费。"
     }

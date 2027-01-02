@@ -284,7 +284,7 @@ struct TravelBookDetail: View {
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                     if paid != spent {
-                        Text(tr("连同朋友的份，一共 \(money(paid))", LocalizedPhrase("\(money(paid)) altogether, with your friends' shares"), "\(money(paid)) keseluruhan, termasuk bahagian rakan").unbrokenAmounts)
+                        Text(tr("连同别人的份，一共 \(money(paid))", LocalizedPhrase("\(money(paid)) altogether, with other people's shares"), "\(money(paid)) keseluruhan, termasuk bahagian orang lain").unbrokenAmounts)
                             .font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
                     }
                 }

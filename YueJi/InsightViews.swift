@@ -496,9 +496,9 @@ struct YearReviewView: View {
         } header: {
             DashboardSectionHeader(title: tr("亮点", "Highlights", "Sorotan"))
         } footer: {
-            Text(tr("与概览一致：扣除朋友份额、个人退款与报销，包括旅行账本。零消费日从你在月记的第一笔记录算起。",
-                    "As in the Overview: after friends' shares, your refunds and claims, travel books included. No-spend days count from your first entry in YueJi.",
-                    "Seperti Ringkasan: selepas bahagian rakan, pulangan dan tuntutan anda, termasuk buku perjalanan. Hari tanpa belanja dikira dari rekod pertama anda dalam YueJi.")).foregroundStyle(IslandTheme.quiet)
+            Text(tr("与概览一致：扣除别人的份额、个人退款与报销，包括旅行账本。零消费日从你在月记的第一笔记录算起。",
+                    "As in the Overview: after other people's shares, your refunds and claims, travel books included. No-spend days count from your first entry in YueJi.",
+                    "Seperti Ringkasan: selepas bahagian orang lain, pulangan dan tuntutan anda, termasuk buku perjalanan. Hari tanpa belanja dikira dari rekod pertama anda dalam YueJi.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 

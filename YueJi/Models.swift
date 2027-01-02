@@ -566,7 +566,7 @@ struct Ledger: Codable {
             if let payer = e.paidByFriend {
                 guard !friendKey(payer).isEmpty, payer.count <= 200, e.shares.count == 1,
                       friendKey(e.shares[0].name) == friendKey(payer), e.shares[0].repayments.isEmpty,
-                      (e.shares[0].returns ?? []).isEmpty else { throw settlementError("朋友付款请在你和付款人之间分摊，已有还款须先撤销。", "Split friend-paid purchases between you and the payer. Undo existing repayments before changing payer.", "Bahagikan belanja dibayar rakan antara anda dan pembayar. Batalkan bayaran sedia ada sebelum menukar pembayar.") }
+                      (e.shares[0].returns ?? []).isEmpty else { throw settlementError("别人付款请在你和付款人之间分摊，已有还款须先撤销。", "Split purchases someone else paid between you and the payer. Undo existing repayments before changing payer.", "Bahagikan belanja dibayar orang lain antara anda dan pembayar. Batalkan bayaran sedia ada sebelum menukar pembayar.") }
             }
             if let fx = e.foreign { guard try fx.myrCents() == e.cents else { throw LedgerError.invalid("外币金额与换算金额不符。") } }
             guard !e.id.isEmpty, (e.place?.valid ?? true), (e.entryDescription?.count ?? 0) <= 2000,
@@ -579,11 +579,11 @@ struct Ledger: Codable {
             for s in e.shares {
                 guard !s.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       s.cents >= 0, s.cents <= e.cents, s.refunded >= 0, s.refunded <= s.cents, s.repayments.count <= 10_000,
-                      s.repayments.allSatisfy({ $0.cents > 0 && $0.cents <= s.cents && $0.date.timeIntervalSince1970.isFinite }) else { throw LedgerError.invalid("还款不能超过朋友应付金额。") }
-                guard (s.returns ?? []).count <= 10_000, (s.returns ?? []).allSatisfy({ $0.cents > 0 && $0.cents <= e.cents && $0.date.timeIntervalSince1970.isFinite }), s.returned <= max(0, s.repaid + s.refunded - s.cents), s.repaid <= s.cents else { throw LedgerError.invalid("还款超出朋友份额。") }
+                      s.repayments.allSatisfy({ $0.cents > 0 && $0.cents <= s.cents && $0.date.timeIntervalSince1970.isFinite }) else { throw LedgerError.invalid("还款不能超过对方应付金额。") }
+                guard (s.returns ?? []).count <= 10_000, (s.returns ?? []).allSatisfy({ $0.cents > 0 && $0.cents <= e.cents && $0.date.timeIntervalSince1970.isFinite }), s.returned <= max(0, s.repaid + s.refunded - s.cents), s.repaid <= s.cents else { throw LedgerError.invalid("还款超出对方份额。") }
             }
             try validateRefunds(e)
-            guard e.personal >= 0 else { throw LedgerError.invalid("朋友份额超过实际付款。") }
+            guard e.personal >= 0 else { throw LedgerError.invalid("别人的份额超过实际付款。") }
         }
         try validateSettlements()
         try validateIncomeBudget()

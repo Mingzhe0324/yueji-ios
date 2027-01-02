@@ -146,7 +146,7 @@ struct ReimbursementDraftFields: View {
             Text(tr("报销 · 选填", "Reimbursement · optional", "Tuntutan · pilihan")).foregroundStyle(IslandTheme.quiet)
         } footer: {
             if friendPaid {
-                Text(tr("可报销我的份额；与代付朋友的欠款单独结算。", "Claim your own share; settle the debt to the friend separately.", "Tuntut bahagian anda; selesaikan hutang kepada rakan secara berasingan.")).foregroundStyle(IslandTheme.quiet)
+                Text(tr("可报销我的份额；与代付人的欠款单独结算。", "Claim your own share; settle the debt to the person who paid separately.", "Tuntut bahagian anda; selesaikan hutang kepada pembayar secara berasingan.")).foregroundStyle(IslandTheme.quiet)
             } else if !canRemove {
                 Text(tr("已有到账记录。取消报销前，请在报销详情中撤销这些记录。", "Undo receipts in reimbursement details before removing this claim.", "Batalkan penerimaan dalam butiran tuntutan sebelum membuang tuntutan.")).foregroundStyle(IslandTheme.quiet)
             } else {
@@ -355,8 +355,8 @@ struct ReimbursementDetailView: View {
                     if entry.reimbursement == nil { Text(entry.displayName).font(.headline) }
                     LabeledContent(tr("我的净份额", "My net share", "Bahagian bersih saya"), value: money(entry.personal))
                     if let payer = entry.paidByFriend {
-                        LabeledContent(tr("代付朋友", "Paid by friend", "Dibayar oleh rakan"), value: payer)
-                        LabeledContent(tr("仍欠朋友", "Still owed to friend", "Masih berhutang kepada rakan"), value: money(model.ledger.payableToPayer(entry)))
+                        LabeledContent(tr("代付人", "Paid by", "Dibayar oleh orang lain"), value: payer)
+                        LabeledContent(tr("仍欠对方", "Still owed to them", "Masih berhutang kepada mereka"), value: money(model.ledger.payableToPayer(entry)))
                     }
                     LabeledContent(tr("个人消费", "Personal spending", "Belanja peribadi"), value: money(entry.personalSpending))
                 }
@@ -396,7 +396,7 @@ struct ReimbursementDetailView: View {
                             Label(tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), systemImage: "doc.text")
                         }.disabled(entry.personal <= 0 || entry.isLoan)
                     } footer: {
-                        Text(tr("报销我的费用；不改变原付款或朋友结算。", "Claim your own costs without changing the original payment or friend settlements.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian rakan.")).foregroundStyle(IslandTheme.quiet)
+                        Text(tr("报销我的费用；不改变原付款或和别人的结算。", "Claim your own costs without changing the original payment or settlements with others.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian dengan orang lain.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             } else {

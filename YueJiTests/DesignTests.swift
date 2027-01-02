@@ -1175,20 +1175,40 @@ final class DesignTests: XCTestCase {
     // MARK: What a notice was
 
     func testEveryAnswerAboutANoticeCanBeReached() {
-        for kind in ["payment", "transfer", "incoming", "unknown"] {
+        for kind in ["payment", "transfer", "unknown"] {
             for duplicate in [false, true] {
                 let choices = NoticePurposeGrid.choices(kind: kind, possibleDuplicate: duplicate)
                 let all: [String] = choices.usual + choices.others
                 XCTAssertEqual(Set(all).count, all.count, kind)
                 XCTAssertEqual(all.contains("duplicate"), duplicate, kind)
                 XCTAssertTrue(Set(["income", "allowance", "ownTransfer", "refund", "reimbursement", "ignore"]).isSubset(of: all), kind)
-                XCTAssertEqual(all.contains("expense"), kind != "incoming", kind)
-                XCTAssertEqual(all.contains("loan"), kind != "incoming", kind)
+                XCTAssertTrue(Set(["expense", "loan", "paidFor", "split", "passOn", "cashOut"]).isSubset(of: all), kind)
                 XCTAssertEqual(all.contains("settlement"), kind != "unknown", kind)
                 XCTAssertEqual(all.contains("friendRefund"), ["payment", "transfer"].contains(kind), kind)
-                XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: kind == "incoming").title }).count, all.count, "No two tiles read the same")
+                XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: false).title }).count, all.count, "No two tiles read the same")
+                for id in ["held", "several", "cash"] { XCTAssertEqual(all.contains(id), kind == "unknown", kind + " " + id) }
+                let symbols: [String] = all.map { PurposeAnswer.answer($0, incoming: false).symbol }
+                XCTAssertTrue(symbols.allSatisfy { UIImage(systemName: $0) != nil }, "Every symbol exists: \(symbols)")
             }
         }
+        // Money that came in has a page of its own, with every answer on it once.
+        for duplicate in [false, true] {
+            let all: [String] = IncomingPurposeGrid.choices(possibleDuplicate: duplicate)
+            XCTAssertEqual(Set(all).count, all.count)
+            XCTAssertEqual(all.contains("duplicate"), duplicate)
+            XCTAssertTrue(Set(["repayment", "income", "allowance", "reimbursement", "refund", "held", "several", "cash", "ownTransfer", "ignored"]).isSubset(of: all))
+            XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: true).title }).count, all.count, "No two tiles read the same")
+            XCTAssertTrue(all.allSatisfy { UIImage(systemName: PurposeAnswer.answer($0, incoming: true).symbol) != nil })
+        }
+    }
+
+    func testARecordedPaymentOffersEachOtherUseOnce() {
+        var notice = TNGNotice(id: "n", body: "", title: "", date: Date(), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 1_000, party: "Shop")
+        notice.expenseID = "e"
+        XCTAssertEqual(NoticeOtherUses.answers(notice, isLoan: false), ["ownTransfer", "paidFor", "loan", "settlement", "friendRefund"])
+        XCTAssertEqual(NoticeOtherUses.answers(notice, isLoan: true), ["ownTransfer", "settlement", "friendRefund"])
+        notice.status = "pending"
+        XCTAssertTrue(NoticeOtherUses.answers(notice, isLoan: false).isEmpty, "A notice still waiting has its answers in the grid")
     }
 
     func testARefundOffersTheSameShopAndAmountFirst() {

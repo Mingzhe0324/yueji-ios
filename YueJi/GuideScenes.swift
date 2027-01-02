@@ -215,7 +215,7 @@ private struct GuideTabBar: View {
     let chosen: Int
     private static let symbols: [String] = ["chart.pie.fill", "list.bullet.rectangle.fill", "square.grid.2x2.fill", "building.columns.fill", "person.2.fill"]
     private var names: [String] {
-        [tr("概览", "Overview", "Ringkasan"), tr("账本", "Ledger", "Lejar"), tr("工具", "Tools", "Alat"), tr("账户", "Accounts", "Akaun"), tr("分账", "Friends", "Rakan")]
+        [tr("概览", "Overview", "Ringkasan"), tr("账本", "Ledger", "Lejar"), tr("工具", "Tools", "Alat"), tr("账户", "Accounts", "Akaun"), tr("分账", "People", "Orang")]
     }
     var body: some View {
         let words: [String] = names
@@ -547,7 +547,7 @@ private struct GuideLedger: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(IslandTheme.quiet)
             if scene == .ledgerSearch { Text(verbatim: "Sushi") }
-            else { Text(tr("商户、分类、朋友或金额", "Merchant, category, person or amount", "Peniaga, kategori, rakan atau amaun")).foregroundStyle(IslandTheme.quiet).lineLimit(1).minimumScaleFactor(0.8) }
+            else { Text(tr("商户、分类、姓名或金额", "Merchant, category, person or amount", "Peniaga, kategori, nama atau amaun")).foregroundStyle(IslandTheme.quiet).lineLimit(1).minimumScaleFactor(0.8) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).frame(height: 42)
@@ -842,9 +842,9 @@ private struct GuideFriends: View {
         .overlay(alignment: .top) { Divider().padding(.leading, 62) }
     }
     var body: some View {
-        GuideTabPage(title: tr("分账", "Friends", "Rakan"), tab: 4, leading: "qrcode", trailing: ["plus"]) {
+        GuideTabPage(title: tr("分账", "People", "Orang"), tab: 4, leading: "qrcode", trailing: ["plus"]) {
             VStack(alignment: .leading, spacing: 2) {
-                GuideCaption(text: tr("对方还欠你", "Friends owe you", "Rakan berhutang kepada anda"))
+                GuideCaption(text: tr("对方还欠你", "Others owe you", "Orang lain berhutang kepada anda"))
                 HeroAmount(cents: paid ? 1_800 : 6_600, size: 42, rolls: false)
             }
             GuideCard {
@@ -886,7 +886,7 @@ private struct GuideFriendPage: View {
                 GuideCard { ticked("Sushi King", detail: tr("12 月 16 日", "16 Dec", "16 Dis"), cents: 4_800) }
             }
         case .friendPage:
-            GuideSmallPage(title: tr("朋友余额", "Friend balance", "Baki rakan")) {
+            GuideSmallPage(title: tr("对方余额", "Their balance", "Baki setiap orang")) {
                 VStack(spacing: 6) {
                     IslandAvatar(name: "Amy", size: 66)
                     Text(verbatim: "Amy").font(.title2.weight(.bold))

@@ -405,6 +405,18 @@ struct OverviewSnapshot {
     var owed = 0
     var categoryTotals: [String: Int] = [:]
     var recent: [Expense] { Array(entries.prefix(3)) }
+    /// The spending of its first days only, to set beside a month that has got no further yet.
+    func spending(firstDays days: Int, of month: Date, calendar: Calendar = .app) -> (personal: Int, categories: [String: Int]) {
+        guard let interval = calendar.dateInterval(of: .month, for: month),
+              let end = calendar.date(byAdding: .day, value: days, to: interval.start) else { return (personal, categoryTotals) }
+        var total = 0
+        var categories: [String: Int] = [:]
+        for entry in entries where entry.date < end {
+            total += entry.personalSpending
+            for (category, amount) in entry.categoryDistribution(total: entry.personalSpending) { categories[category, default: 0] += amount }
+        }
+        return (total, categories)
+    }
 
     init() {}
 

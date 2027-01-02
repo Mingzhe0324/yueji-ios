@@ -52,6 +52,13 @@ struct BankTransfer: Codable, Identifiable, Equatable {
     var noticeIDs: [String]? = nil
 }
 
+/// What a notice can be joined with. `incoming` is the way the money went in the notice itself.
+struct TransferMatch: Equatable {
+    let incoming: Bool
+    var transfer: BankTransfer? = nil
+    var notice: TNGNotice? = nil
+}
+
 extension Ledger {
     /// Legacy transfers paired notices before BankTransfer owned the two movements.
     /// Preserve those links when upgrading, including a surviving reverse-only link.
@@ -65,14 +72,85 @@ extension Ledger {
         guard let notice = tngNotices.first(where: { $0.id == noticeID }) else { return [] }
         let required = ownTransferPeerID(for: noticeID)
         return tngNotices.filter { other in
-            other.id != noticeID && (required == nil || required == other.id) &&
+            // The amount first: it rules out nearly every notice at once.
+            other.cents == notice.cents && other.id != noticeID && (required == nil || required == other.id) &&
             (ownTransferPeerID(for: other.id) == nil || ownTransferPeerID(for: other.id) == noticeID) &&
-            other.cents == notice.cents && other.settlementID == nil &&
+            other.settlementID == nil &&
             (other.resolution == nil || other.resolution == "ownTransfer") &&
-            (other.kind == "unknown" ? required == other.id : (other.kind == "incoming") != incoming) &&
+            (other.kind == "unknown" ? (required == other.id || (required == nil && other.status == "pending" && !sameAccount(other, notice)))
+                : (other.kind == "incoming") != incoming) &&
             (["pending", "transfer", "recorded", "ownTransfer"].contains(other.status) || (other.status == "ignored" && other.resolution == "ownTransfer")) &&
             !bankTransfers.contains(where: { ($0.noticeIDs ?? []).contains(other.id) })
         }.sorted { $0.date > $1.date }
+    }
+
+    private func sameAccount(_ one: TNGNotice, _ other: TNGNotice) -> Bool {
+        one.bankAccountID != nil && one.bankAccountID == other.bankAccountID
+    }
+
+    /// Whether `transfer` still waits for this notice: same amount, within half an hour, and that side not yet heard from.
+    func transferAwaits(_ transfer: BankTransfer, _ notice: TNGNotice, incoming: Bool) -> Bool {
+        let linked: [String] = transfer.noticeIDs ?? []
+        guard linked.count < 2, !linked.contains(notice.id), transfer.cents == notice.cents,
+              abs(transfer.date.timeIntervalSince(notice.date)) <= 30 * 60 else { return false }
+        let side: String = incoming ? transfer.toAccountID : transfer.fromAccountID
+        if let account = notice.bankAccountID, account != side { return false }
+        for id in linked {
+            guard let other = tngNotices.first(where: { $0.id == id }), (other.kind == "incoming") != incoming else { return false }
+        }
+        return true
+    }
+
+    /// The other half of the money in this notice, when there is exactly one it can be: a transfer already recorded from
+    /// the other bank's notice, or that notice itself, still waiting. Nothing is linked until the person says so.
+    func transferMatch(for notice: TNGNotice) -> TransferMatch? {
+        guard notice.cents != nil, ["pending", "transfer"].contains(notice.status), !notice.possibleDuplicate, notice.expenseID == nil,
+              notice.settlementID == nil, notice.resolution == nil, notice.expectedRefundExpenseID == nil,
+              ownTransferPeerID(for: notice.id) == nil else { return nil }
+        let ways: [Bool] = notice.kind == "unknown" ? [false, true] : [notice.kind == "incoming"]
+        var found: [TransferMatch] = []
+        for incoming in ways {
+            for transfer in bankTransfers where transferAwaits(transfer, notice, incoming: incoming) {
+                found.append(TransferMatch(incoming: incoming, transfer: transfer, notice: nil))
+            }
+        }
+        if found.isEmpty {
+            for incoming in ways {
+                for other in ownTransferPairCandidates(noticeID: notice.id, incoming: incoming) {
+                    guard ["pending", "transfer"].contains(other.status), other.expenseID == nil, !other.possibleDuplicate, !sameAccount(other, notice),
+                          abs(other.date.timeIntervalSince(notice.date)) <= 30 * 60 else { continue }
+                    found.append(TransferMatch(incoming: incoming, transfer: nil, notice: other))
+                }
+            }
+        }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    /// Money that reached another account at the same time and was confirmed as income: perhaps it was this money.
+    func incomeOfTheSameMoney(_ notice: TNGNotice) -> TNGNotice? {
+        guard let cents = notice.cents, notice.kind == "transfer" || notice.kind == "unknown", ["pending", "transfer"].contains(notice.status),
+              notice.expenseID == nil, notice.resolution == nil, notice.settlementID == nil else { return nil }
+        return tngNotices.first { other in
+            other.id != notice.id && other.kind == "incoming" && other.status == "income" && other.resolution == nil && other.cents == cents
+                && !sameAccount(other, notice) && abs(other.date.timeIntervalSince(notice.date)) <= 30 * 60
+        }
+    }
+
+    /// Joins the two halves. A recorded transfer moved both balances already, so they stay as they are.
+    mutating func linkTransferMatch(_ match: TransferMatch, noticeID: String) throws {
+        guard let notice = tngNotices.first(where: { $0.id == noticeID }), transferMatch(for: notice) == match else {
+            throw reviewError("记录已改变，请重新打开。", "The record changed. Open it again.", "Rekod berubah. Buka semula.")
+        }
+        if let transfer = match.transfer {
+            try resolveOwnAccountTransfer(noticeIDs: [noticeID], fromAccountID: transfer.fromAccountID, toAccountID: transfer.toAccountID,
+                                          cents: transfer.cents, date: transfer.date, existingTransferID: transfer.id, noticeIncoming: match.incoming)
+            return
+        }
+        guard let other = match.notice, let cents = notice.cents, let mine = notice.bankAccountID, let theirs = other.bankAccountID else {
+            throw reviewError("请先选择两边的账户。", "Choose both accounts first.", "Pilih kedua-dua akaun dahulu.")
+        }
+        try resolveOwnAccountTransfer(noticeIDs: [noticeID, other.id], fromAccountID: match.incoming ? theirs : mine, toAccountID: match.incoming ? mine : theirs,
+                                      cents: cents, date: min(notice.date, other.date), noticeIncoming: match.incoming)
     }
 
     /// A single transfer owns both balance movements. Notifications are evidence,
@@ -123,6 +201,8 @@ extension Ledger {
                     direction = !primaryIncoming
                 } else if notice.bankAccountID == toAccountID { direction = true }
                 else if notice.bankAccountID == fromAccountID { direction = false }
+                // The two halves of one transfer go opposite ways, so the one that is known settles the other.
+                else if merged.count == 2, let primaryIncoming { direction = !primaryIncoming }
                 else { direction = nil }
                 guard let direction else {
                     throw LedgerError.invalid(tr("请选择通知是转入还是转出。", "Choose whether this notice is incoming or outgoing.", "Pilih sama ada notifikasi ini wang masuk atau keluar."))
@@ -408,6 +488,11 @@ extension Ledger {
               accountID == nil || bankAccounts.contains(where: { $0.id == accountID }) else {
             throw LedgerError.invalid("Account or notification no longer exists")
         }
+        if let parts = tngNotices[index].receiptParts {
+            guard let accountID, !parts.contains(where: { $0.accountID == accountID }) else {
+                throw LedgerError.invalid(tr("请选择另一个到账账户。", "Choose a different receiving account.", "Pilih akaun penerima yang lain."))
+            }
+        }
         if tngNotices[index].resolution == "refund" {
             guard let e = expenses.firstIndex(where: { $0.id == tngNotices[index].relatedRecordID }),
                   let r = expenses[e].refunds?.firstIndex(where: { $0.id == tngNotices[index].relatedRefundID }) else {
@@ -451,6 +536,12 @@ extension Ledger {
             let tngReceipt = (notice.provider == "TNG" || notice.verifiedIncomingBalance == true || ["reimbursement", "repayment"].contains(notice.status)) && notice.kind == "incoming" &&
                 ((notice.status == "pending" && !notice.possibleDuplicate && notice.balanceHeldForReview != true) || ["income", "repayment", "reimbursement", "settlement", "ownTransfer"].contains(notice.status)) && notice.resolution == nil
             if notice.isConfirmedIncome || tngReceipt { visit(notice.date, cents, .receipt(notice.id)) }
+        }
+        // My own cash, paid in together with other money, left the Cash account.
+        for notice in tngNotices where notice.date >= start && notice.resolution == nil && notice.settlementID == nil {
+            for part in notice.receiptParts ?? [] where part.purpose == "cash" && part.accountID == account.id {
+                visit(notice.date, -part.cents, .receipt(notice.id))
+            }
         }
     }
 
@@ -1466,7 +1557,8 @@ extension Ledger {
     func duplicateNoticeCandidates(_ notice: TNGNotice) -> [TNGNotice] {
         tngNotices.filter {
             $0.id != notice.id && $0.cents == notice.cents &&
-            ($0.kind == "incoming") == (notice.kind == "incoming") &&
+            // An unclear notice may be money either way.
+            (notice.kind == "unknown" || ($0.kind == "incoming") == (notice.kind == "incoming")) &&
             ["recorded", "income", "repayment", "reimbursement", "settlement", "creditReturn"].contains($0.status) &&
             (notice.bankAccountID == nil || $0.bankAccountID == nil || $0.bankAccountID == notice.bankAccountID) &&
             abs($0.date.timeIntervalSince(notice.date)) <= 3 * 86400

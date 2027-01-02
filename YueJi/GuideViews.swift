@@ -37,7 +37,7 @@ extension GuideTopic {
     static var groups: [GuideGroup] {
         [
             GuideGroup(id: "daily", title: tr("每天用", "Every day", "Setiap hari"), topics: [expense, stars, search, receipt]),
-            GuideGroup(id: "friends", title: tr("和朋友", "With friends", "Dengan rakan"), topics: [split, repayment, remind]),
+            GuideGroup(id: "friends", title: tr("和别人", "With others", "Dengan orang lain"), topics: [split, repayment, remind]),
             GuideGroup(id: "auto", title: tr("自动记录", "Recorded for you", "Direkod untuk anda"), topics: [shortcut(.applePay), shortcut(.tng), bills]),
             GuideGroup(id: "more", title: tr("更多", "More", "Lagi"), topics: [tools, widget, look, backup]),
         ]
@@ -68,7 +68,7 @@ extension GuideTopic {
     private static var search: GuideTopic {
         GuideTopic("ledger", title: tr("找一笔账", "Find an entry", "Cari rekod"), line: tr("搜索，或看某一天、某一类", "Search, or look at one day or category", "Cari, atau lihat satu hari atau kategori"),
                    symbol: "magnifyingglass", color: IslandPalette.leaf, steps: [
-            (.ledgerSearch, tr("在账本搜索商户、分类或朋友。", "Search the Ledger for a shop, a category or a friend.", "Cari kedai, kategori atau rakan dalam Lejar."), ""),
+            (.ledgerSearch, tr("在账本搜索商户、分类或姓名。", "Search the Ledger for a shop, a category or a name.", "Cari kedai, kategori atau nama dalam Lejar."), ""),
             (.ledgerDays, tr("手指滑过柱子，看每天花了多少。", "Slide along the bars to see each day.", "Leret pada bar untuk melihat setiap hari."),
              tr("点一根柱子，列表会跳到那一天。", "Tap a bar and the list jumps to that day.", "Ketik satu bar dan senarai pergi ke hari itu.")),
             (.ledgerCategory, tr("点一个分类，只看那一类。", "Tap a category to see only that.", "Ketik satu kategori untuk melihat itu sahaja."),
@@ -90,26 +90,26 @@ extension GuideTopic {
         GuideTopic("split", title: tr("分账", "Split a payment", "Bahagi bayaran"), line: tr("平分，或各付各的", "Equally, or each their own part", "Sama rata, atau bahagian masing-masing"),
                    symbol: "person.2.fill", color: IslandPalette.mint, steps: [
             (.payment, tr("打开一笔付款，点“分账”。", "Open a payment and tap Split.", "Buka satu bayaran dan ketik Bahagi."), ""),
-            (.splitPage, tr("点一起付的朋友，会自动平分。", "Tap the friends who shared it. It splits equally.", "Ketik rakan yang berkongsi. Ia dibahagi sama rata."),
+            (.splitPage, tr("点一起付的人，会自动平分。", "Tap the people who shared it. It splits equally.", "Ketik orang yang berkongsi. Ia dibahagi sama rata."),
              tr("各付各的，就改成“自定”。", "Choose Custom if the parts differ.", "Pilih Tersuai jika bahagian berbeza.")),
-            (.friendsOwed, tr("谁欠你多少，都在“分账”页。", "Friends shows who owes you what.", "Rakan menunjukkan siapa berhutang dan berapa."), ""),
+            (.friendsOwed, tr("谁欠你多少，都在“分账”页。", "People shows who owes you what.", "Orang menunjukkan siapa berhutang dan berapa."), ""),
         ])
     }
     private static var repayment: GuideTopic {
-        GuideTopic("repayment", title: tr("朋友还钱了", "A friend paid you back", "Rakan sudah membayar"), line: tr("结清欠款，账户余额一起更新", "Clears the debt and updates your balance", "Selesaikan hutang dan kemas kini baki"),
+        GuideTopic("repayment", title: tr("有人还钱了", "Someone paid you back", "Seseorang sudah membayar"), line: tr("结清欠款，账户余额一起更新", "Clears the debt and updates your balance", "Selesaikan hutang dan kemas kini baki"),
                    symbol: "checkmark", color: IslandPalette.mint, steps: [
-            (.friendsSettle, tr("在“分账”页点“结算”。", "On Friends, tap Settle.", "Di Rakan, ketik Selesaikan."), ""),
+            (.friendsSettle, tr("在“分账”页点“结算”。", "On People, tap Settle.", "Di Orang, ketik Selesaikan."), ""),
             (.settleForm, tr("核对金额，再点确认。", "Check the amount, then confirm.", "Semak amaun, kemudian sahkan."),
              tr("只还一部分也可以，剩下的会留着。", "A part is fine too. The rest stays open.", "Sebahagian pun boleh. Bakinya kekal.")),
-            (.friendsSettled, tr("好了，朋友会移到“已结清”。", "Done. Your friend moves to Settled.", "Siap. Rakan anda berpindah ke Selesai."), ""),
+            (.friendsSettled, tr("好了，对方会移到“已结清”。", "Done. They move to Settled.", "Siap. Mereka berpindah ke Selesai."), ""),
         ])
     }
     private static var remind: GuideTopic {
-        GuideTopic("remind", title: tr("提醒朋友还钱", "Remind a friend", "Ingatkan rakan"), line: tr("消息已经写好", "The message is written for you", "Mesej sudah ditulis untuk anda"),
+        GuideTopic("remind", title: tr("提醒对方还钱", "Remind someone", "Ingatkan seseorang"), line: tr("消息已经写好", "The message is written for you", "Mesej sudah ditulis untuk anda"),
                    symbol: "bubble.left.and.text.bubble.right.fill", color: IslandPalette.sky, steps: [
-            (.friendsOpen, tr("在“分账”页点朋友的名字。", "On Friends, tap your friend.", "Di Rakan, ketik rakan anda."), ""),
+            (.friendsOpen, tr("在“分账”页点对方的名字。", "On People, tap their name.", "Di Orang, ketik nama mereka."), ""),
             (.friendPage, tr("点“提醒”。", "Tap Remind.", "Ketik Ingatkan."),
-             tr("“收款码”让朋友扫一扫就能付给你。", "My QR lets your friend scan and pay you.", "QR saya membolehkan rakan imbas dan bayar anda.")),
+             tr("“收款码”让对方扫一扫就能付给你。", "My QR lets them scan and pay you.", "QR saya membolehkan mereka imbas dan bayar anda.")),
             (.reminder, tr("选择发给谁，每一笔都列好了。", "Choose where to send it. Every amount is listed.", "Pilih tempat menghantar. Setiap amaun disenaraikan."), ""),
         ])
     }

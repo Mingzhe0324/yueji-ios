@@ -283,6 +283,43 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## One question, one place (3.10.0)
+
+- **Every list opens a notice through `NoticePage`.** It shows the answers while the notice waits for one and what became
+  of it afterwards, and it keeps the page it opened with: an answer changes the notice, not the page under the finger.
+- **An answer is on a page once.** Money that came in: `IncomingPurposeGrid`. Money that went out, or an unclear notice:
+  `NoticePurposeGrid`. A recorded payment: the tiles under "Was it something else?" (`NoticeOtherUses`). No link below a
+  grid repeats one of its tiles. Chosen on the page before, the answer shows as one row with Change.
+- **The other half of a transfer is offered first** (`TransferMatchSection`, `Ledger.transferMatch`): same amount, another
+  account, within half an hour, and only when there is exactly one. A tap joins them; a recorded transfer isn't counted again.
+- **A settlement waiting for its payment** is listed only when one of exactly this amount exists.
+- **Everyone on the People tab has the same buttons**: Settle, Remind, My QR and Statement, always in that order. One
+  with nothing to do is grey, never gone.
+
+## Every payment has an answer (3.9.0)
+
+- **Cash is an account** (`Ledger.isCash`, `openCash`): drawing or paying in cash at a machine is a transfer between the bank and Cash
+  (`recordCashMove`), never spending or income. Cash is added the first time it is needed and never stands below zero.
+- **Somebody else's money is held, not earned** (`HeldMoney`, receipt purpose `credit`). It raises the balance, counts as a liability in
+  the net worth, and leaves again with `passOn`, or pays for something bought for them (`recordPaidFor(usesHeld:)`).
+- **A receipt for several things needs one amount fewer than it has parts** (`IncomingSplit`): the last part is always the rest, so the
+  parts can't miss the total. `ReceiptSplitSections` is the same on a notice and on the add screen.
+- **An answer looks the same everywhere** (`PurposeAnswer`): on a notice, on the add screen's tiles and inside a split.
+- **The other person is anyone**, not only a friend: family, a colleague, a customer. Texts say "someone", "they", "others" or the name, and
+  the tab is called People (分账, Orang). The word "friend" stays in the code's own names only.
+- **A bank's wording is only trusted when it was seen.** Words about cash machines offer an answer (`cashMachineMove`) and never record
+  by themselves. Notices an older version couldn't read are read again at launch (`readUnclearNotices`) and still wait for the person.
+
+## Plain lists get a face (3.8.0)
+
+- **A row that stands for an account shows its bank's logo**, anything else its own icon tile (`PlanningAmountRow(bank:symbol:note:)`). What
+  explains a figure, such as its day or how it was worked out, is a small second line and never part of the title.
+- **A running month is compared with the same days of the month before** (`MonthlyReview.running`, `OverviewSnapshot.spending(firstDays:of:)`).
+  One day of January beside the whole of December always looked like saving.
+- **A date has its year only when it could be taken for another one** (`dateLabel`): not for the four months around New Year.
+- **Few choices are laid out, not put in a menu**: the colours and icons of a category are tapped directly, with the result above them.
+- A full-width bar never ends a `pageRow`: the row's round corners cut its ends. Its figures go under it.
+
 ## Typed once, changed together (3.7.0)
 
 - **A budget goes on into the next month** (`Ledger.carryBudget`, with the bills in `postDue`). It is written down for the new month, so
