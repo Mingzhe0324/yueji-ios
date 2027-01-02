@@ -904,8 +904,7 @@ struct ManualReceiptEntryView: View {
     }
     var body: some View {
         if let savedID {
-            if entryType == "refund" { FinancialNoticeReviewView(id: savedID, initialPurpose: "refund") }
-            else { TNGIncomingView(id: savedID, initialPurpose: answer) }
+            TNGIncomingView(id: savedID, initialPurpose: entryType == "refund" ? "refund" : answer)
         }
         else {
             Form {
@@ -2522,30 +2521,28 @@ struct SettlementNoticeSection: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     let notice: TNGNotice
+    /// Settlements worked out before and still without their payment, for exactly this amount. Usually there are none, and
+    /// then nothing is shown: every other answer is in the grid.
+    private var matching: [FriendSettlement] {
+        let incoming: Bool = notice.kind == "incoming"
+        guard incoming || ["payment", "transfer"].contains(notice.kind) else { return [] }
+        return model.ledger.settlements.filter { record in
+            record.active && record.paymentNoticeID == nil && record.transfer != 0 && abs(record.transfer) == notice.cents && (record.transfer > 0) == incoming
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         if let id = notice.settlementID {
             Section { NavigationLink(tr("查看结算与原账目", "View settlement and expenses", "Lihat penyelesaian dan belanja")) { SettlementDetailView(id: id) } }
-        } else if ["pending", "transfer", "recorded"].contains(notice.status), notice.resolution == nil {
+        } else if ["pending", "transfer", "recorded"].contains(notice.status), notice.resolution == nil, !matching.isEmpty {
             Section {
-                if ["incoming", "payment", "transfer"].contains(notice.kind) {
-                    NavigationLink(tr("还款 / 净结算", "Repayment / net settlement", "Bayaran balik / penyelesaian bersih")) {
-                        NoticeSettlementFriendView(noticeID: notice.id)
+                ForEach(matching) { record in
+                    NavigationLink { SettlementPaymentLinkView(settlementID: record.id, initialNoticeID: notice.id) } label: {
+                        LabeledContent(record.name, value: dateLabel(record.date))
                     }
                 }
-                if ["payment", "transfer"].contains(notice.kind) {
-                    NavigationLink(tr("退钱给对方", "Return money to someone", "Pulangkan wang kepada seseorang")) {
-                        RefundFriendPaymentView(initialNoticeID: notice.id)
-                    }
-                }
-                NavigationLink(tr("关联已有结算", "Link an existing settlement", "Pautkan penyelesaian sedia ada")) {
-                    List {
-                        ForEach(model.ledger.settlements.filter { $0.active && $0.paymentNoticeID == nil && $0.transfer != 0 && abs($0.transfer) == notice.cents && ($0.transfer > 0 ? notice.kind == "incoming" : ["payment", "transfer"].contains(notice.kind)) }) { record in
-                            NavigationLink(record.name + " · " + dateLabel(record.date)) { SettlementPaymentLinkView(settlementID: record.id, initialNoticeID: notice.id) }
-                        }
-                        Text(tr("先在对方的页面预览并确认结算，再手动选择付款。", "Review and confirm a settlement on their page first, then select its payment manually.", "Semak dan sahkan penyelesaian di halaman mereka dahulu, kemudian pilih bayaran secara manual.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
-                    }.yuejiListSurface().navigationTitle(tr("选择结算", "Choose settlement", "Pilih penyelesaian"))
-                }
+            } header: {
+                Text(tr("付的是这笔结算？", "Does it pay this settlement?", "Adakah ini bayaran penyelesaian ini?")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }

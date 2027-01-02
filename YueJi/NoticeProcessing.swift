@@ -169,21 +169,9 @@ extension Ledger {
     /// arrives within minutes with the same amount on the transfer's other account; it is linked,
     /// never counted again, because the transfer already moved both balances.
     func waitingTransfer(for notice: TNGNotice) -> BankTransfer? {
-        guard let account = notice.bankAccountID, let cents = notice.cents, notice.kind != "unknown",
+        guard notice.bankAccountID != nil, notice.cents != nil, notice.kind != "unknown",
               !notice.possibleDuplicate, notice.settlementID == nil, notice.resolution == nil else { return nil }
-        let incoming: Bool = notice.kind == "incoming"
-        var matches: [BankTransfer] = []
-        for transfer in bankTransfers {
-            let linked: [String] = transfer.noticeIDs ?? []
-            let side: String = incoming ? transfer.toAccountID : transfer.fromAccountID
-            guard linked.count < 2, transfer.cents == cents, side == account,
-                  abs(transfer.date.timeIntervalSince(notice.date)) <= 30 * 60 else { continue }
-            var otherSide = true
-            for id in linked {
-                guard let other = tngNotices.first(where: { $0.id == id }), (other.kind == "incoming") != incoming else { otherSide = false; break }
-            }
-            if otherSide { matches.append(transfer) }
-        }
+        let matches: [BankTransfer] = bankTransfers.filter { transferAwaits($0, notice, incoming: notice.kind == "incoming") }
         return matches.count == 1 ? matches[0] : nil
     }
 

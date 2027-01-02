@@ -1309,11 +1309,7 @@ struct NotificationDestinationView: View {
             } else {
                 NavigationStack {
                     Group {
-                        if let notice = model.notice(id: target.recordID) {
-                            if notice.kind == "incoming" { TNGIncomingView(id: notice.id) }
-                            else if ["pending", "transfer"].contains(notice.status) { FinancialNoticeReviewView(id: notice.id) }
-                            else { TNGNoticeView(id: notice.id) }
-                        } else { Text(tr("这笔记录已删除或清理。", "This record has been deleted or cleared.", "Rekod ini telah dipadam atau dikosongkan.")) }
+                        if let notice = model.notice(id: target.recordID) { NoticePage(id: notice.id) } else { Text(tr("这笔记录已删除或清理。", "This record has been deleted or cleared.", "Rekod ini telah dipadam atau dikosongkan.")) }
                     }.toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             }

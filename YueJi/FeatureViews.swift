@@ -108,7 +108,7 @@ struct RefundsView: View {
                     LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: e.cents, direction: .outgoing) }
                     LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(e.refunded))
                     ForEach(model.ledger.tngNotices.filter { $0.expectedRefundExpenseID == e.id && $0.status == "pending" }) { refund in
-                        NavigationLink { FinancialNoticeReviewView(id: refund.id, initialPurpose: "refund") } label: {
+                        NavigationLink { NoticePage(id: refund.id, initialPurpose: "refund") } label: {
                             LabeledContent(tr("退款待到账", "Refund awaiting arrival", "Bayaran balik belum diterima"), value: money(refund.cents ?? 0))
                         }
                     }
@@ -168,7 +168,7 @@ struct RefundsView: View {
                             }
                             ForEach(model.ledger.tngNotices.filter { $0.resolution == "refund" && $0.relatedRecordID == e.id && $0.relatedRefundID == r.id }) { notice in
                                 NavigationLink(tr("查看退款通知", "View refund notification", "Lihat notifikasi bayaran balik")) {
-                                    TNGNoticeView(id: notice.id)
+                                    NoticePage(id: notice.id)
                                 }
                             }
                         }

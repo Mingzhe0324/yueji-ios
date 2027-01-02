@@ -142,7 +142,7 @@ struct StatementImportView: View {
                             Text(String(pendingCount)).monospacedDigit().foregroundStyle(pendingCount > 0 ? IslandPalette.pumpkin : IncomeStyle.tint)
                         }.font(.subheadline).accessibilityElement(children: .combine)
                         ForEach(batch.notices.filter { $0.status == "pending" }) { notice in
-                            NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
+                            NavigationLink { NoticePage(id: notice.id) } label: {
                                 VStack(alignment: .leading) {
                                     Text(notice.party ?? sourceLabel(notice.provider))
                                     if notice.possibleDuplicate == true {
@@ -213,12 +213,12 @@ struct StatementImportView: View {
                     LabeledContent(tr("期初已存在差额", "Opening balance difference", "Perbezaan baki awal"), value: money(difference))
                 }
                 ForEach(review.pending) { notice in
-                    NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
+                    NavigationLink { NoticePage(id: notice.id) } label: {
                         LabeledContent(notice.possibleDuplicate ? tr("疑似重复", "Possible duplicate", "Kemungkinan pendua") : tr("待确认", "Needs review", "Perlu semakan"), value: (notice.party ?? notice.provider) + " · " + money(notice.cents ?? 0))
                     }
                 }
                 ForEach(review.unassigned) { notice in
-                    NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
+                    NavigationLink { NoticePage(id: notice.id) } label: {
                         LabeledContent(tr("未分配账户", "Unassigned account", "Akaun belum ditetapkan"), value: (notice.party ?? notice.provider) + " · " + money(notice.cents ?? 0))
                     }
                 }

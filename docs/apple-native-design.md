@@ -283,6 +283,17 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## One question, one place (3.10.0)
+
+- **Every list opens a notice through `NoticePage`.** It shows the answers while the notice waits for one and what became
+  of it afterwards, and it keeps the page it opened with: an answer changes the notice, not the page under the finger.
+- **An answer is on a page once.** Money that came in: `IncomingPurposeGrid`. Money that went out, or an unclear notice:
+  `NoticePurposeGrid`. A recorded payment: the tiles under "Was it something else?" (`NoticeOtherUses`). No link below a
+  grid repeats one of its tiles. Chosen on the page before, the answer shows as one row with Change.
+- **The other half of a transfer is offered first** (`TransferMatchSection`, `Ledger.transferMatch`): same amount, another
+  account, within half an hour, and only when there is exactly one. A tap joins them; a recorded transfer isn't counted again.
+- **A settlement waiting for its payment** is listed only when one of exactly this amount exists.
+
 ## Every payment has an answer (3.9.0)
 
 - **Cash is an account** (`Ledger.isCash`, `openCash`): drawing or paying in cash at a machine is a transfer between the bank and Cash

@@ -525,7 +525,7 @@ struct BankAccountDetail: View {
         if !notices.isEmpty {
             Section {
                 ForEach(notices) { notice in
-                    NavigationLink { TNGIncomingView(id: notice.id) } label: {
+                    NavigationLink { NoticePage(id: notice.id) } label: {
                         WaitingReceiptRow(notice: notice, counted: history.counts(.receipt(notice.id)), hidden: hidden)
                     }
                 }
@@ -805,13 +805,89 @@ struct NoticeOwnTransferSection: View {
     var onOpen: (OwnTransferRoute) -> Void
     private var transfer: BankTransfer? { model.ledger.bankTransfers.first { ($0.noticeIDs ?? []).contains(notice.id) } }
     var body: some View {
-        if transfer != nil || notice.status == "ownTransfer" || notice.resolution == "ownTransfer" ||
-            (notice.status == "recorded" && notice.kind != "incoming" && notice.settlementID == nil && notice.resolution == nil) {
+        if transfer != nil || notice.status == "ownTransfer" || notice.resolution == "ownTransfer" {
             Section {
-                Button(transfer == nil ? tr("自己的账户转账 / 充值", "Own-account transfer / top-up", "Pindahan akaun sendiri / tambah nilai") : tr("查看两边账户", "View both accounts", "Lihat kedua-dua akaun")) {
+                Button(transfer == nil ? tr("选择两边账户", "Choose both accounts", "Pilih kedua-dua akaun") : tr("查看两边账户", "View both accounts", "Lihat kedua-dua akaun")) {
                     if let transfer { onOpen(.existing(transfer)) }
                     else { onOpen(.notice(notice)) }
                 }
+            }
+        }
+    }
+}
+
+/// One transfer, two notices: the other bank's half was found, so a tap joins them and nothing is counted twice.
+struct TransferMatchSection: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    let notice: TNGNotice
+    /// Opens the transfer form when an account is still missing.
+    let chooseAccounts: () -> Void
+    let onLinked: () -> Void
+    @State private var error: String?
+    private func name(_ id: String?) -> String? { id.flatMap { id in model.ledger.bankAccounts.first { $0.id == id }?.name } }
+    private func when(_ date: Date) -> String { [recordDay(date), recordTime(date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") }
+    private func route(_ match: TransferMatch) -> String {
+        if let transfer = match.transfer { return (name(transfer.fromAccountID) ?? "—") + " → " + (name(transfer.toAccountID) ?? "—") }
+        let mine: String = name(notice.bankAccountID) ?? sourceLabel(notice.provider)
+        let theirs: String = match.notice.map { name($0.bankAccountID) ?? sourceLabel($0.provider) } ?? "—"
+        return match.incoming ? theirs + " → " + mine : mine + " → " + theirs
+    }
+    private func needsAccounts(_ match: TransferMatch) -> Bool {
+        match.transfer == nil && (notice.bankAccountID == nil || match.notice?.bankAccountID == nil)
+    }
+    private func link(_ match: TransferMatch) {
+        if needsAccounts(match) { chooseAccounts(); return }
+        let id: String = notice.id
+        let way: String = route(match)
+        let moved: String = SavedWords.amount(notice.cents ?? 0, hidden: SavedWords.hidden)
+        model.perform(key: "notice-" + id, action: { try $0.linkTransferMatch(match, noticeID: id) }, completion: { _ in
+            model.showSaved(message: moved, detail: way)
+            onLinked()
+        }, failure: { error = $0.localizedDescription })
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        if let match = model.ledger.transferMatch(for: notice) {
+            let answer: PurposeAnswer = PurposeAnswer.answer("ownTransfer", incoming: match.incoming)
+            let recorded: Bool = match.transfer != nil
+            let date: Date = match.transfer?.date ?? match.notice?.date ?? notice.date
+            Section {
+                RecordRow(symbol: answer.symbol, color: answer.color, title: route(match)) {
+                    Text(SavedWords.amount(notice.cents ?? 0, hidden: SavedWords.hidden))
+                } details: {
+                    Text(when(date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                }
+                .accessibilityElement(children: .combine)
+                Button { link(match) } label: {
+                    Text(recorded ? tr("是同一笔，关联", "Same transfer, link it", "Pindahan sama, pautkan")
+                         : tr("是同一笔，记为转账", "Same money, record as one transfer", "Wang sama, rekod sebagai satu pindahan")).fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityIdentifier("notice.transfer.link")
+                .alert(tr("无法关联", "Unable to link", "Tidak dapat memautkan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+            } header: {
+                Text(recorded ? tr("这是转账的另一边？", "The other half of this transfer?", "Separuh lagi pindahan ini?")
+                     : tr("同一笔钱，两条通知？", "One transfer, two notices?", "Satu pindahan, dua notifikasi?")).foregroundStyle(IslandTheme.quiet)
+            } footer: {
+                Text(recorded ? tr("两边余额已经记过，不会重复计算。", "Both balances are recorded already. Nothing is counted twice.", "Kedua-dua baki sudah direkod. Tiada yang dikira dua kali.")
+                     : tr("两条通知会一起处理，不算收入或消费。", "Both notices are settled together. It isn't income or spending.", "Kedua-dua notifikasi diselesaikan bersama. Ia bukan pendapatan atau belanja.")).foregroundStyle(IslandTheme.quiet)
+            }
+        } else if let other = model.ledger.incomeOfTheSameMoney(notice) {
+            let place: String = name(other.bankAccountID) ?? sourceLabel(other.provider)
+            Section {
+                NavigationLink { NoticePage(id: other.id) } label: {
+                    RecordRow(symbol: "arrow.down.left", color: IncomeStyle.tint, title: place) {
+                        TransactionAmount(cents: other.cents ?? 0, direction: .incoming)
+                    } details: {
+                        Text(when(other.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text(tr("是同一笔钱吗？", "Is it the same money?", "Adakah wang yang sama?")).foregroundStyle(IslandTheme.quiet)
+            } footer: {
+                Text(tr("\(place) 那边记成了收入。如果是自己转的，打开它并撤销确认，再回来关联。", LocalizedPhrase("It was recorded as income in \(place). If you moved it yourself, open it and undo that, then come back to link the two."), "Ia direkod sebagai pendapatan di \(place). Jika anda memindahkannya sendiri, buka dan batalkan, kemudian kembali untuk memautkannya.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -901,21 +977,9 @@ struct BankTransferForm: View {
     }
     /// A transfer already recorded from the other side within 30 minutes: this notice belongs to it.
     private func suggestedExistingID(incoming: Bool) -> String? {
-        guard let notice, requiredPairedID == nil, let cents = notice.cents else { return nil }
-        var near: [String] = []
-        for transfer in model.ledger.bankTransfers {
-            let linked: [String] = transfer.noticeIDs ?? []
-            let side: String = incoming ? transfer.toAccountID : transfer.fromAccountID
-            guard transfer.cents == cents, linked.count < 2, !linked.contains(notice.id),
-                  abs(transfer.date.timeIntervalSince(notice.date)) <= 30 * 60 else { continue }
-            if let account = notice.bankAccountID, account != side { continue }
-            var otherSide = true
-            for id in linked {
-                guard let other = model.notice(id: id), (other.kind == "incoming") != incoming else { otherSide = false; break }
-            }
-            if otherSide { near.append(transfer.id) }
-        }
-        return near.count == 1 ? near[0] : nil
+        guard let notice, requiredPairedID == nil, notice.cents != nil else { return nil }
+        let near: [BankTransfer] = model.ledger.bankTransfers.filter { model.ledger.transferAwaits($0, notice, incoming: incoming) }
+        return near.count == 1 ? near[0].id : nil
     }
     /// Fill the empty side with the paired notice's account.
     private func fillOtherAccountFromPair() {
@@ -1065,6 +1129,9 @@ struct BankTransferForm: View {
                             if requiredPairedID == nil { Text(tr("只有这边通知", "Only this notification", "Notifikasi ini sahaja")).tag("") }
                             ForEach(pairedNotices) { other in Text(sourceLabel(other.provider) + " · " + dateLabel(other.date, time: true)).tag(other.id) }
                         }.disabled(requiredPairedID != nil)
+                    } footer: {
+                        // Its own words, so nobody has to guess which notice it is.
+                        if let pair = model.notice(id: pairedID) { Text(noticeSummary(pair)).foregroundStyle(IslandTheme.quiet).lineLimit(4) }
                     }
                 }
                 if duplicateNeedsReview {
@@ -1158,7 +1225,8 @@ struct BankTransferForm: View {
             toID = notice.kind == "incoming" ? (notice.bankAccountID ?? "") : ""
             amount = notice.cents.map { Currency.input($0, "MYR") } ?? ""
             date = min(notice.date, Date()); pairedID = requiredPairedID ?? ""
-            noticeIsIncoming = notice.kind == "unknown" ? nil : notice.kind == "incoming"
+            // An unclear notice goes the way that fits the other half, when there is one.
+            noticeIsIncoming = notice.kind == "unknown" ? model.ledger.transferMatch(for: notice)?.incoming : notice.kind == "incoming"
             if notice.kind != "unknown" {
                 let incoming = notice.kind == "incoming"
                 existingID = suggestedExistingID(incoming: incoming) ?? ""

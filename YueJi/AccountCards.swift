@@ -699,9 +699,7 @@ struct BankMovementLink: View {
         case .income(let id):
             NavigationLink { IncomeDetailView(id: id) } label: { row }
         case .receipt(let id):
-            NavigationLink {
-                if model.notice(id: id)?.kind == "incoming" { TNGIncomingView(id: id) } else { TNGNoticeView(id: id) }
-            } label: { row }
+            NavigationLink { NoticePage(id: id) } label: { row }
         }
     }
 }

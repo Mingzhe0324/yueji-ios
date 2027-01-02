@@ -1004,8 +1004,7 @@ private struct TNGTimelineDetail: View {
         Group {
             if let id = model.notice(id: notice.id)?.expenseID, model.expense(id: id) != nil {
                 ExpenseDetailView(id: id, embeddedInNavigation: true)
-            } else if notice.kind == "incoming" { TNGIncomingView(id: notice.id) }
-            else { TNGNoticeView(id: notice.id) }
+            } else { NoticePage(id: notice.id) }
         }
     }
 }
