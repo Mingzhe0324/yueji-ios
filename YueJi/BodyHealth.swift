@@ -966,7 +966,9 @@ enum HealthReader {
             guard let printed = flag(token) else { continue }
             let bare: String = token.trimmingCharacters(in: CharacterSet(charactersIn: "()[]*,;"))
             if bare.count <= 2, bare.range(of: "[a-z]", options: .regularExpression) != nil { continue }
-            if bare.count > 2, !words { continue }
+            // A Chinese word is a word however short it is: "偏高 >6.2" names its range.
+            let spelled: Bool = bare.count > 2 || has(#"\p{Han}"#, bare)
+            if spelled, !words { continue }
             if index > 0, unitHalves.contains(tokens[index - 1].lowercased()) { continue }
             found.insert(printed)
         }

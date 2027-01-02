@@ -164,6 +164,8 @@ final class BodyHealthTests: XCTestCase {
         XCTAssertEqual(HealthReader.result("Glucose, Fasting 6.4 mmol/L 3.9 - 6.0 H")?.mark, "high")
         XCTAssertEqual(HealthReader.result("Haemoglobin 120 L g/L 130 - 180")?.mark, "low")
         XCTAssertNil(HealthReader.result("Sodium 141 mmol / L 135 - 145")?.mark, "The end of a unit is no mark")
+        XCTAssertEqual(level("总胆固醇 5.6 mmol/L 理想 <5.2 边缘 5.2-6.2 偏高 >6.2"), .slight)
+        XCTAssertEqual(HealthReader.result("总胆固醇 5.6 mmol/L <5.2 偏高")?.mark, "high", "After the only range, it is the lab's mark")
     }
 
     /// What can't be trusted is asked about, not judged.
