@@ -45,7 +45,7 @@ extension Ledger {
         }
         _ = try copy.reconcileAutomaticAccounts()
         self = try copy.validated()
-        return BookkeepingReviewItem.items(in: self).count
+        return BookkeepingReviewItem.items(in: self).filter { !$0.isRecorded }.count
     }
 
     mutating func trackExpectedRefund(noticeID: String, expenseID: String?) throws {
@@ -472,6 +472,9 @@ extension Ledger {
             try? resolveOwnAccountTransfer(noticeIDs: [next.id], fromAccountID: waiting.fromAccountID, toAccountID: waiting.toAccountID,
                                            cents: waiting.cents, date: waiting.date, existingTransferID: waiting.id)
         }
+        // What already stands in the ledger from another source doesn't wait as well.
+        let waiting: [String] = tngNotices.filter { $0.status == "pending" && $0.kind == "payment" && !$0.byHand && !dismissedReviewItems.contains("notice:" + $0.id) }.map(\.id)
+        for id in waiting where joinSameEntry(noticeID: id) { count += 1 }
         return count
     }
 }

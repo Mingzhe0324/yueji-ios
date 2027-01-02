@@ -623,6 +623,10 @@ struct BookkeepingReviewRow: View {
             case .notice(let notice): TransactionAmount(cents: cents, direction: notice.accountDirection)
             case .expense(let entry): TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
             }
+        } else if case .notice(let notice) = item.record, let written = notice.writtenAmount {
+            // Paid in another currency: the bank's own figure, never one that looks like ringgit.
+            Text((notice.accountDirection == .outgoing ? "−" : notice.accountDirection == .incoming ? "+" : "") + written)
+                .foregroundStyle(notice.accountDirection.amountColor).monospacedDigit()
         } else { Text("—").foregroundStyle(IslandTheme.quiet) }
     }
     var body: some View {

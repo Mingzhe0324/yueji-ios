@@ -1677,8 +1677,9 @@ struct BankAccountEditor: View {
                         }
                     }.pickerStyle(.navigationLink).disabled(institution == "TNG Card")
                     if !automaticSource.isEmpty {
-                        TextField(automaticSource == "Grab Card" ? tr("银行卡尾号（必填，4 位）", "Card's last four digits (required)", "Empat digit akhir kad (wajib)") : tr("账号尾号（可选，4 位）", "Last four digits (optional)", "Empat digit akhir (pilihan)"), text: $automaticSuffix)
-                            .keyboardType(.numberPad)
+                        let grab: Bool = automaticSource == "Grab Card"
+                        NamedTextField(title: grab ? tr("Grab 卡尾号", "Grab card last 4 digits", "4 digit akhir kad Grab") : tr("账号尾号", "Account last 4 digits", "4 digit akhir akaun"), text: $automaticSuffix,
+                                       hint: grab ? tr("必填", "Required", "Wajib") : NamedTextField.optional, keyboard: .numberPad)
                     }
                     if institution != "TNG Card" {
                         NamedField(name: tr("银行卡尾号", "Card last 4 digits", "4 digit akhir kad")) {

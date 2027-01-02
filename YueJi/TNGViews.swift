@@ -1116,7 +1116,7 @@ struct NoticeHeadline: View {
     private var facts: String {
         var parts: [String] = [sourceLabel(notice.provider) + (notice.accountSuffix.map { " ••••" + $0 } ?? ""), recordDay(notice.date)]
         if let time = recordTime(notice.date) { parts.append(time) }
-        if let cents = try? model.ledger.foreignAmount(of: notice)?.myrCents() { parts.append(tr("约 \(money(cents))", LocalizedPhrase("about \(money(cents))"), "kira-kira \(money(cents))")) }
+        if let cents = try? model.ledger.foreignAmount(of: notice)?.myrCents() { parts.append(tr("约\u{00A0}\(money(cents))", LocalizedPhrase("about \(money(cents))"), "kira-kira \(money(cents))")) }
         return parts.joined(separator: " · ")
     }
     var body: some View {

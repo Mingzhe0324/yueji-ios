@@ -497,6 +497,10 @@ extension Ledger {
             guard copy.expenses[index].lacksAccount else { continue }
             copy.expenses[index].bankAccountID = accountID
             found += 1
+            for n in copy.tngNotices.indices where copy.tngNotices[n].expenseID == copy.expenses[index].id {
+                copy.tngNotices[n].bankAccountID = accountID
+                copy.rememberCard(of: copy.tngNotices[n], accountID: accountID)
+            }
         }
         guard found == ids.count else {
             throw reviewError("账目已改变，请重新选择。", "These entries changed. Choose them again.", "Rekod ini telah berubah. Pilih semula.")
@@ -521,7 +525,7 @@ extension Ledger {
     }
     /// The newest first.
     var expensesWithoutAccount: [Expense] {
-        expenses.filter(\.lacksAccount).sorted { (a: Expense, b: Expense) -> Bool in a.date == b.date ? a.id < b.id : a.date > b.date }
+        expenses.filter { $0.lacksAccount && !dismissedReviewItems.contains("expense:" + $0.id) }.sorted { (a: Expense, b: Expense) -> Bool in a.date == b.date ? a.id < b.id : a.date > b.date }
     }
 
     func automaticBankAccount(for notice: TNGNotice) -> String? {
