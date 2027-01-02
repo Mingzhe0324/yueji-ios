@@ -279,12 +279,16 @@ struct NoticeAccountSection: View {
                 }, set: { accountID in
                     model.perform(key: "notice-account-" + notice.id, action: { [notice] ledger in
                         try ledger.assignNoticeAccount(id: notice.id, accountID: accountID)
+                        ledger.rememberCard(of: notice, accountID: accountID)
                     })
                 }), side: notice.kind == "incoming" ? .into : (notice.kind == "payment" ? .from : .either))
                 .accessibilityIdentifier("notice.account")
                 .disabled(model.isWorking("notice-account-" + notice.id))
                 if notice.provider == "Grab Card", notice.bankAccountID == nil {
                     Text(tr("请选择 Grab 实际扣款的银行卡。", "Choose the bank card charged by Grab.", "Pilih kad bank yang dicaj oleh Grab.") + (notice.accountSuffix.map { " · " + $0 } ?? ""))
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
+                } else if let card = notice.cardSuffix, model.notice(id: notice.id)?.bankAccountID == nil {
+                    Text(tr("选一次，以后 •••• \(card) 这张卡都会归到这个账户。", LocalizedPhrase("Choose it once. Card •••• \(card) goes to that account from then on."), "Pilih sekali. Kad •••• \(card) akan masuk ke akaun itu selepas ini."))
                         .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
             }
@@ -303,7 +307,7 @@ struct NoticeSourceSection: View {
                     LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(notice.provider))
                     Text(dateLabel(notice.date, time: true))
                     if let recipient = notice.recipient, !recipient.isEmpty { LabeledContent(tr("收款人", "Recipient", "Penerima"), value: recipient) }
-                    if let account = notice.accountSuffix { LabeledContent(tr("账户尾号", "Account ending", "Akhiran akaun"), value: account) }
+                    if let account = notice.accountSuffix { LabeledContent(notice.cardSuffix == nil ? tr("账户尾号", "Account ending", "Akhiran akaun") : tr("银行卡尾号", "Card ending", "Akhiran kad"), value: account) }
                     if let reference = notice.bankReference { LabeledContent(tr("参考编号", "Reference", "Rujukan"), value: reference) }
                     Section(titled: tr("通知原文", "Original notification", "Notifikasi asal")) {
                         if !notice.title.isEmpty { Text(notice.title).textSelection(.enabled) }
@@ -621,6 +625,10 @@ struct TNGSetupView: View {
                 Toggle(tr("AI 自动分析与账户记账", "AI analysis and account recording", "Analisis AI dan rekod akaun"), isOn: $bankAI)
                     .accessibilityIdentifier("bank.gemini.enabled")
                 if bankAI { AIProviderPicker(feature: .bank) }
+                else {
+                    Text(tr("关着时，iPhone 上的 Apple AI 仍会帮忙读规则看不懂的通知：填好商户、金额和卡号，等你确认。内容不会上传。", "While this is off, Apple AI on your iPhone still reads notices the app's rules can't. It fills in the shop, amount and card, and waits for you. Nothing is uploaded.", "Semasa ini ditutup, AI Apple pada iPhone anda masih membaca notifikasi yang peraturan aplikasi tidak faham. Ia mengisi kedai, amaun dan kad, lalu menunggu anda. Tiada muat naik."))
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
+                }
                 Text(tr("AI 只读通知，月记会自己核对，不确定就问你。这里动不了你银行里的钱。", "The AI only reads notifications. YueJi checks them and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemaknya dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 if bankAI {
                     Button(tr("检查所选 AI（示例通知）", "Check selected AI (sample notification)", "Semak AI pilihan (notifikasi contoh)")) {
@@ -1095,6 +1103,7 @@ struct TNGIncomingView: View {
 /// What a bank notice says, before any question about it: with whom, how much, through which account's app and when.
 struct NoticeHeadline: View {
     @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
     let notice: TNGNotice
     private var party: String { (notice.party ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private var title: String {
@@ -1107,6 +1116,7 @@ struct NoticeHeadline: View {
     private var facts: String {
         var parts: [String] = [sourceLabel(notice.provider) + (notice.accountSuffix.map { " ••••" + $0 } ?? ""), recordDay(notice.date)]
         if let time = recordTime(notice.date) { parts.append(time) }
+        if let cents = try? model.ledger.foreignAmount(of: notice)?.myrCents() { parts.append(tr("约\u{00A0}\(money(cents))", LocalizedPhrase("about \(money(cents))"), "kira-kira \(money(cents))")) }
         return parts.joined(separator: " · ")
     }
     var body: some View {
@@ -1115,7 +1125,7 @@ struct NoticeHeadline: View {
         Section {
             // In the colours of the app that told of it, like that account's own card.
             let bank: BankIdentity = BankIdentity.of(name: notice.provider)
-            let figure: DetailFigure = notice.cents.map { .cents($0) } ?? .words(tr("金额看不清", "Amount not read", "Amaun tidak dibaca"))
+            let figure: DetailFigure = notice.cents.map { .cents($0) } ?? notice.writtenAmount.map { .written($0) } ?? .words(tr("金额看不清", "Amount not read", "Amaun tidak dibaca"))
             DetailCard(look: bank.look, title: title, line: facts, figure: figure) {
                 BankMark(identity: bank)
             } note: { _ in
@@ -1478,6 +1488,7 @@ struct NoticeExpenseEditor: View {
                             cents: notice.cents ?? 0, date: min(notice.date, Date()),
                             category: model.ledger.merchantCategories[friendKey(notice.party ?? "")] ?? guessCategory(notice.party ?? "", description: notice.body),
                             source: notice.provider, transactionReference: notice.bankReference)
+        if let paid = model.ledger.foreignAmount(of: notice) { entry.foreign = paid; entry.cents = (try? paid.myrCents()) ?? 0 }
         entry.place = notice.place
         entry.note = notice.note
         entry.timeSource = notice.usesReceivedDate ? "notification" : "supplied"
@@ -1723,6 +1734,11 @@ struct FinancialNoticeReviewView: View {
                 if !initialPurpose.isEmpty { purpose = initialPurpose }
             }
             .onChange(of: purpose) { _, _ in relatedID = likelyLink }
+            .task {
+                guard let notice, notice.cents == nil, let paid = notice.foreign else { return }
+                if model.ledger.rates[paid.code] == nil, !model.isPreview, (try? await AutomaticRates.shared.refresh(paid.code)) != nil { await model.refresh(postRecurring: false) }
+                if amount.isEmpty, let cents = try? model.ledger.foreignAmount(of: notice)?.myrCents() { amount = Currency.input(cents, "MYR") }
+            }
             .alert(tr("无法处理", "Unable to process", "Tidak dapat diproses"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
     }
 }

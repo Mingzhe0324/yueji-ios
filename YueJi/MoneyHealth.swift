@@ -497,7 +497,7 @@ struct ScoreCard<Note: View>: View {
     let line: String
     @ViewBuilder let note: () -> Note
     var body: some View {
-        DetailCard(symbol: tool.symbol, color: tool.color, title: grade ?? tool.title, line: line,
+        DetailCard(symbol: tool.symbol, color: score == nil ? tool.color : moneyHealthColor(score), title: grade ?? tool.title, line: line,
                    figure: score.map { .count(String($0), "/ 100") } ?? .words(tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai"))) { ink in
             if let score { ThinMeter(value: Double(score) / 100, tint: ink).padding(.bottom, 4) }
             note()

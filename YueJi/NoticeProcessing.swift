@@ -33,6 +33,11 @@ struct TNGNotice: Codable, Identifiable, Equatable {
     var sourceBank: String? = nil
     var accountSuffix: String? = nil
     var bankReference: String? = nil
+    /// What was paid in another currency, when the bank gives no ringgit amount.
+    var foreignCurrency: String? = nil
+    var foreignMinor: Int? = nil
+    /// The person took it apart from an entry it had been joined with, so it isn't joined by itself again.
+    var keptApart: Bool? = nil
     var note: String? = nil
     var settlementID: String? = nil
     /// The `IncomeKind` chosen when this incoming payment was confirmed as income.
@@ -50,6 +55,48 @@ struct TNGNotice: Codable, Identifiable, Equatable {
     }
 }
 
+extension TNGNotice {
+    /// Fills in the shop, the amount and the card where they can be seen in words that no rule is sure of. It stays to be
+    /// confirmed, and no balance moves before that.
+    @discardableResult
+    mutating func takeHint(title: String, body: String) -> Bool {
+        guard kind == "unknown", party == nil, let hint = PaymentWords.hint(title: title, body: body) else { return false }
+        party = hint.party
+        take(hint)
+        if cents != nil || foreign != nil { kind = "payment" }
+        return true
+    }
+    private mutating func take(_ hint: PaymentWords.Hint) {
+        cents = cents ?? hint.cents
+        accountSuffix = accountSuffix ?? hint.suffix
+        if let printed = hint.date { date = printed; usesReceivedDate = false }
+        if cents == nil, let amount = hint.foreign {
+            foreignCurrency = amount.code
+            foreignMinor = amount.minor
+            reviewReason = tr("外币付款。马币按汇率估算，银行实际扣的可能略有不同；核对后确认。", "Paid in another currency. The ringgit amount is worked out from the exchange rate and your bank's may differ a little. Check it, then confirm.", "Dibayar dalam mata wang lain. Amaun ringgit dikira daripada kadar pertukaran dan amaun bank anda mungkin berbeza sedikit. Semak, kemudian sahkan.")
+        }
+        balanceHeldForReview = true
+    }
+    /// The same from an AI that read the notice: only what the notice itself says is kept, and it waits for the person too.
+    @discardableResult
+    mutating func takeAnalysis(_ analysis: BankNotificationAnalysis?) -> Bool {
+        guard kind == "unknown", party == nil, let seen = analysis?.seen(body: body, title: title) else { return false }
+        party = seen.hint.party
+        take(seen.hint)
+        kind = seen.kind
+        aiSuggestion = tr("AI 读出，并已和原文核对。请看一眼再确认。", "Read by AI and checked against the notice's own words. Have a look before you confirm.", "Dibaca oleh AI dan disemak dengan teks asal. Lihat dahulu sebelum mengesahkan.")
+        return true
+    }
+    var foreign: PaymentWords.Foreign? {
+        guard let foreignCurrency, let foreignMinor else { return nil }
+        return PaymentWords.Foreign(code: foreignCurrency, minor: foreignMinor)
+    }
+    /// The amount as the bank gave it, in its own currency.
+    var writtenAmount: String? { cents.map(money) ?? foreign.map { Currency.display($0.minor, $0.code) } }
+    /// The last digits, when they are a card's.
+    var cardSuffix: String? { accountSuffix.flatMap { $0.count == 4 && PaymentWords.namesCard(title + " " + body) ? $0 : nil } }
+}
+
 struct FilteredNotification: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
     let body: String
@@ -59,6 +106,64 @@ struct FilteredNotification: Codable, Identifiable, Equatable {
 }
 
 extension Ledger {
+    /// A payment in another currency, at the saved rate; nil when the ringgit amount is known or the rate isn't yet.
+    func foreignAmount(of notice: TNGNotice) -> ForeignAmount? {
+        guard notice.cents == nil, let paid = notice.foreign else { return nil }
+        return try? foreignAmount(minor: paid.minor, code: paid.code)
+    }
+    /// The answers of the iPhone's own AI about notices that were waiting unread.
+    @discardableResult
+    mutating func takeAnalyses(_ answers: [String: BankNotificationAnalysis]) -> Int {
+        var count = 0
+        for i in tngNotices.indices {
+            guard let answer = answers[tngNotices[i].id], tngNotices[i].status == "pending", tngNotices[i].takeAnalysis(answer) else { continue }
+            if tngNotices[i].bankAccountID == nil { tngNotices[i].bankAccountID = automaticBankAccount(for: tngNotices[i]) }
+            count += 1
+        }
+        return count
+    }
+    /// The entry another source already made of this very payment: the same shop and amount within two minutes. Each entry
+    /// takes one notice from a source, so two coffees in a row stay two. A statement gives only the day, so it never counts.
+    func sameEntry(as notice: TNGNotice) -> Expense? {
+        guard notice.kind == "payment", notice.keptApart != true, notice.statementImport == nil, let party = notice.party, !party.isEmpty else { return nil }
+        var taken: Set<String> = []
+        for other in tngNotices where other.id != notice.id && (other.provider == notice.provider || other.statementImport != nil) {
+            if let id = other.expenseID { taken.insert(id) }
+            if other.resolution == "duplicate", let id = other.relatedRecordID { taken.insert(id) }
+        }
+        let same: [Expense] = expenses.filter { entry in
+            guard entry.paidByFriend == nil, entry.source != notice.provider, entry.source != "固定消费", !taken.contains(entry.id),
+                  abs(entry.date.timeIntervalSince(notice.date)) <= 120, sameShop(entry.merchant, party),
+                  entry.bankAccountID == nil || notice.bankAccountID == nil || entry.bankAccountID == notice.bankAccountID else { return false }
+            if let cents = notice.cents { return entry.cents == cents }
+            return notice.foreign.map { entry.foreign?.currency == $0.code && entry.foreign?.minor == $0.minor } ?? false
+        }
+        return same.min { abs($0.date.timeIntervalSince(notice.date)) < abs($1.date.timeIntervalSince(notice.date)) }
+    }
+    /// One payment told of twice is one entry. The notice stays with it, and can be taken apart again.
+    mutating func joinSameEntry(noticeID: String) -> Bool {
+        guard let i = tngNotices.firstIndex(where: { $0.id == noticeID }), tngNotices[i].status == "pending", tngNotices[i].expenseID == nil,
+              tngNotices[i].resolution == nil, tngNotices[i].settlementID == nil,
+              let entry = sameEntry(as: tngNotices[i]), let e = expenses.firstIndex(where: { $0.id == entry.id }) else { return false }
+        tngNotices[i].status = "ignored"
+        tngNotices[i].resolution = "duplicate"
+        tngNotices[i].relatedRecordID = entry.id
+        if let accountID = tngNotices[i].bankAccountID, expenses[e].bankAccountID == nil { expenses[e].bankAccountID = accountID }
+        rememberCard(of: tngNotices[i], accountID: expenses[e].bankAccountID)
+        return true
+    }
+    static var joinedWords: String {
+        tr("和账本里的是同一笔，已合在一起，只算一次。", "It is the same payment as one in your ledger. They are joined and counted once.", "Ia bayaran yang sama dengan satu dalam lejar anda. Ia digabungkan dan dikira sekali.")
+    }
+    /// Apple Pay or the person already told of this payment.
+    func alreadyEntered(_ notice: TNGNotice) -> Bool {
+        guard notice.kind == "payment", let party = notice.party else { return false }
+        return expenses.contains { entry in
+            guard entry.paidByFriend == nil, abs(entry.date.timeIntervalSince(notice.date)) <= 300, sameShop(entry.merchant, party) else { return false }
+            if let cents = notice.cents { return entry.cents == cents }
+            return notice.foreign.map { entry.foreign?.currency == $0.code && entry.foreign?.minor == $0.minor } ?? false
+        }
+    }
     /// From this many notices, old processed ones make room (the inbox holds 5,000).
     static let noticeRoomThreshold = 4500
     /// Keeps automatic recording from stopping at the 5,000-notice limit. Once 4,500 notices are kept, those older
@@ -122,7 +227,7 @@ extension Ledger {
         let previousCount = tngNotices.count
         var message = try receiveTNG(body: body, title: title, date: date, eventID: eventID, sourceApp: sourceApp, analysis: analysis, automaticBalances: automaticBalances)
         if tngNotices.count > previousCount, let notice = tngNotices.last, notice.status != "recorded" {
-            let amount = notice.cents.map(money) ?? tr("金额待确认", "Amount to review", "Amaun untuk semakan")
+            let amount = notice.writtenAmount ?? tr("金额待确认", "Amount to review", "Amaun untuk semakan")
             let party = notice.party ?? String(notice.body.prefix(100))
             message += "\n" + sourceLabel(notice.provider) + " · " + amount + "\n" + party + "\n" + dateLabel(notice.date, time: true)
             if notice.kind == "transfer" {
@@ -241,7 +346,7 @@ extension Ledger {
             }
             guard timestamp.timeIntervalSince1970 >= 0, timestamp.timeIntervalSince1970 < 4_102_444_800 else { throw LedgerError.invalid("交易日期无效。") }
             guard tngNotices.count < 5000 else { throw LedgerError.invalid("通知记录已达上限。") }
-            if tngNotices.contains(where: { $0.kind == "unknown" && $0.body == text && $0.title == title && abs($0.date.timeIntervalSince(timestamp)) < 300 }) {
+            if tngNotices.contains(where: { ($0.kind == "unknown" || $0.status == "pending") && $0.body == text && $0.title == title && abs($0.date.timeIntervalSince(timestamp)) < 300 }) {
                 return tr("相同未识别通知已保留，未重复添加。", "The same unrecognised notification is already kept. No duplicate was added.", "Notifikasi tidak dikenal pasti yang sama telah disimpan. Tiada pendua ditambah.")
             }
             var notice = TNGNotice(body: text, title: title, date: timestamp, usesReceivedDate: true, kind: "unknown", status: "pending", cents: nil, party: nil)
@@ -250,6 +355,11 @@ extension Ledger {
             notice.bankAccountID = automaticBankAccount(source: provider, suffix: nil)
             notice.cents = singleNotificationAmount(text)
             notice.bankReference = reference
+            if !notice.takeHint(title: title, body: text) { notice.takeAnalysis(analysis) }
+            if notice.accountSuffix == nil { notice.accountSuffix = PaymentWords.ownDigits(text) }
+            // A card named in the notice says more than the bank alone.
+            notice.bankAccountID = automaticBankAccount(for: notice) ?? (notice.cardSuffix == nil ? notice.bankAccountID : nil)
+            notice.possibleDuplicate = alreadyEntered(notice)
             // Typed in at the machine before the bank's own notice came: very likely the same cash, so that is asked first.
             if cashMachineMove(title + " " + text) == .into, let cents = notice.cents {
                 let linked: Set<String> = Set(tngNotices.compactMap { $0.resolution == "duplicate" ? $0.relatedRecordID : nil })
@@ -259,6 +369,7 @@ extension Ledger {
                 }
             }
             tngNotices.append(notice)
+            if joinSameEntry(noticeID: notice.id) { return Self.joinedWords }
             if let linked = linkWaitingTransfer(notice) { return linked }
             return tr("交易通知已保留待确认，未计入消费。", "Transaction notification kept for review; excluded from spending.", "Notifikasi transaksi disimpan untuk semakan; tidak dikira sebagai belanja.")
         }
@@ -284,7 +395,7 @@ extension Ledger {
         let suppliedReference = verified.reference ?? (explicit.isEmpty ? nil : explicit)
         var duplicateProbe = verified
         duplicateProbe.reference = suppliedReference
-        let incomingAccount = automaticBankAccount(source: verified.sourceBank, suffix: verified.accountSuffix)
+        let incomingAccount = automaticBankAccount(source: verified.sourceBank, suffix: verified.accountSuffix, words: title + " " + text)
         let incomingDuplicate = verified.kind == "incoming" && tngNotices.contains { old in
             old.kind == "incoming" && old.status != "ignored" && old.provider != verified.sourceBank &&
             old.cents == verified.cents && incomingAccount != nil && old.bankAccountID == incomingAccount &&
@@ -300,7 +411,7 @@ extension Ledger {
             return old.kind == verified.kind && old.cents == verified.cents && merchantIdentity(old.party ?? "") == partyKey
         }
         var notice = TNGNotice(body: text, title: title, date: timestamp, usesReceivedDate: verified.transactionDate == nil && (verified.sourceBank != "TNG" || date == nil), kind: parsed?.kind ?? "unknown", status: "pending", cents: parsed?.cents, party: parsed?.party, possibleDuplicate: duplicate || crossSourceDuplicate, recipient: parsed?.recipient, sourceBank: verified.sourceBank == "TNG" ? nil : verified.sourceBank, accountSuffix: verified.accountSuffix, bankReference: suppliedReference)
-        notice.bankAccountID = automaticBankAccount(source: verified.sourceBank, suffix: verified.accountSuffix)
+        notice.bankAccountID = automaticBankAccount(source: verified.sourceBank, suffix: verified.accountSuffix, words: title + " " + text)
         if notice.bankAccountID == nil {
             notice.reviewReason = accountMatchExplanation(source: verified.sourceBank, suffix: verified.accountSuffix)
         }
@@ -325,6 +436,12 @@ extension Ledger {
             notice.reviewReason = tr("看起来是充值到自己的 \(wallet)，钱还在你手上，所以未计入消费。请确认为账户转账。",
                                      LocalizedPhrase("Looks like a top-up of your own \(wallet). The money is still yours, so it isn't counted as spending. Confirm it as an account transfer."),
                                      "Nampaknya tambah nilai \(wallet) anda sendiri. Wang masih milik anda, jadi tidak dikira sebagai belanja. Sahkan sebagai pindahan akaun.")
+        }
+        if !duplicate, !ownTopUp, sameEntry(as: notice) != nil {
+            tngNotices.append(notice)
+            if let eventKey { seenEvents.insert(eventKey) }
+            if joinSameEntry(noticeID: notice.id) { return Self.joinedWords }
+            tngNotices.removeLast()
         }
         if let parsed, !duplicate, !crossSourceDuplicate, !ownTopUp {
             if parsed.kind == "payment", (!automaticBalances && parsed.sourceBank != "Grab Card") || notice.bankAccountID != nil {
@@ -436,6 +553,7 @@ extension Ledger {
         copy.tngNotices[i].expenseID = saved.id
         copy.tngNotices[i].status = "recorded"
         copy.tngNotices[i].bankAccountID = saved.bankAccountID
+        copy.rememberCard(of: copy.tngNotices[i], accountID: saved.bankAccountID)
         self = try copy.validated()
     }
     mutating func resolveTNGIncoming(id: String, purpose: String, friend: String = "", date: Date, distinctConfirmed: Bool = false, selectedExpenseIDs: Set<String>? = nil, incomeKind: IncomeKind? = nil, roundingCents: Int = 0, reimbursementExpenseID: String? = nil, reimbursementExpenseIDs: Set<String>? = nil) throws {
@@ -643,6 +761,7 @@ extension Ledger {
             copy.tngNotices[j].balanceHeldForReview = true
         }
         if resolution == "ownTransfer" { copy.tngNotices[i].balanceHeldForReview = true }
+        if resolution == "duplicate" { copy.tngNotices[i].keptApart = true }
         copy.tngNotices[i].status = "pending"; copy.tngNotices[i].resolution = nil
         copy.tngNotices[i].relatedRecordID = nil; copy.tngNotices[i].relatedRefundID = nil
         self = try copy.validated()

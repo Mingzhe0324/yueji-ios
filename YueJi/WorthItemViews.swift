@@ -103,6 +103,10 @@ struct NetWorthItemEditor: View {
     @State private var due = Date()
     /// Off until a day is known, so no made-up date is saved.
     @State private var hasDue = false
+    /// A deposit's term in months; `ownDate` for a day of its own, and 0 while nothing is chosen.
+    @State private var term = 0
+    private static let ownDate = -1
+    private static let terms: [Int] = [1, 3, 6, 9, 12]
     @State private var initialized = false
     @State private var confirmingDelete = false
     @State private var error: String?
@@ -122,7 +126,7 @@ struct NetWorthItemEditor: View {
     }
     private var example: String {
         switch group {
-        case .fixedDeposit: return tr("名称，例如 Maybank 12 个月定存", "Name, for example Maybank 12-month FD", "Nama, contohnya FD Maybank 12 bulan")
+        case .fixedDeposit: return tr("名称，例如 Public Bank 定存", "Name, for example Public Bank FD", "Nama, contohnya FD Public Bank")
         case .insurance: return tr("名称，例如 AIA 医药卡", "Name, for example AIA medical card", "Nama, contohnya kad perubatan AIA")
         default:
             return group.isLiability ? tr("名称，例如 PTPTN 或车贷", "Name, for example PTPTN or car loan", "Nama, contohnya PTPTN atau pinjaman kereta")
@@ -134,6 +138,15 @@ struct NetWorthItemEditor: View {
     }
     private var rateRow: some View {
         NamedField(name: tr("年利率（%）", "Yearly interest (%)", "Faedah tahunan (%)")) { TextField("0", text: $rate).keyboardType(.decimalPad).monospacedDigit() }
+    }
+    private var termChoices: [(choice: Int, name: String)] {
+        var all: [(choice: Int, name: String)] = Self.terms.map { (choice: $0, name: NetWorthItem.termWords($0)) }
+        all.append((choice: Self.ownDate, name: tr("其他日期", "Another date", "Tarikh lain")))
+        return all
+    }
+    private var maturity: Date? {
+        if term == Self.ownDate { return Calendar.app.startOfDay(for: due) }
+        return term > 0 ? NetWorthItem.matures(placed, months: term) : nil
     }
     /// What the form says now, for the line about the interest.
     private var draft: NetWorthItem? { try? filled() }
@@ -162,13 +175,21 @@ struct NetWorthItemEditor: View {
             Section {
                 rateRow
                 DatePicker(tr("存入日期", "Placed on", "Tarikh deposit"), selection: $placed, displayedComponents: .date)
-                Toggle(tr("记下到期日", "Maturity date", "Tarikh matang"), isOn: $hasDue)
-                if hasDue { DatePicker(tr("到期日", "Matures on", "Matang pada"), selection: $due, displayedComponents: .date) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("存多久", "Deposit term", "Tempoh deposit")).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+                    ChipPicker(title: tr("存多久", "Deposit term", "Tempoh deposit"), selection: $term, choices: termChoices)
+                }
+                .padding(.vertical, 4)
+                if term == Self.ownDate {
+                    DatePicker(tr("到期日", "Matures on", "Matang pada"), selection: $due, displayedComponents: .date)
+                } else if let day = maturity {
+                    LabeledContent(tr("到期日", "Matures on", "Matang pada"), value: dateLabel(day))
+                }
                 if let interest = draft?.interestAtMaturity {
                     LabeledContent(tr("到期利息约", "Interest at maturity, about", "Faedah semasa matang, kira-kira"), value: money(interest))
                 }
             } footer: {
-                Text(tr("到期前 7 天和前 1 天会提醒你。存款按存入金额计入资产，利息到期后再加。", "You are reminded 7 days and 1 day before it matures. It counts as an asset at the amount placed; add the interest once it is paid.", "Anda diingatkan 7 hari dan 1 hari sebelum matang. Ia dikira sebagai aset pada amaun deposit; tambah faedah selepas dibayar.")).foregroundStyle(IslandTheme.quiet)
+                Text(tr("银行写的都是年利率，3 个月的定存也一样，这里会按你存的时间算利息。到期前 7 天和前 1 天会提醒你；到期后在详情里点“续存”就好。", "Banks quote the rate for a year, even for 3 months; the interest here is for the time you chose. You are reminded 7 days and 1 day before it matures. After that, tap Renew on its page.", "Bank menyatakan kadar setahun, walaupun untuk 3 bulan; faedah di sini dikira bagi tempoh yang anda pilih. Anda diingatkan 7 hari dan 1 hari sebelum matang. Selepas itu, ketik Perbaharui pada halamannya.")).foregroundStyle(IslandTheme.quiet)
             }
         } else if group == .insurance {
             Section {
@@ -237,9 +258,14 @@ struct NetWorthItemEditor: View {
             .interactiveDismissDisabled(saving)
             .onAppear(perform: load)
             .onChange(of: hasDue) { _, on in
-                // A year is what most deposits and premiums run for; it is there to be changed.
+                // A premium comes again after a year or a month; the day is there to be changed.
                 guard on, initialized, original?.dueDate == nil else { return }
-                due = Calendar.app.date(byAdding: .year, value: 1, to: group == .fixedDeposit ? placed : Date()) ?? due
+                due = Calendar.app.date(byAdding: yearly ? .year : .month, value: 1, to: Date()) ?? due
+            }
+            .onChange(of: term) { before, now in
+                // A day of one's own starts from the term chosen before.
+                guard now == Self.ownDate, before != Self.ownDate, initialized, original?.dueDate == nil || before > 0 else { return }
+                due = NetWorthItem.matures(placed, months: max(before, 1)) ?? due
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
@@ -263,6 +289,9 @@ struct NetWorthItemEditor: View {
         placed = original.startDate ?? original.updatedAt
         hasDue = original.dueDate != nil
         due = original.dueDate ?? due
+        if original.group == .fixedDeposit, original.dueDate != nil {
+            term = original.termMonths.flatMap { Self.terms.contains($0) ? $0 : nil } ?? Self.ownDate
+        }
     }
     private func optionalCents(_ text: String) throws -> Int? {
         let value: String = text.trimmingCharacters(in: .whitespaces)
@@ -289,7 +318,8 @@ struct NetWorthItemEditor: View {
         item.premiumCents = group == .insurance ? try optionalCents(premium) : nil
         item.premiumYearly = item.premiumCents == nil ? nil : yearly
         item.startDate = group == .fixedDeposit ? Calendar.app.startOfDay(for: placed) : nil
-        item.dueDate = group.hasDueDate && hasDue ? Calendar.app.startOfDay(for: due) : nil
+        if group == .fixedDeposit { item.dueDate = maturity }
+        else { item.dueDate = group.hasDueDate && hasDue ? Calendar.app.startOfDay(for: due) : nil }
         return item
     }
     private func save() {
@@ -330,6 +360,7 @@ struct NetWorthItemDetail: View {
     @State private var value = ""
     @State private var planning = false
     @State private var deleting = false
+    @State private var renewing = false
     @State private var error: String?
     private var item: NetWorthItem? { model.ledger.netWorthItems.first { $0.id == id } }
     private func shown(_ cents: Int) -> String { hidden ? DashboardView.maskedAmount : money(cents) }
@@ -362,6 +393,7 @@ struct NetWorthItemDetail: View {
                 if let monthly = item.monthlyCents, monthly > 0 {
                     LabeledContent(tr("每月还款", "Monthly payment", "Bayaran bulanan"), value: shown(monthly))
                 }
+                if let months = item.termMonths { LabeledContent(tr("存多久", "Deposit term", "Tempoh deposit"), value: NetWorthItem.termWords(months)) }
                 if let start = item.startDate { LabeledContent(tr("存入日期", "Placed on", "Tarikh deposit"), value: dateLabel(start)) }
                 if let due = item.dueDate {
                     LabeledContent(item.group == .insurance ? tr("下次缴费", "Due on", "Perlu dibayar pada") : tr("到期日", "Matures on", "Matang pada"), value: dateLabel(due))
@@ -387,6 +419,18 @@ struct NetWorthItemDetail: View {
                         QuickActionButton(title: tr("更新金额", "Update value", "Kemas kini nilai"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin, identifier: "netWorth.update") {
                             value = ""
                             updating = true
+                        }
+                        if let months = item.termMonths, (item.daysLeft() ?? 1) <= 0 {
+                            let again: String = NetWorthItem.termWords(months)
+                            QuickActionButton(title: tr("续存", "Renew", "Perbaharui"), symbol: "arrow.clockwise", tint: IslandPalette.leaf, identifier: "netWorth.renew") { renewing = true }
+                                .confirmationDialog(tr("再存 \(again)？", LocalizedPhrase("Renew for another \(again)?"), "Perbaharui untuk \(again) lagi?"), isPresented: $renewing, titleVisibility: .visible) {
+                                    if (item.interestAtMaturity ?? 0) > 0 {
+                                        Button(tr("利息加进存款", "Interest joins the deposit", "Faedah ditambah ke deposit")) { renew(item, addingInterest: true) }
+                                        Button(tr("利息已付到银行账户", "Interest was paid to my account", "Faedah dibayar ke akaun saya")) { renew(item, addingInterest: false) }
+                                    } else {
+                                        Button(tr("续存", "Renew", "Perbaharui")) { renew(item, addingInterest: false) }
+                                    }
+                                }
                         }
                         if item.group.isLiability {
                             QuickActionButton(title: ToolRoute.debts.title, symbol: ToolRoute.debts.symbol, tint: ToolRoute.debts.color, identifier: "netWorth.payoff") { planning = true }
@@ -438,6 +482,12 @@ struct NetWorthItemDetail: View {
                 try ledger.saveNetWorthItem(saved, replacing: item)
             }, completion: { _ in model.showSaved() }, failure: { self.error = $0.localizedDescription })
         } catch { self.error = error.localizedDescription }
+    }
+    private func renew(_ item: NetWorthItem, addingInterest: Bool) {
+        guard let next = item.renewed(addingInterest: addingInterest) else { return }
+        model.perform(key: "networth-" + id, postRecurring: false, action: { ledger in
+            try ledger.saveNetWorthItem(next, replacing: item)
+        }, completion: { _ in model.showSaved() }, failure: { self.error = $0.localizedDescription })
     }
     private func delete(_ item: NetWorthItem) {
         model.perform(key: "networth-" + id, postRecurring: false, action: { ledger in

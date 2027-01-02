@@ -697,6 +697,24 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(ledger.netWorth().total, before + 1_000_000)
         XCTAssertEqual(deposit.interestAtMaturity, 36_500)
         XCTAssertEqual(deposit.daysLeft(now: day(2027, 2, 27)), 2)
+        XCTAssertEqual(deposit.termMonths, 12)
+        // Three months at a yearly rate earn a quarter of it, and the deposit rolls over every three months.
+        var short = NetWorthItem(name: "3-month FD", group: .fixedDeposit, cents: 1_000_000, updatedAt: day(2026, 1, 1), ratePercent: 3.65)
+        short.startDate = day(2026, 1, 2)
+        short.dueDate = NetWorthItem.matures(day(2026, 1, 2), months: 3)
+        XCTAssertEqual(short.dueDate, Calendar.app.startOfDay(for: day(2026, 4, 2)))
+        XCTAssertEqual(short.termMonths, 3)
+        XCTAssertEqual(short.interestAtMaturity, 9_000)
+        XCTAssertNil(short.renewed(addingInterest: true, now: day(2026, 4, 1)), "Not before it matures")
+        let again = try XCTUnwrap(short.renewed(addingInterest: true, now: day(2026, 4, 2)))
+        XCTAssertEqual(again.cents, 1_009_000)
+        XCTAssertEqual(again.startDate, Calendar.app.startOfDay(for: day(2026, 4, 2)))
+        XCTAssertEqual(again.dueDate, Calendar.app.startOfDay(for: day(2026, 7, 2)))
+        let late = try XCTUnwrap(short.renewed(addingInterest: false, now: day(2026, 8, 20)))
+        XCTAssertEqual(late.cents, 1_000_000)
+        XCTAssertEqual(late.dueDate, Calendar.app.startOfDay(for: day(2026, 10, 2)), "Two terms went by")
+        short.dueDate = day(2026, 4, 10)
+        XCTAssertNil(short.termMonths, "A day of its own is no whole term")
         XCTAssertFalse(deposit.isStale(now: day(2026, 12, 1)), "Its value doesn't change before it matures")
         XCTAssertEqual(try JSONDecoder().decode(NetWorthItem.self, from: JSONEncoder().encode(policy)), policy)
         // A week before and the day before, for each.
@@ -1213,13 +1231,15 @@ final class MoneyPlanningTests: XCTestCase {
         var friends = paid("friend", 3, nil); friends.paidByFriend = "Amy"
         ledger.expenses = [paid("early", 1, nil, cents: 2_000), paid("late", 2, nil, cents: 3_000), paid("done", 2, "bank", cents: 500),
                            paid("inbox", 3, nil, source: "TNG"), friends, paid("bill", 4, nil, source: "固定消费", cents: 700)]
-        XCTAssertEqual(ledger.expensesWithoutAccount.map(\.id), ["bill", "late", "early"])
+        XCTAssertEqual(ledger.expensesWithoutAccount.map(\.id), ["bill", "inbox", "late", "early"], "One recorded by itself asks here too, not under To review")
         let bank: BankAccount = ledger.bankAccounts[0]
         XCTAssertEqual(ledger.bankBalance(bank), 99_500)
         try ledger.setAccount("bank", forExpenses: ["late", "bill"])
         XCTAssertEqual(ledger.bankBalance(ledger.bankAccounts[0]), 95_800)
         try ledger.setAccount("bank", forExpenses: ["early"], keepingBalance: true)
         XCTAssertEqual(ledger.bankBalance(ledger.bankAccounts[0]), 95_800, "A balance that was already right stays")
+        XCTAssertEqual(ledger.expensesWithoutAccount.map(\.id), ["inbox"])
+        try ledger.setAccount("bank", forExpenses: ["inbox"])
         XCTAssertTrue(ledger.expensesWithoutAccount.isEmpty)
         // Nothing half done, and never over an account that is already named.
         let before: Ledger = ledger

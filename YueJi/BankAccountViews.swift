@@ -1603,6 +1603,7 @@ struct BankAccountEditor: View {
     @State private var institution = ""
     @State private var automaticSource = ""
     @State private var automaticSuffix = ""
+    @State private var cards = ""
     @State private var amount = ""
     @State private var openingDate = Date()
     @State private var initialized = false
@@ -1676,8 +1677,16 @@ struct BankAccountEditor: View {
                         }
                     }.pickerStyle(.navigationLink).disabled(institution == "TNG Card")
                     if !automaticSource.isEmpty {
-                        TextField(automaticSource == "Grab Card" ? tr("银行卡尾号（必填，4 位）", "Card's last four digits (required)", "Empat digit akhir kad (wajib)") : tr("账号尾号（可选，4 位）", "Last four digits (optional)", "Empat digit akhir (pilihan)"), text: $automaticSuffix)
-                            .keyboardType(.numberPad)
+                        let grab: Bool = automaticSource == "Grab Card"
+                        NamedTextField(title: grab ? tr("Grab 卡尾号", "Grab card last 4 digits", "4 digit akhir kad Grab") : tr("账号尾号", "Account last 4 digits", "4 digit akhir akaun"), text: $automaticSuffix,
+                                       hint: grab ? tr("必填", "Required", "Wajib") : NamedTextField.optional, keyboard: .numberPad)
+                    }
+                    if institution != "TNG Card" {
+                        NamedField(name: tr("银行卡尾号", "Card last 4 digits", "4 digit akhir kad")) {
+                            TextField(tr("例如 1234，几张用空格隔开", "e.g. 1234, spaces between cards", "cth. 1234, jarakkan antara kad"), text: $cards)
+                                .keyboardType(.numbersAndPunctuation)
+                                .accessibilityIdentifier("bankAccount.cards")
+                        }
                     }
                 } footer: {
                     Text(automaticSource == "Grab Card"
@@ -1699,6 +1708,7 @@ struct BankAccountEditor: View {
                     institution = original.institution ?? ""
                     automaticSource = original.automaticSource ?? ""
                     automaticSuffix = original.automaticSuffix ?? ""
+                    cards = (original.cardSuffixes ?? []).joined(separator: " ")
                     name = original.name; amount = Currency.input(original.openingCents, "MYR"); openingDate = original.openingDate
                 }
             }
@@ -1722,15 +1732,18 @@ struct BankAccountEditor: View {
                                       institution: institution.isEmpty ? nil : institution,
                                       automaticSource: institution == "TNG Card" || automaticSource.isEmpty ? nil : automaticSource,
                                       automaticSuffix: institution == "TNG Card" || automaticSource.isEmpty || automaticSuffix.isEmpty ? nil : automaticSuffix)
-            let savedAccount = account
+            var savedAccount = account
+            let digits: [String] = cards.components(separatedBy: CharacterSet.decimalDigits.inverted).filter { !$0.isEmpty }
+            if institution != "TNG Card", !digits.isEmpty { savedAccount.cardSuffixes = digits.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } }
+            let finished: BankAccount = savedAccount
             let before = original
             model.perform(key: operationKey, action: { ledger in
                 if let before {
                     guard let index = ledger.bankAccounts.firstIndex(where: { $0.id == before.id }), ledger.bankAccounts[index] == before else {
                         throw LedgerError.invalid("Account changed; reopen and try again")
                     }
-                    ledger.bankAccounts[index] = savedAccount
-                } else { ledger.bankAccounts.append(savedAccount) }
+                    ledger.bankAccounts[index] = finished
+                } else { ledger.bankAccounts.append(finished) }
                 try ledger.validateBankAccounts()
                 try ledger.reconcileAutomaticAccounts()
             }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })

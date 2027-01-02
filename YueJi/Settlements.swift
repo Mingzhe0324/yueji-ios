@@ -45,7 +45,7 @@ extension Ledger {
         }
         _ = try copy.reconcileAutomaticAccounts()
         self = try copy.validated()
-        return BookkeepingReviewItem.items(in: self).count
+        return BookkeepingReviewItem.items(in: self).filter { !$0.isRecorded }.count
     }
 
     mutating func trackExpectedRefund(noticeID: String, expenseID: String?) throws {
@@ -437,7 +437,17 @@ extension Ledger {
                   old.statementImport == nil, old.expectedRefundExpenseID == nil, !old.byHand, now.timeIntervalSince(old.date) < 90 * 86_400,
                   !dismissedReviewItems.contains("notice:" + old.id) else { continue }
             let source: String? = old.sourceBank == "银行 / TNG" ? nil : old.sourceBank
-            guard let read = parseFinancialNotification(old.body, title: old.title, sourceApp: source), read.kind != "unknown" else { continue }
+            guard let read = parseFinancialNotification(old.body, title: old.title, sourceApp: source), read.kind != "unknown" else {
+                // Still not clear, but the shop's name may be there to see.
+                var seen: TNGNotice = old
+                guard seen.takeHint(title: old.title, body: old.body) else { continue }
+                if source == nil { seen.sourceBank = notificationProvider(sourceApp: nil, title: old.title, body: old.body) }
+                if seen.bankAccountID == nil { seen.bankAccountID = automaticBankAccount(for: seen) }
+                seen.possibleDuplicate = old.possibleDuplicate || alreadyEntered(seen)
+                tngNotices[i] = seen
+                count += 1
+                continue
+            }
             let date: Date = read.transactionDate ?? old.date
             var next: TNGNotice = old
             next.kind = read.kind
@@ -449,7 +459,7 @@ extension Ledger {
             next.sourceBank = read.sourceBank == "TNG" ? nil : read.sourceBank
             next.accountSuffix = read.accountSuffix ?? old.accountSuffix
             next.bankReference = read.reference ?? old.bankReference
-            next.bankAccountID = old.bankAccountID ?? automaticBankAccount(source: read.sourceBank, suffix: read.accountSuffix)
+            next.bankAccountID = old.bankAccountID ?? automaticBankAccount(source: read.sourceBank, suffix: read.accountSuffix, words: old.title + " " + old.body)
             next.reviewReason = next.bankAccountID == nil ? accountMatchExplanation(source: read.sourceBank, suffix: read.accountSuffix) : nil
             next.balanceHeldForReview = true
             // Entered by hand in the meantime, most likely.
@@ -462,6 +472,9 @@ extension Ledger {
             try? resolveOwnAccountTransfer(noticeIDs: [next.id], fromAccountID: waiting.fromAccountID, toAccountID: waiting.toAccountID,
                                            cents: waiting.cents, date: waiting.date, existingTransferID: waiting.id)
         }
+        // What already stands in the ledger from another source doesn't wait as well.
+        let waiting: [String] = tngNotices.filter { $0.status == "pending" && $0.kind == "payment" && !$0.byHand && !dismissedReviewItems.contains("notice:" + $0.id) }.map(\.id)
+        for id in waiting where joinSameEntry(noticeID: id) { count += 1 }
         return count
     }
 }

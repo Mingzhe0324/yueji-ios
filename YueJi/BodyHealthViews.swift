@@ -473,7 +473,7 @@ private struct HealthCheckRow: View {
             Button((result.reading ?? 1) > 0 ? tr("偏高", "High", "Tinggi") : tr("偏低", "Low", "Rendah")) { choose(nil) }
                 .yuejiActionButton(color: IslandPalette.pumpkin).accessibilityIdentifier("bodyHealth.outside")
         }
-        Button(tr("改数字", "Fix figures", "Betulkan")) { fix() }.yuejiActionButton(color: IslandPalette.pebble)
+        Button(tr("改数字", "Fix figures", "Betulkan")) { fix() }.yuejiActionButton(color: IslandPalette.sky)
     }
 }
 

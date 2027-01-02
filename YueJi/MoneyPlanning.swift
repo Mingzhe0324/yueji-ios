@@ -930,6 +930,31 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
         let days: Int = Calendar.app.dateComponents([.day], from: Calendar.app.startOfDay(for: startDate), to: Calendar.app.startOfDay(for: dueDate)).day ?? 0
         return Int((Double(cents) * ratePercent / 100 * Double(days) / 365).rounded())
     }
+    /// A deposit's term in whole months, when its days fit one: three months from 2 January is 2 April.
+    var termMonths: Int? {
+        guard group == .fixedDeposit, let startDate, let dueDate else { return nil }
+        return (1...120).first { Self.matures(startDate, months: $0).map { Calendar.app.isDate($0, inSameDayAs: dueDate) } ?? false }
+    }
+    static func matures(_ placed: Date, months: Int) -> Date? {
+        Calendar.app.date(byAdding: .month, value: months, to: Calendar.app.startOfDay(for: placed))
+    }
+    static func termWords(_ months: Int) -> String {
+        tr("\(months) 个月", months == 1 ? "1 month" : LocalizedPhrase("\(months) months"), "\(months) bulan")
+    }
+    /// The same deposit placed again for the same term from the day it matured, as often as it takes to reach today. Its
+    /// interest joins it, or was paid out.
+    func renewed(addingInterest: Bool, now: Date = Date()) -> NetWorthItem? {
+        guard let months = termMonths, let days = daysLeft(now: now), days <= 0 else { return nil }
+        var next: NetWorthItem = self
+        for _ in 0..<600 {
+            guard let matured = next.dueDate, matured <= now, let due = Self.matures(matured, months: months) else { break }
+            if addingInterest { next.cents += next.interestAtMaturity ?? 0 }
+            next.startDate = matured
+            next.dueDate = due
+        }
+        next.updatedAt = now
+        return next
+    }
     /// Whole days until it matures or falls due; negative once that day has passed.
     func daysLeft(now: Date = Date()) -> Int? {
         guard group.hasDueDate, let dueDate else { return nil }
@@ -938,6 +963,7 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
     /// What else is known about it, in one line under its name.
     func facts(hidden: Bool) -> String {
         var parts: [String] = [group.label]
+        if let termMonths { parts.append(Self.termWords(termMonths)) }
         if let ratePercent, ratePercent > 0 {
             let rate: String = String(format: "%g", ratePercent) + "%"
             parts.append(tr("年利率 \(rate)", LocalizedPhrase("\(rate) a year"), "\(rate) setahun"))
@@ -960,7 +986,7 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
         guard let dueDate, let days = daysLeft(now: now) else { return nil }
         let day: String = dueDate.appFormatted(date: .abbreviated, time: .omitted)
         if group == .fixedDeposit {
-            if days < 0 { return tr("已于 \(day) 到期，请更新", LocalizedPhrase("Matured on \(day). Update it"), "Matang pada \(day). Kemas kini") }
+            if days < 0 { return tr("已于 \(day) 到期，请续存或更新", LocalizedPhrase("Matured on \(day). Renew or update"), "Matang pada \(day). Perbaharui atau kemas kini") }
             if days == 0 { return tr("今天到期", "Matures today", "Matang hari ini") }
             return tr("\(day) 到期 · 还有 \(days) 天", LocalizedPhrase("Matures \(day) · \(days) days left"), "Matang \(day) · \(days) hari lagi")
         }
