@@ -346,6 +346,7 @@ struct RestoredLedgerFeedback {
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
         Task { await HealthReminders.sync() }
+        Task { await SigningReminders.sync() }
         let days: WrittenDays = writtenDays
         Task { await MoonReminderKeeper.shared.sync(days) }
         // Opening the app on a new day or month moves the widget's figures even without a change.
@@ -592,6 +593,11 @@ enum PreviewExtras {
     }
     /// The kinds of account people keep: two banks, a wallet, cash, money abroad, and a place the app has no logo for.
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        // -previewSigning N: the signature ends in N days; -1 is yesterday.
+        if UserDefaults.standard.object(forKey: "previewSigning") != nil {
+            let end: Date = Date().addingTimeInterval(Double(UserDefaults.standard.integer(forKey: "previewSigning")) * 86_400 + 3_600)
+            AppSigning.current = AppSigning(signed: end.addingTimeInterval(-7 * 86_400), ends: end)
+        }
         trips(&ledger, day)
         // Only for pictures: the unit tests check the app's own sample.
         let big: Bool = UserDefaults.standard.bool(forKey: "previewBig") || UserDefaults.standard.integer(forKey: "previewYear") > 0
@@ -1095,6 +1101,8 @@ struct PreviewScreens: View {
         case "anyfriend": NavigationStack { FriendDetailView(key: UserDefaults.standard.string(forKey: "previewFriend") ?? "amy") }
         case "halfout": NavigationStack { NoticePage(id: "half-rhb") }
         case "healthempty": NavigationStack { BodyHealthView() }
+        case "signing": NavigationStack { SigningView() }
+        case "found": NavigationStack { List { ToolSearchResults(query: UserDefaults.standard.string(forKey: "previewQuery") ?? "car", badges: [:], openTool: { _ in }, openPage: { _ in }) }.yuejiDashboardSurface().navigationTitle("Tools") }
         case "bodyhealth": HealthStage { NavigationStack { BodyHealthView() } }
         case "healthreport": HealthStage { NavigationStack { HealthReportView(id: "preview-2") } }
         case "healthresult": HealthStage { NavigationStack { HealthStage<EmptyView>.result } }
@@ -1172,9 +1180,9 @@ struct PreviewScreens: View {
         case "filter": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { LedgerFilterEditor(value: LedgerFilter()) { _ in } }
         case "savededit": NavigationStack { ExpenseDetailView(id: "tour-e4", embeddedInNavigation: true) }.ledgerFeedback()
             .task { try? await Task.sleep(for: .seconds(2)); model.didFinishLaunch = true; if let e = model.expense(id: "tour-e4") { model.showSaved(message: SavedWords.payment(e, hidden: false), detail: SavedWords.afterPayment(e, ledger: model.ledger, hidden: false), moment: .saved(cents: e.cents), edit: e) } }
-        case "about": SettingsView(guideDestination: "about")
-        case "looks": SettingsView(guideDestination: "appearance")
-        case "backups": SettingsView(guideDestination: "backup")
+        case "about": SettingsView(page: .about)
+        case "looks": SettingsView(page: .appearance)
+        case "backups": SettingsView(page: .backup, onClose: {})
         case "duplicates", "duplicatesfull": NavigationStack { DuplicateReviewView() }
         case "screenshots": NavigationStack { TransactionScreenshotBatchView() }
         case "automation": NavigationStack { AutomationSetupView() }

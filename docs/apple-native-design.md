@@ -283,6 +283,15 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Signature and search (3.12.0)
+
+- **The app says when it stops opening** (`AppSigning`, `SigningTerm`). The end date comes from the provisioning profile inside the app.
+  AltStore's Refresh installs a new profile without touching the app's files, so that date never moves by itself: the user says
+  "I refreshed it today", counted from the start of that day so a reminder comes early rather than late. Once the date has passed and
+  the app still opens, it asks instead of guessing. Without a profile (App Store, TestFlight, simulator) none of it shows.
+- **Search on Tools** finds tools and Settings pages by any name in any of the three languages (`ToolSearch`). `SettingsPage` names each
+  page once for both the Settings list and the search.
+
 ## Body health (3.11.0)
 
 - **The report's own range decides** (`HealthReader`, `HealthResult.level`). Only where none is printed does the usual adult range

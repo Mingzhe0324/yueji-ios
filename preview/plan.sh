@@ -1,25 +1,21 @@
-# 3.11.0: body health.
+# 3.12.0: the AltStore reminder and the search on Tools.
 look light
 clock 12
 N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
-still h_empty 18 -previewScreen healthempty -appLanguage en $N
-still h_main 8 -previewScreen bodyhealth -appLanguage en $N
-still h_main_b 8 -previewScreen bodyhealth -previewScroll 620 -appLanguage en $N
-still h_main_c 8 -previewScreen bodyhealth -previewScroll 1300 -appLanguage zh $N
-still h_main_d 8 -previewScreen bodyhealth -previewScroll 2200 -appLanguage en $N
-still h_ai 8 -previewScreen bodyhealth -previewScroll 800 -appLanguage en -previewWritten YES $N
-still h_report 8 -previewScreen healthreport -appLanguage zh $N
-still h_result 8 -previewScreen healthresult -appLanguage en $N
-still h_check 8 -previewScreen healthcheck -appLanguage en $N
-still h_type 8 -previewScreen healthtype -appLanguage zh $N
-still h_tools 8 -previewTab 6 -previewScroll 900 -appLanguage en $N
+still r_ok 18 -previewScreen signing -previewSigning 5 -appLanguage en $N
+still r_due 8 -previewScreen signing -previewSigning 1 -appLanguage zh $N
+still r_ask 8 -previewScreen signing -previewSigning -1 -appLanguage en $N
+still r_settings 8 -previewScreen settings -previewSigning 2 -previewScroll 400 -appLanguage en $N
+still r_over 8 -previewTab 0 -previewSigning 1 -previewScroll 60 -appLanguage en $N
+still r_tools 8 -previewTab 6 -previewSigning 5 -appLanguage en $N
+still r_found 8 -previewScreen found -previewQuery save -previewSigning 5 -appLanguage en $N
+still r_none 8 -previewScreen found -previewQuery zzz -previewSigning 5 -appLanguage zh $N
 look dark
-still h_dark 8 -previewScreen bodyhealth -appLanguage zh $N
-still h_dark_b 8 -previewScreen bodyhealth -previewScroll 700 -appLanguage en $N
+still r_dark 8 -previewScreen signing -previewSigning 2 -appLanguage en $N
+still r_darktools 8 -previewTab 6 -previewSigning 5 -appLanguage zh $N
 look light
 phone "iPhone SE (3rd generation)"
-still hs_empty 12 -previewScreen healthempty -appLanguage ms $N
-still hs_main 12 -previewScreen bodyhealth -appLanguage ms $N
-still hs_main_b 12 -previewScreen bodyhealth -previewScroll 650 -appLanguage ms $N
-still hs_check 12 -previewScreen healthcheck -appLanguage ms $N
+still rs_due 12 -previewScreen signing -previewSigning 1 -appLanguage ms $N
+still rs_over 12 -previewTab 0 -previewSigning 2 -previewScroll 60 -appLanguage ms $N
+still rs_tools 12 -previewTab 6 -previewSigning 5 -appLanguage ms $N
 stamp "pages over"

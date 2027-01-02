@@ -5,7 +5,7 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, insights, comparison(Date), year(Date), stars }
+enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, signing, insights, comparison(Date), year(Date), stars }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
@@ -166,6 +166,7 @@ struct DashboardView: View {
         case .savings: SavingsGoalsView()
         case .travel: TravelBooksView()
         case .protection: LedgerProtectionView()
+        case .signing: SigningView()
         case .insights: insightsPage
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
@@ -186,6 +187,7 @@ struct DashboardView: View {
             ScrollViewReader { scroll in
             List {
                 headerSection
+                SigningCard(today: today)
                 LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection
@@ -1021,6 +1023,9 @@ struct OverviewToolsView: View {
     }
     var month: Date = Date()
     @State private var selected: ToolOpening?
+    @State private var search = ""
+    /// A page of Settings found by the search.
+    @State private var page: SettingsPage?
     @State private var showingRecurring = false
     @State private var adding = false
     @Namespace private var tiles
@@ -1031,11 +1036,14 @@ struct OverviewToolsView: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
+        let live: [ToolRoute: String] = badges
         List {
+            if !search.trimmingCharacters(in: .whitespaces).isEmpty {
+                ToolSearchResults(query: search, badges: live, openTool: { open(ToolOpening(route: $0, tile: .found)) }, openPage: { page = $0 })
+            } else {
             Section {
                 ToolsGlance(namespace: tiles) { route in open(ToolOpening(route: route, tile: .glance)) }.pageRow(top: 4, bottom: 4)
             }
-            let live: [ToolRoute: String] = badges
             ForEach(ToolRoute.groups) { group in
                 Section {
                     LazyVGrid(columns: columns, spacing: 14) {
@@ -1048,12 +1056,16 @@ struct OverviewToolsView: View {
                     DashboardSectionHeader(title: group.title)
                 }
             }
+            }
         }
+        .searchable(text: $search, prompt: tr("搜索工具和设置", "Search tools and settings", "Cari alat dan tetapan"))
         // The same softly lit page as the other tabs, with the festival's colours and motion.
         .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { opening in
-            destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles)
+            // A found one has no tile to grow out of.
+            if opening.tile == .found { destination(opening.route) } else { destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles) }
         }
+        .sheet(item: $page) { found in SettingsView(page: found, onClose: { page = nil }).yuejiSheetSurface().ledgerFeedback(modal: true) }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
         }
