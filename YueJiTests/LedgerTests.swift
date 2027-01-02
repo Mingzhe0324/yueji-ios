@@ -583,6 +583,33 @@ final class EverydayFlowTests: XCTestCase {
         }
     }
 
+    /// Cash is there for the choosing: as the account money goes into, and as either side of a transfer.
+    func testCashCanReceiveMoneyAndBeHalfOfATransfer() throws {
+        let day = Date().addingTimeInterval(-7_200)
+        let bank = BankAccount(name: "RHB Bank", openingCents: 50_000, openingDate: day.addingTimeInterval(-86_400), institution: "RHB Bank", automaticSource: "RHB")
+        var ledger = Ledger()
+        XCTAssertFalse(ledger.canTransfer)
+        ledger.bankAccounts = [bank]
+        XCTAssertTrue(ledger.canTransfer, "One bank account and the pocket are two places")
+        let cash: String = ledger.addCash()
+        XCTAssertEqual(ledger.addCash(), cash, "Only one is ever made")
+        XCTAssertEqual(ledger.bankAccounts.count, 2)
+        func balance(_ id: String) -> Int { ledger.bankAccounts.first { $0.id == id }.map { ledger.bankBalance($0) } ?? -1 }
+        XCTAssertEqual(balance(cash), 0)
+        _ = try ledger.addManualReceipt(id: "handed-over", sender: "Amy", cents: 5_000, date: day, accountID: cash)
+        XCTAssertEqual(balance(cash), 5_000)
+        XCTAssertEqual(balance(bank.id), 50_000)
+        // RM80 paid into the bank out of a pocket known to hold RM50: the rest was cash never noted down.
+        let paidIn = BankTransfer(fromAccountID: cash, toAccountID: bank.id, cents: 8_000, date: day.addingTimeInterval(60))
+        try ledger.saveBankTransfer(paidIn, replacing: nil)
+        try ledger.keepCashPossible(after: paidIn)
+        XCTAssertEqual(balance(cash), 0)
+        XCTAssertEqual(balance(bank.id), 58_000)
+        XCTAssertEqual(ledger.netWorth().liabilities, 0)
+        XCTAssertTrue(ledger.expenses.isEmpty)
+        _ = try ledger.validated()
+    }
+
     func testWordsOnlySayWhichWayTheMoneyWent() {
         for text in ["RM50 has been credited to your account", "ALI sent RM50.00 to you", "You have received RM50", "RM50 telah dikreditkan ke akaun anda", "您的账户收到 RM50"] {
             XCTAssertEqual(transferDirection(text), true, text)

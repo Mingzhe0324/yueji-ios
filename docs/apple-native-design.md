@@ -296,6 +296,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - **Halves join by themselves only when nothing is left to ask**: a notice whose transfer is recorded already
   (`linkWaitingTransfer`, `joinWaitingNotices`), or two clear notices in one name confirmed as the person's own before
   (`joinOwnTransfer`). Words no rule reads may say which way money went (`transferDirection`), never what it was for.
+- **Cash is a choice wherever an account is chosen**, before it has an account of its own (`Ledger.addCash`, `newCashID`). Only
+  the cash machine forms leave it out: there the other side is always a bank.
 - **Assets and liabilities stand on the Accounts tab** (`WorthCard`, `WorthSections`), with the same two figures and the same
   lists as the Net worth page. A fixed deposit counts at the amount placed; an insurance policy only at its cash value, its
   sum insured is shown and never counted. Both remind a week and a day before their date (`RenewalReminders.worthPlan`).

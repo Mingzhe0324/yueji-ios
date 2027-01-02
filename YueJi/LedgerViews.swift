@@ -671,7 +671,7 @@ struct ExpensesView: View {
             Button { if sheet == nil { sheet = .income } } label: {
                 Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "arrow.down.left")
             }
-            if model.ledger.bankAccounts.count > 1 {
+            if model.ledger.canTransfer {
                 Button { if sheet == nil { sheet = .transfer } } label: {
                     Label(tr("转账", "Transfer", "Pindah wang"), systemImage: "arrow.left.arrow.right")
                 }
