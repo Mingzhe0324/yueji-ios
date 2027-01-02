@@ -131,7 +131,7 @@ extension Ledger {
     }
     // Called on app activation or the explicit Shortcuts action. Never claims an exact background timer.
     mutating func postDue(now: Date = Date(), only ruleID: String? = nil, force: Bool = false) throws {
-        if ruleID == nil { carryBudget(now: now) }
+        if ruleID == nil { carryBudget(now: now); growSavings(now: now) }
         for i in recurring.indices {
             guard recurring[i].isTracking, ruleID == nil || recurring[i].id == ruleID,
                   recurring[i].autoPost || force else { continue }
@@ -804,11 +804,20 @@ enum RenewalReminders {
         var kind = "recurring"
     }
 
-    /// A fixed deposit that matures and an insurance premium that falls due: a week before, and the day before. Most banks
-    /// renew a deposit by themselves, so the time to decide is before that day.
+    /// A fixed deposit that matures or renews and an insurance premium that falls due: a week before, and the day before. The
+    /// time to end a deposit that renews by itself is before that day.
     static func worthPlan(_ ledger: Ledger, now: Date = Date()) -> [Planned] {
         var result: [Planned] = []
         let calendar: Calendar = .app
+        // EPF has paid its dividend by 1 March in recent years. Its rate is new each time, so the person gives the new balance.
+        for item in ledger.netWorthItems where item.yearlyDividend != nil {
+            guard let fire = calendar.nextDate(after: now, matching: DateComponents(month: 3, day: 3, hour: hour, minute: 0, second: 0), matchingPolicy: .nextTime) else { continue }
+            let name: String = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? item.group.label : item.name
+            result.append(Planned(identifier: prefix + "worth." + item.id + ".dividend", ruleID: item.id, fire: fire, components: calendar.triggerComponents(for: fire),
+                                  title: tr("月记 · 年度派息", "YueJi · Yearly dividend", "YueJi · Dividen tahunan"),
+                                  body: tr("\(name) 的派息通常这时已到账。查看余额（EPF 用 i-Akaun），再更新金额和派息率。", LocalizedPhrase("The dividend for \(name) is usually in by now. Check the balance (EPF: i-Akaun), then update it and the rate."), "Dividen \(name) biasanya sudah masuk sekarang. Semak baki (KWSP: i-Akaun), kemudian kemas kini amaun dan kadarnya."),
+                                  kind: "worth"))
+        }
         for item in ledger.netWorthItems where item.group.hasDueDate {
             guard let due = item.dueDate else { continue }
             for lead in [7, 1] {
@@ -816,12 +825,17 @@ enum RenewalReminders {
                       let fire = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day), fire > now else { continue }
                 let date: String = dateLabel(due)
                 let deposit: Bool = item.group == .fixedDeposit
+                let again: Bool = item.renewsItself
                 let name: String = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? item.group.label : item.name
+                let matures: String = again
+                    ? tr("\(name) 将在 \(date) 自动续存。想取出的话，请在那之前告诉银行。", LocalizedPhrase("\(name) renews by itself on \(date). To take it out, tell your bank before then."), "\(name) diperbaharui sendiri pada \(date). Untuk mengeluarkannya, beritahu bank sebelum itu.")
+                    : tr("\(name) 将在 \(date) 到期。", LocalizedPhrase("\(name) matures on \(date)."), "\(name) matang pada \(date).")
                 result.append(Planned(identifier: prefix + "worth." + item.id + "." + String(lead), ruleID: item.id, fire: fire,
                                       components: calendar.triggerComponents(for: fire),
-                                      title: deposit ? tr("月记 · 定期存款到期", "YueJi · Fixed deposit matures", "YueJi · Deposit tetap matang")
+                                      title: deposit && again ? tr("月记 · 定期存款续存", "YueJi · Fixed deposit renews", "YueJi · Deposit tetap diperbaharui")
+                                          : deposit ? tr("月记 · 定期存款到期", "YueJi · Fixed deposit matures", "YueJi · Deposit tetap matang")
                                           : tr("月记 · 保费提醒", "YueJi · Insurance premium", "YueJi · Premium insurans"),
-                                      body: deposit ? tr("\(name) 将在 \(date) 到期。", LocalizedPhrase("\(name) matures on \(date)."), "\(name) matang pada \(date).")
+                                      body: deposit ? matures
                                           : tr("\(name) 的保费应在 \(date) 缴付。", LocalizedPhrase("The premium for \(name) is due on \(date)."), "Premium \(name) perlu dibayar pada \(date)."),
                                       kind: "worth"))
             }

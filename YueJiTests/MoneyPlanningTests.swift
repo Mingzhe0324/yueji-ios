@@ -713,6 +713,45 @@ final class MoneyPlanningTests: XCTestCase {
         let late = try XCTUnwrap(short.renewed(addingInterest: false, now: day(2026, 8, 20)))
         XCTAssertEqual(late.cents, 1_000_000)
         XCTAssertEqual(late.dueDate, Calendar.app.startOfDay(for: day(2026, 10, 2)), "Two terms went by")
+        // One the bank places again by itself goes on without a tap, once per term however often the app opens.
+        var rolling = Ledger()
+        var own: NetWorthItem = short
+        own.autoRenews = true
+        XCTAssertNil(own.renewedByItself(now: day(2026, 4, 1)))
+        rolling.netWorthItems = [own, short]
+        rolling.growSavings(now: day(2026, 8, 20))
+        rolling.growSavings(now: day(2026, 8, 21))
+        XCTAssertEqual(rolling.netWorthItems[0].cents, 1_000_000, "The interest was paid out")
+        XCTAssertEqual(rolling.netWorthItems[0].startDate, Calendar.app.startOfDay(for: day(2026, 7, 2)))
+        XCTAssertEqual(rolling.netWorthItems[0].dueDate, Calendar.app.startOfDay(for: day(2026, 10, 2)))
+        XCTAssertEqual(rolling.netWorthItems[0].renewedOn, rolling.netWorthItems[0].startDate)
+        XCTAssertEqual(rolling.netWorthItems[1], short, "One that doesn't renew by itself waits for the person")
+        own.interestJoins = true
+        rolling.netWorthItems = [own]
+        try rolling.postDue(now: day(2026, 4, 2))
+        XCTAssertEqual(rolling.netWorthItems[0].cents, 1_009_000)
+        XCTAssertEqual(RenewalReminders.plan(rolling, now: day(2026, 4, 3)).count, 2, "The next renewal is told of in advance")
+        XCTAssertEqual(try JSONDecoder().decode(NetWorthItem.self, from: JSONEncoder().encode(rolling.netWorthItems[0])), rolling.netWorthItems[0])
+        // EPF: contributions join on the 15th of every month; the dividend is shown and told of, never added.
+        var fund = NetWorthItem(name: "EPF", group: .retirement, cents: 5_000_000, updatedAt: day(2026, 1, 2), ratePercent: 6.15, monthlyCents: 110_000)
+        fund.nextAddition = NetWorthItem.nextContribution(after: day(2026, 1, 2))
+        XCTAssertEqual(fund.nextAddition, Calendar.app.startOfDay(for: day(2026, 1, 15)))
+        XCTAssertEqual(fund.yearlyDividend, 307_500)
+        rolling.netWorthItems = [fund]
+        rolling.growSavings(now: day(2026, 1, 14))
+        XCTAssertEqual(rolling.netWorthItems[0], fund, "Nothing before the 15th")
+        rolling.growSavings(now: day(2026, 3, 20))
+        rolling.growSavings(now: day(2026, 3, 21))
+        XCTAssertEqual(rolling.netWorthItems[0].cents, 5_330_000)
+        XCTAssertEqual(rolling.netWorthItems[0].addedCents, 330_000)
+        XCTAssertEqual(rolling.netWorthItems[0].nextAddition, Calendar.app.startOfDay(for: day(2026, 4, 15)))
+        XCTAssertFalse(rolling.netWorthItems[0].isStale(now: day(2026, 6, 20)))
+        _ = try rolling.validated()
+        let dividend = RenewalReminders.plan(rolling, now: day(2026, 3, 21))
+        XCTAssertEqual(dividend.map { Calendar.app.component(.month, from: $0.fire) }, [3])
+        XCTAssertEqual(dividend.map { Calendar.app.component(.year, from: $0.fire) }, [2027])
+        own.dueDate = day(2026, 4, 10)
+        XCTAssertFalse(own.renewsItself, "No whole months, so it can't be placed again the same way")
         short.dueDate = day(2026, 4, 10)
         XCTAssertNil(short.termMonths, "A day of its own is no whole term")
         XCTAssertFalse(deposit.isStale(now: day(2026, 12, 1)), "Its value doesn't change before it matures")

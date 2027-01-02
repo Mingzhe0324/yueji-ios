@@ -889,7 +889,7 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
     var note: String = ""
     /// Yearly interest in percent: what a fixed deposit earns, or what a debt costs (the payoff planner uses it). Missing in older backups.
     var ratePercent: Double? = nil
-    /// The monthly payment made on a debt, for the payoff planner.
+    /// The monthly payment made on a debt, for the payoff planner; or what goes into EPF or PRS every month.
     var monthlyCents: Int? = nil
     /// The day a fixed deposit was placed.
     var startDate: Date? = nil
@@ -900,12 +900,21 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
     var premiumCents: Int? = nil
     /// Whether the premium is for a year; otherwise it is for a month.
     var premiumYearly: Bool? = nil
+    /// A deposit the bank places again for the same term every time it matures, until the person ends it.
+    var autoRenews: Bool? = nil
+    /// Whether its interest joins the deposit at each renewal; otherwise it is paid to an account.
+    var interestJoins: Bool? = nil
+    /// The day it last renewed by itself, until the person has looked at it: the bank may have set another rate.
+    var renewedOn: Date? = nil
+    /// When the next monthly contribution joins a retirement fund, and how much has joined since the person last gave its balance.
+    var nextAddition: Date? = nil
+    var addedCents: Int? = nil
     var signedCents: Int { group.isLiability ? -cents : cents }
     func validate() throws {
         let rateOK: Bool = ratePercent.map { $0.isFinite && $0 >= 0 && $0 <= 100 } ?? true
         let paymentOK: Bool = monthlyCents.map { $0 >= 0 && $0 <= 100_000_000_000 } ?? true
-        let sums: [Int] = [coverCents, premiumCents].compactMap { $0 }
-        let days: [Date] = [startDate, dueDate].compactMap { $0 }
+        let sums: [Int] = [coverCents, premiumCents, addedCents].compactMap { $0 }
+        let days: [Date] = [startDate, dueDate, renewedOn, nextAddition].compactMap { $0 }
         guard sums.allSatisfy({ $0 >= 0 && $0 <= 100_000_000_000 }), days.allSatisfy({ $0.timeIntervalSince1970 >= 0 && $0.timeIntervalSince1970 < 7_258_118_400 }) else {
             throw reviewError("请检查金额与日期。", "Check the amounts and dates.", "Semak amaun dan tarikh.")
         }
@@ -922,7 +931,9 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
     /// policy's changes once a year.
     func isStale(now: Date = Date()) -> Bool {
         if group == .fixedDeposit, dueDate != nil { return false }
-        return now.timeIntervalSince(updatedAt) > (group == .insurance ? 370 : 90) * 86_400
+        // A retirement fund with its contributions only lacks the dividend, which comes once a year.
+        let yearly: Bool = group == .insurance || (group == .retirement && nextAddition != nil)
+        return now.timeIntervalSince(updatedAt) > (yearly ? 370 : 90) * 86_400
     }
     /// What a fixed deposit earns until it matures, as banks reckon it: simple interest for the days it lies there.
     var interestAtMaturity: Int? {
@@ -955,6 +966,35 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
         next.updatedAt = now
         return next
     }
+    /// Contributions join on the 15th: by then an employer has to have paid them in.
+    static func nextContribution(after day: Date) -> Date? {
+        Calendar.app.nextDate(after: day, matching: DateComponents(day: 15, hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime)
+    }
+    /// A retirement fund with the contributions up to today. The dividend isn't among them: its rate is known only once it is declared.
+    func contributed(now: Date = Date()) -> NetWorthItem? {
+        guard group == .retirement, let monthlyCents, monthlyCents > 0, let first = nextAddition, first <= now else { return nil }
+        var next: NetWorthItem = self
+        for _ in 0..<600 {
+            guard let day = next.nextAddition, day <= now, let after = Self.nextContribution(after: day) else { break }
+            next.cents += monthlyCents
+            next.addedCents = (next.addedCents ?? 0) + monthlyCents
+            next.nextAddition = after
+        }
+        return next
+    }
+    /// What a year's dividend comes to at the last rate. Shown, never counted.
+    var yearlyDividend: Int? {
+        guard group == .retirement, let ratePercent, ratePercent > 0, cents > 0 else { return nil }
+        return Int((Double(cents) * ratePercent / 100).rounded())
+    }
+    /// It carries on without a tap. A term that is no whole number of months can't be placed again the same way.
+    var renewsItself: Bool { autoRenews == true && termMonths != nil }
+    /// A deposit that renews by itself, moved on to the term that runs now. Nil when nothing was due.
+    func renewedByItself(now: Date = Date()) -> NetWorthItem? {
+        guard renewsItself, var next = renewed(addingInterest: interestJoins == true, now: now), next.startDate != startDate else { return nil }
+        next.renewedOn = next.startDate
+        return next
+    }
     /// Whole days until it matures or falls due; negative once that day has passed.
     func daysLeft(now: Date = Date()) -> Int? {
         guard group.hasDueDate, let dueDate else { return nil }
@@ -967,6 +1007,9 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
         if let ratePercent, ratePercent > 0 {
             let rate: String = String(format: "%g", ratePercent) + "%"
             parts.append(tr("年利率 \(rate)", LocalizedPhrase("\(rate) a year"), "\(rate) setahun"))
+        }
+        if !hidden, group == .retirement, let monthlyCents, monthlyCents > 0 {
+            parts.append(tr("每月加 \(money(monthlyCents))", LocalizedPhrase("+\(money(monthlyCents)) a month"), "+\(money(monthlyCents)) sebulan"))
         }
         if !hidden, group.isLiability, let monthlyCents, monthlyCents > 0 {
             parts.append(tr("每月 \(money(monthlyCents))", LocalizedPhrase("\(money(monthlyCents)) a month"), "\(money(monthlyCents)) sebulan"))
@@ -985,6 +1028,10 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
     func dueLine(now: Date = Date()) -> String? {
         guard let dueDate, let days = daysLeft(now: now) else { return nil }
         let day: String = dueDate.appFormatted(date: .abbreviated, time: .omitted)
+        if group == .fixedDeposit, renewsItself {
+            if days <= 0 { return tr("今天自动续存", "Renews today", "Diperbaharui hari ini") }
+            return tr("\(day) 自动续存 · 还有 \(days) 天", LocalizedPhrase("Renews \(day) · \(days) days left"), "Diperbaharui \(day) · \(days) hari lagi")
+        }
         if group == .fixedDeposit {
             if days < 0 { return tr("已于 \(day) 到期，请续存或更新", LocalizedPhrase("Matured on \(day). Renew or update"), "Matang pada \(day). Perbaharui atau kemas kini") }
             if days == 0 { return tr("今天到期", "Matures today", "Matang hari ini") }
@@ -1042,6 +1089,13 @@ extension Ledger {
         }
         try next.validateMoneyPlanning()
         self = next
+    }
+    /// Deposits that renew by themselves go on to the term that runs now, and contributions join a retirement fund. Opening
+    /// the app twice changes nothing more.
+    mutating func growSavings(now: Date = Date()) {
+        for i in netWorthItems.indices {
+            if let next = netWorthItems[i].renewedByItself(now: now) ?? netWorthItems[i].contributed(now: now), (try? next.validate()) != nil { netWorthItems[i] = next }
+        }
     }
     mutating func deleteNetWorthItem(_ item: NetWorthItem) throws {
         guard let index = netWorthItems.firstIndex(where: { $0.id == item.id }), netWorthItems[index] == item else {
