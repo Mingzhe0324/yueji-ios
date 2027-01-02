@@ -345,6 +345,7 @@ struct RestoredLedgerFeedback {
         // Edits, matched payments and restores move expected payments; reminders follow.
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
+        Task { await HealthReminders.sync() }
         let days: WrittenDays = writtenDays
         Task { await MoonReminderKeeper.shared.sync(days) }
         // Opening the app on a new day or month moves the widget's figures even without a change.
@@ -1093,6 +1094,12 @@ struct PreviewScreens: View {
         case "backupdetails": BackupDetailsView()
         case "anyfriend": NavigationStack { FriendDetailView(key: UserDefaults.standard.string(forKey: "previewFriend") ?? "amy") }
         case "halfout": NavigationStack { NoticePage(id: "half-rhb") }
+        case "healthempty": NavigationStack { BodyHealthView() }
+        case "health": HealthStage { NavigationStack { BodyHealthView() } }
+        case "healthreport": HealthStage { NavigationStack { HealthReportView(id: "preview-2") } }
+        case "healthresult": HealthStage { NavigationStack { HealthStage<EmptyView>.result } }
+        case "healthcheck": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft(HealthReader.read(HealthStage<EmptyView>.lines))) }
+        case "healthtype": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { HealthReportEditor(draft: HealthReportDraft()) }
         case "worthnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: nil) }
         case "worthfd": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "fd-1" }) }
         case "worthins": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "ins-1" }) }
@@ -2606,5 +2613,48 @@ struct PreviewSplit: View {
             Form { ReceiptSplitSections(split: $split, total: 35_000, date: Date()) }
                 .yuejiListSurface().navigationTitle("RM350.00").navigationBarTitleDisplayMode(.inline)
         }
+    }
+}
+
+/// Two made-up reports, read from lines as a lab prints them.
+struct HealthStage<Page: View>: View {
+    @State private var ready = false
+    @ViewBuilder let page: () -> Page
+    var body: some View {
+        Group { if ready { page() } else { Color(uiColor: .systemGroupedBackground) } }.task {
+            guard !ready else { return }
+            BodyHealthStore.shared.show(HealthStage<EmptyView>.sample); ready = true
+        }
+    }
+}
+extension HealthStage where Page == EmptyView {
+    static var lines: [String] {
+        ["Contoh Diagnostic Laboratory", "Collected: 05/11/2026", "Glucose, Fasting  5.9  mmol/L  3.9 - 6.0", "HbA1c  6.0  %  < 5.7", "Total Cholesterol  6.4  mmol/L  < 5.2",
+         "HDL Cholesterol  1.3  mmol/L  > 1.0", "LDL Cholesterol  4.3  mmol/L  < 3.4", "Triglycerides  1.5  mmol/L  < 1.7", "ALT (SGPT)  62  U/L  < 50", "AST (SGOT)  31  U/L  < 40", "Albumin  44  g/L  35 - 50",
+         "Creatinine  88  umol/L  62 - 106", "eGFR  96  mL/min/1.73m2  > 90", "Sodium  141  mmol/L  135 - 145", "Potassium  4.2  mmol/L  3.5 - 5.1", "Blood pressure 128/82", "BMI 24.6",
+         "Haemoglobin  14.2  g/dL  13.0 - 18.0", "White Blood Cells  7.2  x10^9/L  4.0 - 11.0", "Platelets  250  x10^9/L  150 - 410", "Vitamin D  42  nmol/L  > 75", "TSH  2.1  mIU/L  0.27 - 4.20"]
+    }
+    static var sample: HealthData {
+        var data = HealthData()
+        let found = HealthReader.read(lines)
+        var new = HealthReport(date: found.date ?? Date(), place: found.place, results: found.results)
+        new.id = "preview-2"
+        var old = new
+        old.id = "preview-1"; old.date = Calendar.app.date(byAdding: .month, value: -24, to: new.date) ?? new.date
+        for index in old.results.indices {
+            if old.results[index].test == "ldl" { old.results[index].value = 4.9 }
+            if old.results[index].test == "hba1c" { old.results[index].value = 5.6 }
+        }
+        if UserDefaults.standard.bool(forKey: "previewWritten") {
+            new.summary = "Your LDL cholesterol is still high at 4.3 mmol/L, though lower than last time. Your three-month sugar has crept up to 6.0 %, which is worth acting on now."
+            new.suggestions = ["Swap nasi lemak for soup noodles on weekdays.", "Walk for 15 minutes after dinner.", "Ask your doctor whether to test your cholesterol again in 3 months."]
+            new.language = AppLanguage.code
+        }
+        data.save(old); data.save(new)
+        return data
+    }
+    static var result: HealthResultView {
+        let report: HealthReport = sample.latest ?? HealthReport(date: Date())
+        return HealthResultView(result: report.results.first { $0.test == "ldl" } ?? report.results[0], report: report)
     }
 }

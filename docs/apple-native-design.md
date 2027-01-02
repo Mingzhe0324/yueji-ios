@@ -283,6 +283,20 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Body health (3.11.0)
+
+- **The report's own range decides** (`HealthReader`, `HealthResult.level`). Only where none is printed does the usual adult range
+  stand in, marked as such, and never where men and women differ. A line that isn't clearly name, value and range is left out.
+- **The score is arithmetic, not an opinion** (`HealthScore`): 100, 70, 40 or 10 a result, averaged within a part of the body and then
+  across the parts, with a cap so an average can't hide a bad result. The page says how it is worked out.
+- **The AI explains, it never judges** (`HealthAI`): it gets test names and figures, no name or identity card number, runs on the iPhone
+  only, and what it writes is dropped when it holds a figure that isn't in the results. Without it the built-in advice stands.
+- **Nobody is frightened by a page**: no illness is named, tumour markers get a calm text of their own, and only a result far outside
+  asks to contact a doctor today.
+- **Health stays out of cloud sync** (`BodyHealthStore`, a file beside the ledger). Backups carry it. The tool's tile shows only that a
+  check is due, never the score.
+- **The next check is counted from the last one** (`HealthPlan`, `HealthReminders`): every 6 months to 3 years, or a day the doctor gave.
+
 ## One question, one place (3.10.0)
 
 - **Every list opens a notice through `NoticePage`.** It shows the answers while the notice waits for one and what became

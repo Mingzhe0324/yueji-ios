@@ -32,6 +32,12 @@
 		"D8C000000000000000000007" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000006"; };
 		"D8C000000000000000000008" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyHealth.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000009" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000008"; };
+		"D8D000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "BodyHealth.swift"; "sourceTree" = "<group>"; };
+		"D8D000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D8D000000000000000000001"; };
+		"D8D000000000000000000003" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "BodyHealthViews.swift"; "sourceTree" = "<group>"; };
+		"D8D000000000000000000004" = { "isa" = "PBXBuildFile"; "fileRef" = "D8D000000000000000000003"; };
+		"D8D000000000000000000005" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "BodyHealthTests.swift"; "sourceTree" = "<group>"; };
+		"D8D000000000000000000006" = { "isa" = "PBXBuildFile"; "fileRef" = "D8D000000000000000000005"; };
 		"D8C00000000000000000000A" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyTools.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000000B" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000000A"; };
 		"D8C00000000000000000000C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyToolsViews.swift"; "sourceTree" = "<group>"; };
@@ -462,6 +468,8 @@
 				"D8C000000000000000000001",
 				"D8C000000000000000000004",
 				"D8C000000000000000000008",
+				"D8D000000000000000000001",
+				"D8D000000000000000000003",
 				"D8C00000000000000000000A",
 				"D8C00000000000000000000C",
 				"D8C00000000000000000000E",
@@ -514,6 +522,7 @@
 				"D8C000000000000000000024",
 				"D8C000000000000000000040",
 				"D4D000000000000000000001",
+				"D8D000000000000000000005",
 			);
 			"path" = "YueJiTests";
 			"sourceTree" = "<group>";
@@ -603,6 +612,8 @@
 				"D8C000000000000000000002",
 				"D8C000000000000000000005",
 				"D8C000000000000000000009",
+				"D8D000000000000000000002",
+				"D8D000000000000000000004",
 				"D8C00000000000000000000B",
 				"D8C00000000000000000000D",
 				"D8C00000000000000000000F",
@@ -681,6 +692,7 @@
 				"D8C000000000000000000025",
 				"D8C000000000000000000041",
 				"D4D000000000000000000002",
+				"D8D000000000000000000006",
 			);
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};

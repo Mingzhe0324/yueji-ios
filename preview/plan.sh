@@ -1,24 +1,25 @@
-# 3.10.0: assets and liabilities.
+# 3.11.0: body health.
 look light
 clock 12
 N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
-still w_tab5 18 -previewTab 5 -appLanguage en $N
-still w_tab5_b 8 -previewTab 5 -previewScroll 620 -appLanguage zh $N
-still w_tab5_c 8 -previewTab 5 -previewScroll 1000 -appLanguage en $N
-still w_networth 8 -previewScreen networth -appLanguage en $N
-still w_networth_b 8 -previewScreen networth -previewScroll 700 -appLanguage zh $N
-still w_new 8 -previewScreen worthnew -appLanguage zh $N
-still w_fd 8 -previewScreen worthfd -appLanguage en $N
-still w_ins 8 -previewScreen worthins -appLanguage en $N
-still w_spentout 8 -previewScreen halfout -appLanguage en -previewHalf YES -previewHalfSpent YES $N
-still w_halfin 8 -previewScreen halfin -appLanguage zh -previewHalf YES $N
+still h_empty 18 -previewScreen healthempty -appLanguage en $N
+still h_main 8 -previewScreen health -appLanguage en $N
+still h_main_b 8 -previewScreen health -previewScroll 620 -appLanguage en $N
+still h_main_c 8 -previewScreen health -previewScroll 1300 -appLanguage zh $N
+still h_main_d 8 -previewScreen health -previewScroll 2200 -appLanguage en $N
+still h_ai 8 -previewScreen health -previewScroll 800 -appLanguage en -previewWritten YES $N
+still h_report 8 -previewScreen healthreport -appLanguage zh $N
+still h_result 8 -previewScreen healthresult -appLanguage en $N
+still h_check 8 -previewScreen healthcheck -appLanguage en $N
+still h_type 8 -previewScreen healthtype -appLanguage zh $N
+still h_tools 8 -previewTab 3 -previewScroll 900 -appLanguage en $N
 look dark
-still w_tab5d 8 -previewTab 5 -appLanguage zh $N
-still w_tab5d_b 8 -previewTab 5 -previewScroll 700 -appLanguage en $N
+still h_dark 8 -previewScreen health -appLanguage zh $N
+still h_dark_b 8 -previewScreen health -previewScroll 700 -appLanguage en $N
 look light
 phone "iPhone SE (3rd generation)"
-still x_tab5 12 -previewTab 5 -appLanguage ms $N
-still x_tab5_b 12 -previewTab 5 -previewScroll 700 -appLanguage ms $N
-still x_ins 12 -previewScreen worthins -appLanguage ms $N
-still x_half 12 -previewScreen halfin -appLanguage ms -previewHalf YES $N
+still hs_empty 12 -previewScreen healthempty -appLanguage ms $N
+still hs_main 12 -previewScreen health -appLanguage ms $N
+still hs_main_b 12 -previewScreen health -previewScroll 650 -appLanguage ms $N
+still hs_check 12 -previewScreen healthcheck -appLanguage ms $N
 stamp "pages over"
