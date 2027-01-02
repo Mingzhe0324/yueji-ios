@@ -187,7 +187,8 @@ extension Ledger {
                 others.append(TransferMatch(incoming: incoming, cents: cents, transfer: nil, notice: other))
             }
         }
-        for window in [Self.transferWindow, 3 * 86_400] {
+        let windows: [TimeInterval] = [Self.transferWindow, 3 * 86_400]
+        for window in windows {
             var found: [TransferMatch] = []
             for incoming in ways {
                 for transfer in bankTransfers where transferAwaits(transfer, notice, incoming: incoming, within: window) {
