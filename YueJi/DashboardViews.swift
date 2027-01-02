@@ -502,8 +502,8 @@ struct DashboardView: View {
     private var heroFootnote: String {
         let count: String = tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja")
         let without: String = summary.reimbursementClaimed > 0
-            ? tr("已扣除退款、朋友份额与报销", "after refunds, friends’ shares and claims", "selepas pulangan, bahagian rakan dan tuntutan")
-            : tr("已扣除退款与朋友份额", "after refunds and friends’ shares", "selepas pulangan dan bahagian rakan")
+            ? tr("已扣除退款、别人的份额与报销", "after refunds, other people’s shares and claims", "selepas pulangan, bahagian orang lain dan tuntutan")
+            : tr("已扣除退款与别人的份额", "after refunds and other people’s shares", "selepas pulangan dan bahagian orang lain")
         return count + " · " + without
     }
     /// A new or changed entry of the month in view: a star takes it to the total, which rolls as it lands. The page then
@@ -722,7 +722,7 @@ struct DashboardView: View {
             NavigationLink { FriendSummaryView() } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Label(tr("对方待还", "Friends owe", "Hutang rakan"), systemImage: "person.2.fill")
+                        Label(tr("对方待还", "Owed to you", "Hutang orang"), systemImage: "person.2.fill")
                         Text(tr("全部月份", "All months", "Semua bulan")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                     Spacer()

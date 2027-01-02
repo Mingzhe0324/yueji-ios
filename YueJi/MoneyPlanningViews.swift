@@ -163,9 +163,9 @@ struct NetWorthView: View {
                 }
             }
             if snapshot.owedToMe > 0 || snapshot.iOwe > 0 || snapshot.held > 0 {
-                Section(tr("朋友往来", "Friends", "Rakan")) {
-                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("朋友欠我", "Friends owe me", "Rakan berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: IslandPalette.mint, hidden: hideAmounts, symbol: "arrow.down.left") }
-                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠朋友", "I owe friends", "Saya berhutang kepada rakan"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "arrow.up.right") }
+                Section(tr("和别人之间", "People", "Orang")) {
+                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("别人欠我", "Others owe me", "Orang lain berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: IslandPalette.mint, hidden: hideAmounts, symbol: "arrow.down.left") }
+                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠别人", "I owe others", "Saya berhutang kepada orang lain"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "arrow.up.right") }
                     if snapshot.held > 0 { PlanningAmountRow(title: tr("替别人保管", "Held for others", "Dipegang untuk orang lain"), cents: snapshot.held, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "tray.full.fill") }
                 }
             }

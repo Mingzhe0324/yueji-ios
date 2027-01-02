@@ -441,7 +441,7 @@ extension Ledger {
         var copy = self
         if purpose == "repayment" {
             let key = friendKey(friend)
-            guard !key.isEmpty else { throw LedgerError.invalid("Select a friend") }
+            guard !key.isEmpty else { throw LedgerError.invalid("Select a person") }
             let before = Set(copy.expenses.flatMap { $0.shares.flatMap { $0.repayments.map(\.id) } })
             if roundingCents > 0 {
                 guard let selectedExpenseIDs,

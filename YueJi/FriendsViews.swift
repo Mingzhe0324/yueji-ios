@@ -104,8 +104,8 @@ struct FriendsView: View {
                     let onlyPayable: Bool = owed == 0 && payable > 0
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .center, spacing: 12) {
-                            Text(onlyPayable ? tr("你还欠朋友", "You owe friends", "Anda berhutang kepada rakan")
-                                 : tr("对方还欠你", "Friends owe you", "Rakan berhutang kepada anda"))
+                            Text(onlyPayable ? tr("你还欠别人", "You owe others", "Anda berhutang kepada orang lain")
+                                 : tr("对方还欠你", "Others owe you", "Orang lain berhutang kepada anda"))
                                 .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                             Spacer(minLength: 8)
                             let waiting = Array(balances.filter { $0.owed > 0 || $0.payable > 0 }.prefix(4))
@@ -125,7 +125,7 @@ struct FriendsView: View {
                             Label(tr("都结清了", "All settled up", "Semua sudah selesai"), systemImage: "checkmark.circle.fill").labelStyle(.tight)
                                 .font(.subheadline.weight(.medium)).foregroundStyle(IslandPalette.mint)
                         } else if payable > 0 && !onlyPayable {
-                            Text(tr("你欠朋友：", "You owe friends: ", "Anda berhutang kepada rakan: ") + money(payable))
+                            Text(tr("你欠别人：", "You owe others: ", "Anda berhutang kepada orang lain: ") + money(payable))
                                 .font(.subheadline.weight(.medium)).foregroundStyle(IslandPalette.pumpkin)
                         }
                     }
@@ -201,7 +201,7 @@ struct FriendsView: View {
                     FriendDetailView(key: id).yuejiZoom(id: "friend|" + id, namespace: friendTransition)
                 }
                 .animation(reduceMotion ? nil : YueJiMotion.rows, value: open.map(\.id))
-                .navigationTitle(tr("分账", "Friends", "Rakan")).navigationBarTitleDisplayMode(.large)
+                .navigationTitle(tr("分账", "People", "Orang")).navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { showingPayment = true } label: { Label(tr("我的收款码", "My payment QR", "QR bayaran saya"), systemImage: "qrcode") }
@@ -499,7 +499,7 @@ struct PaymentQRView: View {
                             .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
                     } else {
                         IslandEmptyState(title: tr("还没有收款二维码", "No payment QR yet", "Belum ada QR bayaran"),
-                                         message: tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik.")) {
+                                         message: tr("在银行 app 里保存收款二维码，再加到这里，对方就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so others can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya orang lain boleh imbas untuk bayar balik.")) {
                             Button(tr("添加二维码", "Add QR", "Tambah QR")) { editing = true }.yuejiActionButton()
                         }
                     }

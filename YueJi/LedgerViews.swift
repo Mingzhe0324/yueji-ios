@@ -174,7 +174,7 @@ struct ExpenseRow: View {
             Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
                 .labelStyle(.tight).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
-        if let payer = entry.paidByFriend { Text(tr("朋友付款：", "Paid by friend: ", "Dibayar oleh rakan: ") + payer).font(.footnote).foregroundStyle(IslandTheme.quiet) }
+        if let payer = entry.paidByFriend { Text(tr("付款人：", "Paid by: ", "Dibayar oleh: ") + payer).font(.footnote).foregroundStyle(IslandTheme.quiet) }
         if let detail = model.readIndex.detail(id: entry.id), detail.settlements.contains(where: { $0.active }) {
             let remains = detail.payableToPayer + detail.shareBalances.values.reduce(0) { $0 + abs($1) }
             Label(remains == 0 ? tr("分账已结清", "Split settled", "Bahagian selesai") : tr("结算后尚欠：", "Outstanding after settlement: ", "Baki selepas penyelesaian: ") + money(remains), systemImage: remains == 0 ? "checkmark.circle" : "clock")
@@ -256,7 +256,7 @@ struct ExpenseContextActions: ViewModifier {
             .contextMenu {
                 Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil") { open(.edit(entry)) }
                 if entry.canStartSplit && !settled {
-                    Button(tr("和朋友分账", "Split with friends", "Bahagi dengan rakan"), systemImage: "person.2") { open(.split(entry)) }
+                    Button(tr("和别人分账", "Split with others", "Bahagi dengan orang lain"), systemImage: "person.2") { open(.split(entry)) }
                 }
                 Button(tr("再记一笔", "Repeat", "Ulang"), systemImage: "plus.square.on.square") { open(.again(entry.duplicateDraft())) }
                 Divider()
@@ -935,7 +935,7 @@ struct ExpensesView: View {
                 }
                 .listSectionSpacing(12)
                 .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
-                .searchable(text: $search, prompt: tr("商户、分类、朋友或金额", "Merchant, category, person or amount", "Peniaga, kategori, rakan atau amaun"))
+                .searchable(text: $search, prompt: tr("商户、分类、姓名或金额", "Merchant, category, person or amount", "Peniaga, kategori, nama atau amaun"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.
                     ToolbarItem(placement: .topBarLeading) {
@@ -1019,7 +1019,7 @@ struct TNGTimelineRow: View {
     private var movementLabel: String {
         if notice.status == "reimbursement" { return tr("报销到账", "Reimbursement received", "Tuntutan diterima") }
         if notice.receiptParts != nil { return tr("转入", "Incoming", "Masuk") }
-        if notice.status == "repayment" { return tr("对方还款", "Friend repayment", "Bayaran balik rakan") }
+        if notice.status == "repayment" { return tr("对方还款", "Repayment received", "Bayaran balik diterima") }
         if notice.status == "settlement" { return tr("还款／结算", "Repayment / settlement", "Bayaran balik / penyelesaian") }
         switch notice.accountDirection {
         case .incoming: return tr("转入", "Incoming", "Masuk")

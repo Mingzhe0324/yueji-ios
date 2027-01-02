@@ -172,7 +172,7 @@ struct TripDefaults: Codable, Equatable {
         guard c <= 100, p <= 1000, companions.count <= 20,
               companions.allSatisfy({ !friendKey($0).isEmpty && $0.count <= 80 }),
               Set(companions.map(friendKey)).count == companions.count else {
-            throw reviewError("请检查油耗、油价和朋友姓名，姓名不能重复。", "Check fuel use, price and unique friend names.", "Semak penggunaan minyak, harga dan nama rakan yang unik.")
+            throw reviewError("请检查油耗、油价和姓名，姓名不能重复。", "Check fuel use, price and unique names.", "Semak penggunaan minyak, harga dan nama yang unik.")
         }
     }
 }

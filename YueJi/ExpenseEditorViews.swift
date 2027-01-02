@@ -852,19 +852,19 @@ struct ExpenseEditor: View {
         Section {
             Picker(tr("付款人", "Payer", "Pembayar"), selection: $friendPays) {
                 Text(tr("我付款", "Paid by me", "Dibayar oleh saya")).tag(false)
-                Text(tr("朋友付款", "Paid by a friend", "Dibayar oleh rakan")).tag(true)
+                Text(tr("别人付款", "Paid by someone else", "Dibayar oleh orang lain")).tag(true)
             }.disabled(pendingNotice != nil || screenshotImport)
             if friendPays {
-                TextField(tr("付款朋友姓名", "Paying friend's name", "Nama rakan pembayar"), text: $payerName)
+                TextField(tr("付款人姓名", "Who paid", "Nama pembayar"), text: $payerName)
                 if !model.friends.isEmpty {
-                    Menu(tr("选择已有朋友", "Choose existing friend", "Pilih rakan sedia ada")) {
+                    Menu(tr("选择已有的人", "Choose someone you know", "Pilih orang sedia ada")) {
                         ForEach(model.friends) { friend in Button(friend.name) { payerName = friend.name } }
                     }
                 }
             }
         } header: {
             Text(tr("谁付款", "Who paid", "Siapa membayar")).foregroundStyle(IslandTheme.quiet)
-        } footer: { Text(tr("消费按个人份额计算；他人代付不会计入我账户的付款。", "Spending uses your personal share. A friend's payment does not count as money leaving your account.", "Belanja menggunakan bahagian anda. Bayaran rakan tidak dikira sebagai wang keluar daripada akaun anda.")).foregroundStyle(IslandTheme.quiet) }
+        } footer: { Text(tr("消费按个人份额计算；他人代付不会计入我账户的付款。", "Spending uses your personal share. Someone else's payment does not count as money leaving your account.", "Belanja menggunakan bahagian anda. Bayaran orang lain tidak dikira sebagai wang keluar daripada akaun anda.")).foregroundStyle(IslandTheme.quiet) }
             .disabled((original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
     }
     private var merchantSection: some View {
@@ -949,7 +949,7 @@ struct ExpenseEditor: View {
             }
             .frame(width: 32, height: 32).accessibilityHidden(true)
             layout {
-            TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
+            TextField(tr("对方姓名", "Their name", "Nama mereka"), text: p.name)
             if equal {
                 if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(IslandTheme.quiet).fixedSize() }
             } else {
@@ -964,7 +964,7 @@ struct ExpenseEditor: View {
             Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                 // Only the icon removes the friend, not a tap elsewhere in the row.
                 .buttonStyle(.borderless)
-                .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
+                .accessibilityLabel(tr("移除这个人", "Remove person", "Buang orang ini"))
                 .disabled(!person.repayments.isEmpty || people.count == 1)
         }
         // The line under a friend starts at the face, not under the amount.
@@ -988,25 +988,25 @@ struct ExpenseEditor: View {
                     Text(tr("各半", "Equal halves", "Separuh sama rata")).tag("equal")
                     Text(tr("自定金额", "Custom amounts", "Amaun tersuai")).tag("custom")
                     Text(tr("全是我的", "Entirely mine", "Sepenuhnya milik saya")).tag("mine")
-                    Text(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")).tag("friend")
+                    Text(tr("全是别人的", "Entirely someone else's", "Sepenuhnya milik orang lain")).tag("friend")
                 }
-                if friendPaidMode == "custom" { TextField(tr("朋友自己的份额 · MYR", "Friend's own share · MYR", "Bahagian rakan sendiri · MYR"), text: $friendShareText).keyboardType(.decimalPad) }
+                if friendPaidMode == "custom" { TextField(tr("对方自己的份额 · MYR", "Their own share · MYR", "Bahagian mereka sendiri · MYR"), text: $friendShareText).keyboardType(.decimalPad) }
                 if let total = try? total(), let theirs = try? friendPaidShare(total) {
                     LabeledContent(tr("我的原始份额", "My original share", "Bahagian asal saya"), value: money(total - theirs))
-                    LabeledContent(tr("朋友自己的份额", "Friend's own share", "Bahagian rakan sendiri"), value: money(theirs))
+                    LabeledContent(tr("对方自己的份额", "Their own share", "Bahagian mereka sendiri"), value: money(theirs))
                 }
             } else {
             // On the split's own page the switch only takes away a split that is already there.
             if !splitOnly || !(original?.shares.isEmpty ?? true) {
-                Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting)
+                Toggle(tr("分账与往来", "Split with others", "Bahagi dengan orang lain"), isOn: $splitting)
             }
             if !splitting && moreDetails {
-                Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
+                Button(tr("全是别人的", "Entirely someone else's", "Sepenuhnya milik orang lain")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
             }
             if splitting {
                 if original == nil, people.allSatisfy({ $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
                    let last = model.ledger.expenses.filter({ !$0.shares.isEmpty && $0.paidByFriend == nil }).max(by: { $0.date < $1.date }) {
-                    Button(tr("沿用上次分账的朋友", "Use friends from the last split", "Guna rakan pembahagian terakhir")) {
+                    Button(tr("沿用上次分账的人", "Use the people from the last split", "Guna orang daripada pembahagian terakhir")) {
                         people = last.shares.map { share in var draft = FriendDraft(); draft.name = share.name; return draft }
                     }
                 }
@@ -1018,7 +1018,7 @@ struct ExpenseEditor: View {
                 let whole: Int? = try? total()
                 let shares: [Int] = equal ? equalShares(total: whole ?? 0, count: people.count, includeMe: includeMe) : people.map { (try? toCents($0.amount)) ?? 0 }
                 ForEach(people) { person in splitRow(person, shares: whole == nil ? nil : shares) }
-                Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
+                Button(tr("添加一个人", "Add person", "Tambah orang")) { people.append(FriendDraft()) }
                 if equal { Toggle(tr("我也参与分摊", "Include my share", "Termasuk bahagian saya"), isOn: $includeMe) }
                 if let whole {
                     let mine: Int = whole - shares.reduce(0, +)
@@ -1177,7 +1177,7 @@ struct ExpenseEditor: View {
             if draftSeed != nil && splitting {
                 let names = entry.shares.map { friendKey($0.name) }
                 guard !names.contains(""), Set(names).count == names.count else {
-                    throw reviewError("请填写每位朋友的姓名，且姓名不能重复。", "Enter a distinct name for each friend.", "Isi nama berbeza bagi setiap rakan.")
+                    throw reviewError("请填写每个人的姓名，且姓名不能重复。", "Enter a distinct name for each person.", "Isi nama berbeza bagi setiap orang.")
                 }
             }
             if reimbursementEnabled {

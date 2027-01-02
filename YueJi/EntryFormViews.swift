@@ -55,9 +55,9 @@ struct EntryKindButton: View {
         switch type {
         case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
         case "receipt": return tr("收款分几份", "Several things in one", "Beberapa dalam satu")
-        case "repayment": return tr("朋友还我钱", "A friend paid me back", "Rakan membayar saya balik")
-        case "settlement": return tr("和朋友结算", "Settle with a friend", "Selesaikan dengan rakan")
-        case "friendRefund": return tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan")
+        case "repayment": return tr("有人还我钱", "Someone paid me back", "Seseorang membayar saya balik")
+        case "settlement": return tr("和对方结算", "Settle with someone", "Selesaikan dengan seseorang")
+        case "friendRefund": return tr("退钱给别人", "Return money to someone", "Pulangkan wang kepada seseorang")
         case "ownTransfer": return tr("转账 / 充值", "Transfer or top-up", "Pindahan atau tambah nilai")
         default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
         }
@@ -128,7 +128,7 @@ struct EntryKindSheet: View {
         case 0: return tr("钱出去", "Money out", "Wang keluar")
         case 1: return tr("钱进来", "Money in", "Wang masuk")
         case 2: return tr("自己的账户和现金", "My own accounts and cash", "Akaun dan tunai sendiri")
-        default: return tr("朋友和别人的钱", "Friends and other people's money", "Rakan dan wang orang lain")
+        default: return tr("和别人之间", "With other people", "Dengan orang lain")
         }
     }
     /// As tall as its tiles: six rows of them, four headings and the bar.
@@ -670,7 +670,7 @@ struct SplitFriendChips: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
+                    .accessibilityHint(tr("加入分账", "Adds this person to the split", "Tambah orang ini"))
                     .accessibilityIdentifier("transaction.split.friend")
                 }
             }

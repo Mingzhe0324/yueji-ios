@@ -504,7 +504,7 @@ struct IncomeEditor: View {
                     if kind == .interest {
                         Text(tr("填实际收到的利息和日期。已经算在期初余额里的，不用再填。", "Enter the interest you received and the day. Leave out interest already in the opening balance.", "Isi faedah yang diterima dan tarikhnya. Jangan isi faedah yang sudah ada dalam baki permulaan.")).foregroundStyle(IslandTheme.quiet)
                     } else {
-                        Text(tr("只记赚到的钱。转账、充值、退款和朋友还款不算收入。", "Only money you earned. Transfers, top-ups, refunds and friends' repayments aren't income.", "Hanya wang yang anda peroleh. Pindahan, tambah nilai, bayaran balik dan bayaran rakan bukan pendapatan.")).foregroundStyle(IslandTheme.quiet)
+                        Text(tr("只记赚到的钱。转账、充值、退款和别人还款不算收入。", "Only money you earned. Transfers, top-ups, refunds and repayments aren't income.", "Hanya wang yang anda peroleh. Pindahan, tambah nilai, bayaran balik dan bayaran hutang bukan pendapatan.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 if !adjustments.isEmpty {

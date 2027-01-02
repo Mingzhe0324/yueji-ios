@@ -23,7 +23,7 @@ func tngStatus(_ notice: TNGNotice) -> String {
         return tr("已分成 \(count) 份", LocalizedPhrase("Split into \(count)"), "Dibahagi kepada \(count)")
     }
     if notice.status == "creditReturn" { return tr("已转给对方 · 不计消费", "Passed on · not spending", "Diserahkan · bukan belanja") }
-    if notice.settlementID != nil { return tr("已关联朋友结算 · 不计消费或收入", "Friend settlement · no spending or income", "Penyelesaian rakan · bukan belanja atau pendapatan") }
+    if notice.settlementID != nil { return tr("已关联结算 · 不计消费或收入", "Settlement · no spending or income", "Penyelesaian · bukan belanja atau pendapatan") }
     if notice.resolution == "refund" { return tr("已关联退款", "Refund linked", "Bayaran balik dipautkan") }
     if notice.resolution == "ownTransfer" { return tr("账户转账 / 充值 · 不计收支", "Account transfer / top-up · excluded", "Pindahan akaun / tambah nilai · dikecualikan") }
     if notice.resolution == "duplicate" { return tr("已合并重复通知", "Duplicate notices merged", "Notifikasi pendua digabungkan") }
@@ -706,7 +706,7 @@ struct TNGIncomingView: View {
                                 Text(dateLabel(line.expense.date)).font(.caption).foregroundStyle(IslandTheme.quiet)
                                 LabeledContent(tr("本次抵扣", "Applied now", "Dibayar sekarang"), value: money(line.applied))
                                 if line.before < line.applied {
-                                    LabeledContent(tr("待退对方", "Due back to friend", "Perlu dipulangkan kepada rakan"), value: money(line.applied - line.before))
+                                    LabeledContent(tr("待退对方", "Due back to them", "Perlu dipulangkan kepada mereka"), value: money(line.applied - line.before))
                                 } else {
                                     LabeledContent(tr("还后剩余", "Left outstanding", "Baki selepas bayaran"), value: money(line.before - line.applied))
                                 }
@@ -791,7 +791,7 @@ struct TNGIncomingView: View {
             }
             if purpose == "repayment" {
                 if friends.isEmpty {
-                    Text(tr("没有朋友欠你钱。", "No friend owes you anything.", "Tiada rakan yang berhutang.")).foregroundStyle(IslandTheme.quiet)
+                    Text(tr("没有人欠你钱。", "Nobody owes you anything.", "Tiada sesiapa yang berhutang.")).foregroundStyle(IslandTheme.quiet)
                 } else {
                     FriendFaces(title: tr("谁还的？", "Who paid you back?", "Siapa yang membayar balik?"),
                                 faces: friends.map { FriendFaces.Face(id: $0.id, name: $0.name, note: $0.owed > 0 ? money($0.owed) : "") }, chosen: friend) { friend = $0.id }
@@ -831,7 +831,7 @@ struct TNGIncomingView: View {
                 }
                 if !friend.isEmpty { LabeledContent(tr("所选未还金额", "Selected outstanding", "Baki dipilih"), value: money(selectedBalance)) }
                 if let cents = notice?.cents, cents > selectedBalance, cents <= selectedReceiptCapacity {
-                    LabeledContent(tr("本次待退对方", "Due back to friend", "Perlu dipulangkan kepada rakan"), value: money(cents - max(0, selectedBalance)))
+                    LabeledContent(tr("本次待退对方", "Due back to them", "Perlu dipulangkan kepada mereka"), value: money(cents - max(0, selectedBalance)))
                 }
                 if roundingCandidate > 0 {
                     Toggle(tr("确认多收金额作为尾差", "Accept the extra amount as rounding", "Terima amaun tambahan sebagai pembundaran"), isOn: $acceptRounding)
@@ -992,13 +992,13 @@ struct PurposeAnswer: Identifiable {
         case "expense":
             return PurposeAnswer(id: id, title: tr("消费", "Expense", "Belanja"), label: EntryPurpose.expense.label, symbol: "cart.fill", color: IslandPalette.coral)
         case "loan":
-            return PurposeAnswer(id: id, title: tr("借给朋友", "Lent out", "Pinjamkan"), label: EntryPurpose.loan.label, symbol: "arrow.up.right", color: IslandPalette.lagoon)
+            return PurposeAnswer(id: id, title: tr("借给别人", "Lent out", "Pinjamkan"), label: EntryPurpose.loan.label, symbol: "arrow.up.right", color: IslandPalette.lagoon)
         case "repayment":
-            return PurposeAnswer(id: id, title: tr("朋友还款", "Repayment", "Bayar balik"), label: EntryPurpose.repayment.label, symbol: "person.2.fill", color: IslandPalette.mint)
+            return PurposeAnswer(id: id, title: tr("对方还款", "Repayment", "Bayar balik"), label: EntryPurpose.repayment.label, symbol: "person.2.fill", color: IslandPalette.mint)
         case "settlement":
-            return PurposeAnswer(id: id, title: incoming ? tr("朋友还款", "Repayment", "Bayar balik") : tr("还给朋友", "Paid a friend", "Bayar rakan"), label: EntryPurpose.settlement.label, symbol: "person.2.fill", color: IslandPalette.mint)
+            return PurposeAnswer(id: id, title: incoming ? tr("对方还款", "Repayment", "Bayar balik") : tr("还给对方", "Paid back", "Bayar semula"), label: EntryPurpose.settlement.label, symbol: "person.2.fill", color: IslandPalette.mint)
         case "friendRefund":
-            return PurposeAnswer(id: id, title: tr("退给朋友", "Gave back", "Pulangkan"), label: EntryPurpose.friendRefund.label, symbol: "arrow.uturn.right", color: IslandPalette.lavender)
+            return PurposeAnswer(id: id, title: tr("退给对方", "Gave back", "Pulangkan"), label: EntryPurpose.friendRefund.label, symbol: "arrow.uturn.right", color: IslandPalette.lavender)
         case "income":
             return PurposeAnswer(id: id, title: tr("收入", "Income", "Pendapatan"), label: EntryPurpose.income.label, symbol: "briefcase.fill", color: IslandPalette.sky)
         case "allowance":
@@ -1010,9 +1010,9 @@ struct PurposeAnswer: Identifiable {
         case "ownTransfer":
             return PurposeAnswer(id: id, title: incoming ? tr("自己转入", "Own transfer", "Akaun sendiri") : tr("自己转账", "Own transfer", "Akaun sendiri"), label: EntryPurpose.ownTransfer.label, symbol: "arrow.left.arrow.right", color: IslandPalette.leaf)
         case "paidFor":
-            return PurposeAnswer(id: id, title: tr("帮别人付", "Paid for them", "Bayar untuk orang"), label: EntryPurpose.paidFor.label, symbol: "bag.fill", color: IslandPalette.lavender)
+            return PurposeAnswer(id: id, title: tr("帮别人付", "For someone", "Untuk orang"), label: EntryPurpose.paidFor.label, symbol: "bag.fill", color: IslandPalette.lavender)
         case "split":
-            return PurposeAnswer(id: id, title: tr("和人分账", "Split it", "Bahagi bil"), label: tr("和朋友分账", "Split with friends", "Bahagi dengan rakan"), symbol: "chart.pie.fill", color: IslandPalette.berry)
+            return PurposeAnswer(id: id, title: tr("和人分账", "Split it", "Bahagi bil"), label: tr("和别人分账", "Split with others", "Bahagi dengan orang lain"), symbol: "chart.pie.fill", color: IslandPalette.berry)
         case "held", "credit":
             return PurposeAnswer(id: id, title: tr("帮人代收", "Someone else's", "Wang orang"), label: tr("别人的钱，代收待转交", "Someone else's money, to pass on", "Wang orang lain, untuk diserahkan"), symbol: "tray.full.fill", color: IslandPalette.pumpkin)
         case "passOn":
@@ -1368,7 +1368,7 @@ struct FinancialNoticeReviewView: View {
         switch purpose {
         case "expense": return tr("下一步核对商户、分类和分账，再保存。", "Next, check the merchant, category and any split, then save.", "Seterusnya semak peniaga, kategori dan bahagian, kemudian simpan.")
         case "income": return tr("工资、兼职、奖金等真正赚到的钱。", "Money you earned, such as salary, part-time work or a bonus.", "Wang yang anda peroleh, seperti gaji, kerja sambilan atau bonus.")
-        case "split": return tr("下一步选朋友，各付多少会自动算好。", "Next, choose the friends. Each share is worked out for you.", "Seterusnya pilih rakan. Setiap bahagian dikira untuk anda.")
+        case "split": return tr("下一步选一起分的人，各付多少会自动算好。", "Next, choose who shares it. Each share is worked out for you.", "Seterusnya pilih siapa yang berkongsi. Setiap bahagian dikira untuk anda.")
         case "paidFor": return tr("商户照记，但不算你的消费，对方欠你全额。", "The shop is kept, but it isn't your spending: they owe you all of it.", "Kedai direkod, tetapi ia bukan belanja anda: mereka berhutang semuanya.")
         case "several": return tr("例如一部分是别人的，剩下的是你的收入。", "For example, part of it is someone else's and the rest is your income.", "Contohnya, sebahagian wang orang lain dan selebihnya pendapatan anda.")
         case "held":
@@ -1528,7 +1528,7 @@ struct FinancialNoticeReviewView: View {
                         Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
                     }
                     if purpose == "settlement" {
-                        NavigationLink(tr("选择对象", "Choose a friend", "Pilih rakan")) { NoticeSettlementFriendView(noticeID: id) }
+                        NavigationLink(tr("选择对象", "Choose a person", "Pilih orang")) { NoticeSettlementFriendView(noticeID: id) }
                     } else if purpose == "friendRefund" {
                         NavigationLink(tr("选择退款账单", "Choose refunded expenses", "Pilih belanja dipulangkan")) {
                             RefundFriendPaymentView(initialNoticeID: id)
